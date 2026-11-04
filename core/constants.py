@@ -36,3 +36,9 @@ QUEUE_DLQ_PREFIX: str = "dlq"
 
 TTL_PIPELINE_STAGE = 2_592_000  # 30 days
 """TTL for the Redis key tracking an incident's current pipeline stage."""
+
+TTL_ALERT = 2_592_000  # 30 days
+"""TTL for a normalized Alert persisted in Redis (``alert:{id}``)."""
+
+TTL_INCIDENT = 2_592_000  # 30 days
+"""TTL for an Incident persisted in Redis (``incident:{id}``)."""

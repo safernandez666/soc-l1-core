@@ -41,7 +41,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["core*", "plugins*"]
+include = ["core*", "plugins*", "agents*"]
 
 [tool.ruff]
 line-length = 100

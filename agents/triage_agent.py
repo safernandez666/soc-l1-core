@@ -1,0 +1,159 @@
+"""
+TriageAgent -- Alert classification, deduplication, prioritisation and
+incident creation.
+
+Consumes normalised alerts from ``alerts.raw``, applies risk scoring
+courtesy of :class:`RiskScorer`, and publishes newly created incidents to
+``incidents.enrichment``.
+
+Ported from the source fork's ``agents/triage/triage_agent.py``. Only the
+import paths changed (``shared.*`` -> ``core.*``, the scorer's new flat
+location) and ``RiskScorer`` is now built from ``self.config`` instead of a
+global settings singleton -- see ``agents/triage_scorer.py``'s docstring.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
+from core.cache import RedisClient
+from core.constants import QUEUE_ALERTS_RAW, QUEUE_ENRICHMENT, TTL_ALERT, TTL_INCIDENT
+from core.message_broker import BrokerClient
+from core.models import Alert, Incident, IncidentStatus
+
+from core.base_agent import BaseAgent
+from agents.triage_scorer import RiskScorer
+
+
+class TriageAgent(BaseAgent):
+    """Pipeline stage 1 -- triage.
+
+    1. Deduplicate alerts (same *source_ip* + *rule_id* within a sliding window).
+    2. Calculate risk score and map to priority.
+    3. Classify incident category.
+    4. Generate a monotonic incident identifier.
+    5. Persist alert and incident in Redis.
+    6. Forward the incident to the enrichment queue.
+    """
+
+    name = "triage"
+    input_queue = QUEUE_ALERTS_RAW
+    output_queue = QUEUE_ENRICHMENT
+
+    def __init__(
+        self,
+        broker: BrokerClient,
+        cache: RedisClient,
+        config: Optional[dict] = None,
+    ) -> None:
+        super().__init__(broker, cache, config)
+        self.scorer = RiskScorer(
+            business_hours_start=self.config.get("business_hours_start", 8),
+            business_hours_end=self.config.get("business_hours_end", 18),
+            scoring_timezone=self.config.get("scoring_timezone", "UTC"),
+            sensitive_networks=self.config.get("sensitive_networks_list", []),
+        )
+        self.dedup_window_minutes = self.config.get("dedup_window_minutes", 30)
+
+    # ------------------------------------------------------------------
+    # Core process hook
+    # ------------------------------------------------------------------
+
+    async def process(self, payload: dict) -> Optional[dict]:
+        """Process a single alert payload."""
+        alert = Alert(**payload)
+
+        # 1. Duplicate check
+        if await self._check_duplicate(alert):
+            self.logger.info(
+                "duplicate_alert_dropped",
+                alert_id=alert.id,
+                source_ip=alert.source_ip,
+                rule_id=alert.rule_id,
+            )
+            return None
+
+        # 2. Risk scoring
+        score, score_basis = self.scorer.score_breakdown(alert)
+        priority = self.scorer.score_to_priority(score)
+
+        # 3. Category classification
+        category = self.scorer.classify_category(alert)
+
+        # 4. Generate incident ID
+        incident_id = await self._generate_incident_id()
+
+        # 5. Create incident record
+        now = datetime.utcnow()
+        incident = Incident(
+            id=incident_id,
+            alert_id=alert.id,
+            created_at=now,
+            updated_at=now,
+            status=IncidentStatus.OPEN,
+            priority=priority,
+            category=category,
+            title=f"[{category.value}] {alert.rule_description}",
+            description=(
+                f"Alert from {alert.agent_name}: {alert.rule_description}\n\n"
+                f"Full log: {alert.full_log[:2000]}"
+            ),
+            alert_timestamp=alert.timestamp,
+            source_ip=alert.source_ip,
+            destination_ip=alert.destination_ip,
+            user=alert.user,
+            actor=alert.actor,
+            agent_id=alert.agent_id,
+            agent_name=alert.agent_name,
+            rule_id=alert.rule_id,
+            mitre_techniques=alert.mitre_techniques,
+            risk_score=score,
+            risk_score_basis=score_basis,
+        )
+
+        # 6. Persist to Redis
+        await self.cache.set_json(f"alert:{alert.id}", alert.model_dump(mode="json"), ttl=TTL_ALERT)
+        await self.cache.set_json(
+            f"incident:{incident.id}", incident.model_dump(mode="json"), ttl=TTL_INCIDENT
+        )
+        await self.update_stage(incident.id, "enrichment")
+
+        self.logger.info(
+            "incident_created",
+            incident_id=incident.id,
+            alert_id=alert.id,
+            priority=priority.value,
+            category=category.value,
+            risk_score=score,
+        )
+
+        return incident.model_dump(mode="json")
+
+    # ------------------------------------------------------------------
+    # Internals
+    # ------------------------------------------------------------------
+
+    async def _check_duplicate(self, alert: Alert) -> bool:
+        """Return ``True`` when this alert is a known duplicate.
+
+        A duplicate is defined as the same *source_ip* + *rule_id* pair seen
+        within the configured deduplication window.
+        """
+        if not alert.source_ip or not alert.rule_id:
+            return False
+
+        dup_key = f"dedup:{alert.source_ip}:{alert.rule_id}"
+        existing = await self.cache.get(dup_key)
+        if existing:
+            return True
+
+        await self.cache.set(dup_key, alert.id, ttl=self.dedup_window_minutes * 60)
+        return False
+
+    async def _generate_incident_id(self) -> str:
+        """Generate a daily-sequential incident ID: ``INC-YYYYMMDD-XXXX``."""
+        today = datetime.utcnow().strftime("%Y%m%d")
+        seq_key = f"incident_seq:{today}"
+        seq = await self.cache.incr(seq_key, ttl=86400)
+        return f"INC-{today}-{seq:04d}"
