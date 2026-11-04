@@ -1,0 +1,7 @@
+id: good
+type:
+  - connector
+label: "Good Plugin"
+config_schema: {}
+mitre_techniques:
+  - T1110

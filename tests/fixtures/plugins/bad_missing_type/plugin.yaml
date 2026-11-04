@@ -1,0 +1,3 @@
+id: bad_missing_type
+label: "Bad Plugin (missing required type key)"
+config_schema: {}
