@@ -9,13 +9,26 @@
 #
 # `config_schema` mirrors shared/integrations.py's "wazuh_api" entry's
 # `fields` (url, user, password, ar_block_agents, ar_isolate_command) --
-# the active-response configuration this plugin's `action` object needs.
+# the active-response configuration this plugin's `action` object needs --
+# plus the `indexer_*` block the `enricher` object needs (the Wazuh
+# *indexer*, :9200, is a different service from the *manager* API, :55000;
+# see plugins/wazuh/enricher.py's docstring). Both blocks are here so the
+# marketplace's config form can actually drive this plugin's clients at
+# runtime instead of them only ever reading os.environ at import time.
+#
+# `action_types` declares which core.models.ActionType VALUES this plugin's
+# `action` object can execute -- the runtime source for the
+# ActionType -> provider_id mapping (see agents/plugin_lookup.py). These are
+# exactly the branches plugins/wazuh/action.py's `execute` handles.
 id: wazuh
 type:
   - connector
   - enricher
   - action
 label: "Wazuh"
+action_types:
+  - block_ip
+  - isolate_host
 mitre_techniques:
   - T1110  # Brute Force
   - T1190  # Exploit Public-Facing Application
@@ -47,6 +60,27 @@ config_schema:
       type: string
       description: "Active-response command name for host isolation, if deployed."
       default: ""
+    verify_ssl:
+      type: boolean
+      description: "Validate the manager API's TLS certificate."
+      default: false
+    indexer_url:
+      type: string
+      description: "Wazuh indexer (OpenSearch) base URL, e.g. https://host:9200 -- used by the enricher."
+      default: ""
+    indexer_user:
+      type: string
+      description: "Wazuh indexer username."
+      default: ""
+    indexer_password:
+      type: string
+      description: "Wazuh indexer password."
+      secret: true
+      default: ""
+    indexer_verify_ssl:
+      type: boolean
+      description: "Validate the indexer's TLS certificate."
+      default: false
   required:
     - url
     - user

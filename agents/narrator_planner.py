@@ -20,19 +20,30 @@ Ported from the source fork's ``agents/narrator/planner.py``. Deviations:
   FortiGate auto-block" branch (``_VPN_ATTACKER_RULES = {"100200", "100201",
   "100210"}``, tied to that deployment's custom Wazuh rule numbering) is
   dropped. The rest of the category-based planning logic is unchanged.
-- ``WAZUH_MANAGER_AGENT_ID`` ("000", Wazuh's convention for "the manager
-  received this directly, not an agent on an endpoint") is kept as a local
-  module constant rather than added to ``core/constants.py``: Task 1
-  deliberately scoped ``core/constants.py`` to vendor-agnostic constants
-  only, dropping SIEM-specific agent ids as explicitly out of scope there.
+
+Final-review fixes applied here (see
+``.superpowers/sdd/2026-11-04-soc-l1-core-phase1/final-review-fix-report.md``):
+
+- **C1**: ``provider_id`` comes from the live registry (via
+  ``agents/plugin_lookup.build_action_provider_map``, passed in as
+  ``registry``) instead of a hardcoded vendor map in ``core/models.py``. The
+  old Wazuh-specific ``WAZUH_MANAGER_AGENT_ID = "000"`` sentinel is gone
+  too: "does this incident identify something to act on?" is now a generic
+  presence check on the field itself, so nothing under ``agents/`` encodes
+  one SIEM's conventions.
+- **C4**: actions carry REAL targets taken from the incident, never
+  unresolved template strings like ``"{source_ip}"``. When the field an
+  action needs is missing, the action is not emitted at all (a manual step
+  explains the gap) -- emitting an action that is guaranteed to dispatch
+  with a ``None`` target is worse than not planning it.
 """
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
+from agents.plugin_lookup import build_action_provider_map
 from core.models import (
-    ACTION_TYPE_PROVIDER_IDS,
     ActionType,
     Incident,
     IncidentCategory,
@@ -41,38 +52,160 @@ from core.models import (
     ResponsePlan,
 )
 
-# Wazuh's convention: anything that reaches the manager directly (syslog
-# sources with no installed agent -- a firewall, an identity provider) is
-# tagged with this agent id. It identifies the COLLECTOR, not the endpoint
-# the incident is about.
-WAZUH_MANAGER_AGENT_ID = "000"
-
-# Actions that run against an installed endpoint agent.
-_HOST_ACTIONS = {ActionType.ISOLATE_HOST, ActionType.QUARANTINE_FILE}
-
 
 def _has_endpoint(incident: Incident) -> bool:
-    """Whether the incident points at an endpoint that runs an agent.
+    """Whether the incident identifies an endpoint to act on.
 
-    ``WAZUH_MANAGER_AGENT_ID`` is the manager itself -- the collector that
-    RECEIVED the alert, not the host it is about. Everything ingested via
-    syslog arrives with that id.
+    A generic presence check on ``agent_id``, deliberately with no
+    knowledge of any particular SIEM's sentinel values: an alert that
+    reaches a collector directly (syslog from a firewall, an identity
+    provider) carries no endpoint identifier, and host-side containment
+    cannot be aimed at anything.
     """
-    agent = str(getattr(incident, "agent_id", "") or "").strip()
-    return bool(agent) and agent != WAZUH_MANAGER_AGENT_ID
+    return bool(str(getattr(incident, "agent_id", "") or "").strip())
+
+
+def _source_ip(incident: Incident) -> str:
+    """The incident's source IP as a non-empty string, or ``""``."""
+    return str(getattr(incident, "source_ip", "") or "").strip()
+
+
+def _agent_id(incident: Incident) -> str:
+    """The incident's endpoint identifier as a non-empty string, or ``""``."""
+    return str(getattr(incident, "agent_id", "") or "").strip()
+
+
+_NO_ENDPOINT_STEP = (
+    "This alert does not identify an endpoint (it reached the SIEM via "
+    "syslog, without an agent): identify which host the activity "
+    "originated from before containing anything on the endpoint side"
+)
+_NO_SOURCE_IP_STEP = (
+    "This alert carries no source IP, so no network block was planned: "
+    "establish where the activity came from before trying to contain it "
+    "at the network layer"
+)
 
 
 class ResponsePlanner:
     """Generates category-aware response plans for enriched incidents."""
 
-    def __init__(self, soc_email: str = "soc@localhost", security_leads_email: str = "") -> None:
+    def __init__(
+        self,
+        soc_email: str = "soc@localhost",
+        security_leads_email: str = "",
+        registry: Optional[dict] = None,
+    ) -> None:
         self.soc_email = soc_email
         self.security_leads_email = security_leads_email
+        # ActionType value -> plugin id, built from the plugin manifests in
+        # *registry* (C1). Empty when no registry is wired: planned actions
+        # then carry provider_id=None, which ExecutorAgent reports as
+        # "no action plugin registered" rather than dispatching blindly.
+        self.action_providers = build_action_provider_map(registry)
+
+    def _provider_for(self, action_type: ActionType) -> Optional[str]:
+        """Plugin id that executes *action_type*, or ``None`` if none does."""
+        return self.action_providers.get(action_type.value)
 
     @property
     def effective_security_leads_email(self) -> str:
         """Resolved security-leads recipient (falls back to the SOC email)."""
         return self.security_leads_email or self.soc_email
+
+    # ------------------------------------------------------------------
+    # Action builders
+    # ------------------------------------------------------------------
+    #
+    # Each returns None when the incident does not carry the field the
+    # action would have to act on (C4): an action with a missing target
+    # would reach the vendor with ``None`` and be recorded as a success or
+    # a cryptic failure. Not planning it, and saying why in a manual step,
+    # is the honest outcome.
+
+    def _block_ip_action(
+        self, incident: Incident, *, automated: bool, approval_required: bool
+    ) -> Optional[ResponseAction]:
+        """BLOCK_IP against the incident's real source IP."""
+        ip = _source_ip(incident)
+        if not ip:
+            return None
+        return ResponseAction(
+            action_type=ActionType.BLOCK_IP,
+            target=ip,
+            provider_id=self._provider_for(ActionType.BLOCK_IP),
+            # The action plugin reads params["ip"] (see
+            # plugins/wazuh/action.py); target alone never reached it.
+            parameters={"ip": ip},
+            automated=automated,
+            approval_required=approval_required,
+        )
+
+    def _isolate_host_action(
+        self, incident: Incident, *, automated: bool, approval_required: bool
+    ) -> Optional[ResponseAction]:
+        """ISOLATE_HOST against the incident's real endpoint identifier."""
+        agent_id = _agent_id(incident)
+        if not agent_id:
+            return None
+        return ResponseAction(
+            action_type=ActionType.ISOLATE_HOST,
+            target=agent_id,
+            provider_id=self._provider_for(ActionType.ISOLATE_HOST),
+            # The action plugin reads params["agent_id"].
+            parameters={"agent_id": agent_id},
+            automated=automated,
+            approval_required=approval_required,
+        )
+
+    def _quarantine_file_action(self, incident: Incident) -> Optional[ResponseAction]:
+        """QUARANTINE_FILE on the incident's endpoint (no backing plugin yet)."""
+        agent_id = _agent_id(incident)
+        if not agent_id:
+            return None
+        return ResponseAction(
+            action_type=ActionType.QUARANTINE_FILE,
+            target=agent_id,
+            provider_id=self._provider_for(ActionType.QUARANTINE_FILE),
+            parameters={"agent_id": agent_id},
+            automated=True,
+            approval_required=True,
+        )
+
+    def _identity_action(
+        self,
+        incident: Incident,
+        action_type: ActionType,
+        *,
+        automated: bool,
+        approval_required: bool,
+    ) -> Optional[ResponseAction]:
+        """DISABLE_USER / RESET_PASSWORD against the resolved directory user.
+
+        Requires ``incident.user_context`` -- without a resolved identity
+        there is nothing to act on, and acting on the raw login string from
+        the log risks hitting an unrelated account (see
+        ``core/models.py``'s ``ACCOUNT_RESOLUTION_*`` comments).
+        """
+        user_context = getattr(incident, "user_context", None)
+        upn = str(getattr(user_context, "upn", "") or "").strip() if user_context else ""
+        if not upn:
+            return None
+        return ResponseAction(
+            action_type=action_type,
+            target=upn,
+            provider_id=self._provider_for(action_type),
+            # Best-effort heuristic, NOT real account resolution: UPN prefix
+            # == sAMAccountName is the common/default AD convention (see
+            # ACCOUNT_RESOLUTION_EXACT/ACCOUNT_RESOLUTION_CLOUD_ONLY in
+            # core/models.py). A real lookup with mismatch detection is out
+            # of scope here; a mismatched or non-existent sam is handled
+            # safely downstream -- plugins/ad/action.py returns ok=False
+            # rather than raising when it isn't found.
+            parameters={"sam_account_name": upn.split("@")[0]},
+            automated=automated,
+            approval_required=approval_required,
+        )
 
     def generate_plan(self, incident: Incident) -> ResponsePlan:
         """Create a :class:`ResponsePlan` for *incident*.
@@ -86,6 +219,21 @@ class ResponsePlanner:
         actions: List[ResponseAction] = []
         manual_steps: List[str] = []
         estimated_time = 15
+        # Set when a category branch wanted a containment action but the
+        # incident carried no field to aim it at -- turned into a manual
+        # step below instead of an unaimable action.
+        skipped_host_action = False
+        skipped_ip_block = False
+
+        def add(action: Optional[ResponseAction], *, host: bool = False, ip: bool = False) -> None:
+            nonlocal skipped_host_action, skipped_ip_block
+            if action is not None:
+                actions.append(action)
+                return
+            if host:
+                skipped_host_action = True
+            if ip:
+                skipped_ip_block = True
 
         # Every incident starts with a SOC notification
         actions.append(
@@ -103,64 +251,41 @@ class ResponsePlanner:
 
         if incident.category == IncidentCategory.BRUTE_FORCE:
             if incident.priority in (Priority.HIGH, Priority.CRITICAL):
-                actions.append(
-                    ResponseAction(
-                        action_type=ActionType.BLOCK_IP,
-                        target="{source_ip}",
-                        provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.BLOCK_IP),
+                add(
+                    self._block_ip_action(
+                        incident,
                         automated=True,
                         approval_required=incident.priority != Priority.CRITICAL,
+                    ),
+                    ip=True,
+                )
+                add(
+                    self._identity_action(
+                        incident,
+                        ActionType.DISABLE_USER,
+                        automated=True,
+                        approval_required=True,
                     )
                 )
-                if incident.user_context:
-                    actions.append(
-                        ResponseAction(
-                            action_type=ActionType.DISABLE_USER,
-                            target=incident.user_context.upn,
-                            provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.DISABLE_USER),
-                            # Best-effort heuristic, NOT real account resolution:
-                            # UPN prefix == sAMAccountName is the common/default
-                            # AD convention (see ACCOUNT_RESOLUTION_EXACT/
-                            # ACCOUNT_RESOLUTION_CLOUD_ONLY in core/models.py). A
-                            # real lookup is out of scope here; a mismatched or
-                            # non-existent sam is handled safely downstream --
-                            # plugins/ad/action.py's disable_user returns
-                            # ok=False rather than raising when it isn't found.
-                            parameters={
-                                "sam_account_name": incident.user_context.upn.split("@")[0]
-                            },
-                            automated=True,
-                            approval_required=True,
-                        )
-                    )
                 estimated_time = 30
             else:
                 manual_steps.append("Monitor for additional failed login attempts")
                 estimated_time = 60
 
         elif incident.category == IncidentCategory.UNAUTHORIZED_ACCESS:
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.ISOLATE_HOST,
-                    target="{agent_id}",
-                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
+            add(
+                self._isolate_host_action(
+                    incident,
                     automated=True,
                     approval_required=incident.priority != Priority.CRITICAL,
-                )
+                ),
+                host=True,
             )
             if incident.user_context and incident.user_context.is_privileged:
-                actions.append(
-                    ResponseAction(
-                        action_type=ActionType.RESET_PASSWORD,
-                        target=incident.user_context.upn,
-                        provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.RESET_PASSWORD),
-                        # Same bounded UPN-prefix heuristic as DISABLE_USER
-                        # above -- not real account resolution; see the
-                        # comment there and core/models.py's
-                        # ACCOUNT_RESOLUTION_* doc comments.
-                        parameters={
-                            "sam_account_name": incident.user_context.upn.split("@")[0]
-                        },
+                add(
+                    self._identity_action(
+                        incident,
+                        ActionType.RESET_PASSWORD,
                         automated=False,
                         approval_required=True,
                     )
@@ -169,66 +294,42 @@ class ResponsePlanner:
             estimated_time = 45
 
         elif incident.category == IncidentCategory.MALWARE:
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.ISOLATE_HOST,
-                    target="{agent_id}",
-                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
+            add(
+                self._isolate_host_action(
+                    incident,
                     automated=incident.priority == Priority.CRITICAL,
                     approval_required=incident.priority != Priority.CRITICAL,
-                )
+                ),
+                host=True,
             )
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.QUARANTINE_FILE,
-                    target="{agent_id}",
-                    automated=True,
-                    approval_required=True,
-                )
-            )
+            add(self._quarantine_file_action(incident), host=True)
             estimated_time = 60
 
         elif incident.category == IncidentCategory.DATA_EXFILTRATION:
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.ISOLATE_HOST,
-                    target="{agent_id}",
-                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
-                    automated=False,
-                    approval_required=True,
-                )
+            add(
+                self._isolate_host_action(incident, automated=False, approval_required=True),
+                host=True,
             )
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.BLOCK_IP,
-                    target="{source_ip}",
-                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.BLOCK_IP),
-                    automated=True,
-                    approval_required=True,
-                )
+            add(
+                self._block_ip_action(incident, automated=True, approval_required=True),
+                ip=True,
             )
             manual_steps.append("Initiate data loss assessment procedure")
             manual_steps.append("Notify legal/compliance team")
             estimated_time = 120
 
         elif incident.category == IncidentCategory.INTRUSION:
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.ISOLATE_HOST,
-                    target="{agent_id}",
-                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
+            add(
+                self._isolate_host_action(
+                    incident,
                     automated=incident.priority == Priority.CRITICAL,
                     approval_required=incident.priority != Priority.CRITICAL,
-                )
+                ),
+                host=True,
             )
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.BLOCK_IP,
-                    target="{source_ip}",
-                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.BLOCK_IP),
-                    automated=True,
-                    approval_required=False,
-                )
+            add(
+                self._block_ip_action(incident, automated=True, approval_required=False),
+                ip=True,
             )
             estimated_time = 30
 
@@ -274,21 +375,16 @@ class ResponsePlanner:
                 )
             estimated_time = 15
 
-        # The branches above assume an endpoint with an agent behind the
-        # incident. Alerts that arrive via syslog (a firewall, an identity
-        # provider) have none -- proposing "isolate the host" on one of
-        # those points at the SIEM's own collector.
-        if not _has_endpoint(incident):
-            hostless = [a for a in actions if a.action_type in _HOST_ACTIONS]
-            if hostless:
-                dropped_ids = {id(a) for a in hostless}
-                actions = [a for a in actions if id(a) not in dropped_ids]
-                manual_steps.append(
-                    "This alert does not identify an endpoint (it reached the "
-                    "SIEM via syslog, without an agent): identify which host the "
-                    "activity originated from before containing anything on the "
-                    "endpoint side"
-                )
+        # The branches above assume the incident identifies what to contain.
+        # Alerts that arrive via syslog (a firewall, an identity provider)
+        # carry no endpoint; some carry no source IP either. Those actions
+        # were never emitted (see the builders above) -- say so here, so the
+        # gap reaches a human instead of becoming an action that dispatches
+        # against nothing.
+        if skipped_host_action and not _has_endpoint(incident):
+            manual_steps.append(_NO_ENDPOINT_STEP)
+        if skipped_ip_block and not _source_ip(incident):
+            manual_steps.append(_NO_SOURCE_IP_STEP)
 
         # Build narrative summary
         summary = self._build_summary(incident, actions)

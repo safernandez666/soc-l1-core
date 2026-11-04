@@ -34,6 +34,15 @@ class PluginManifest(BaseModel):
         mitre_techniques: MITRE ATT&CK technique IDs this plugin covers, used
             to compute MITRE coverage from enabled plugins only.
         label: Human-readable display name for the marketplace UI.
+        action_types: Which response-action types this plugin's ``action``
+            object can execute, as the string VALUES of
+            ``core.models.ActionType`` (e.g. ``"block_ip"``,
+            ``"disable_user"``). This is what lets the pipeline answer "which
+            plugin backs this action type?" at runtime, from the registry,
+            instead of a hardcoded vendor map in ``core/models.py`` -- see
+            ``agents/plugin_lookup.build_action_provider_map``. Only
+            meaningful on a plugin that declares the ``action`` type; empty
+            (the default) on connector/enricher-only plugins.
     """
 
     id: str
@@ -41,6 +50,7 @@ class PluginManifest(BaseModel):
     config_schema: dict
     mitre_techniques: list[str] = Field(default_factory=list)
     label: str
+    action_types: list[str] = Field(default_factory=list)
 
 
 PLUGIN_MANIFEST_JSON_SCHEMA: dict = PluginManifest.model_json_schema()

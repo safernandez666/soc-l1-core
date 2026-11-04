@@ -1,7 +1,7 @@
 """Smoke test for the ported NarratorAgent -- not part of the brief's
 required tests, added because Step 7 ("port + run the full suite")
-otherwise leaves narrator_agent.py/narrator_planner.py/narrator_playbook_loader.py
-completely unexercised by anything.
+otherwise leaves narrator_agent.py/narrator_planner.py completely
+unexercised by anything.
 
 Forces the heuristic (non-LLM) path deterministically: ``llm_provider`` is
 set to a provider with no configured credentials, so ``LLMClient.is_configured``
@@ -19,10 +19,13 @@ from agents.narrator_agent import NarratorAgent
 
 
 @pytest.mark.asyncio
-async def test_narrator_agent_falls_back_to_heuristic_plan(fake_broker, fake_cache):
+async def test_narrator_agent_falls_back_to_heuristic_plan(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad
+):
     agent = NarratorAgent(
         broker=fake_broker,
         cache=fake_cache,
+        registry=fake_registry_with_wazuh_and_ad,
         config={"llm_provider": "openai", "llm_openai_api_key": ""},
     )
     assert agent.llm.is_configured is False
@@ -57,23 +60,39 @@ async def test_narrator_agent_falls_back_to_heuristic_plan(fake_broker, fake_cac
     # Finding 1: enrichment_sources must be persisted, not silently dropped.
     assert result["enrichment_sources"] == ["wazuh", "ad"]
 
-    # Finding 2: the plan's actions must be promoted into actions_executed
-    # as pending-approval entries, or api/main.py's approve route always
-    # sees an empty list and 400s with "No pending actions to approve".
+    # Finding 2: the plan's actions must be promoted into actions_executed,
+    # or api/main.py's approve route always sees an empty list and 400s with
+    # "No pending actions to approve".
     assert result["actions_executed"], "response_plan.actions was not promoted"
     assert len(result["actions_executed"]) == len(result["response_plan"]["actions"])
-    assert all(a["status"] == "pending_approval" for a in result["actions_executed"])
+
+    by_type = {a["action"]["action_type"]: a for a in result["actions_executed"]}
+
+    # I7 (final review): the initial status must honour the plan's own
+    # automated/approval_required flags instead of gating everything. The
+    # heuristic planner's NOTIFY is automated + approval_required=False, so
+    # it starts "approved"; the destructive ones still start pending.
+    # (This assertion previously required "pending_approval" for EVERY
+    # entry -- that was the bug I7 fixes, so it was updated, not dropped.)
+    assert by_type["notify"]["status"] == "approved"
+    assert by_type["block_ip"]["status"] == "pending_approval"
+    assert by_type["disable_user"]["status"] == "pending_approval"
 
     # Finding 3/4: the heuristic planner's DISABLE_USER action (brute_force +
     # user_context, both present above) must carry a provider_id and a
     # sam_account_name derived from the UPN, not just the bare UPN target.
-    disable_user_entries = [
-        a
-        for a in result["actions_executed"]
-        if a["action"]["action_type"] == "disable_user"
-    ]
-    assert disable_user_entries, "expected a disable_user action in the brute_force plan"
-    disable_user_action = disable_user_entries[0]["action"]
+    # The provider_id now comes from the registry's manifests (C1), not a
+    # hardcoded map in core/models.py.
+    disable_user_action = by_type["disable_user"]["action"]
     assert disable_user_action["provider_id"] == "ad"
     assert disable_user_action["target"] == "jdoe@example.com"
     assert disable_user_action["parameters"]["sam_account_name"] == "jdoe"
+
+    # C4: no action may carry an unresolved template placeholder as its
+    # target, and a containment action must carry the plugin's own param key.
+    block_ip_action = by_type["block_ip"]["action"]
+    assert block_ip_action["provider_id"] == "wazuh"
+    assert block_ip_action["target"] == "203.0.113.7"
+    assert block_ip_action["parameters"]["ip"] == "203.0.113.7"
+    for entry in result["actions_executed"]:
+        assert "{" not in entry["action"]["target"], entry["action"]

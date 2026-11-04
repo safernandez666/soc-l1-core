@@ -11,13 +11,26 @@
 # compromised account's access).
 #
 # `config_schema` mirrors ldap_client.LdapConfig's fields (host, port,
-# bind_dn, bind_password, base_dn, use_starttls, timeout). `bind_password`
-# is marked `secret: true` so the marketplace API never echoes it back.
+# bind_dn, bind_password, base_dn, use_starttls, validate_tls, timeout).
+# `bind_password` is marked `secret: true` so the marketplace API never
+# echoes it back.
+#
+# `action_types` declares which core.models.ActionType VALUES this plugin's
+# `action` object can execute -- the runtime source for the
+# ActionType -> provider_id mapping (see agents/plugin_lookup.py).
+# `reset_password` is accepted by plugins/ad/action.py as a synonym of its
+# native `force_password_change` branch (AD has no "set a new password"
+# primitive here -- a reset is expressed as pwdLastSet=0, "must change at
+# next logon"); `force_password_change` itself is NOT listed because it is
+# not an ActionType value and nothing in the pipeline emits it.
 id: ad
 type:
   - enricher
   - action
 label: "Active Directory / LDAP"
+action_types:
+  - disable_user
+  - reset_password
 mitre_techniques:
   - T1098  # Account Manipulation
   - T1531  # Account Access Removal
@@ -48,6 +61,10 @@ config_schema:
     use_starttls:
       type: boolean
       description: "Upgrade the connection with STARTTLS before binding."
+      default: true
+    validate_tls:
+      type: boolean
+      description: "Validate the directory's TLS certificate (turn off only for a self-signed lab CA)."
       default: true
     timeout:
       type: integer

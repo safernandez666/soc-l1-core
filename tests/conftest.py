@@ -14,12 +14,14 @@ import json
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from plugins.registry import LoadedPlugin, load_registry
+from plugins.schema import PluginManifest
 
 
 class FakeMessage:
@@ -177,6 +179,90 @@ def fake_registry_with_wazuh_and_ad() -> dict[str, LoadedPlugin]:
     """
     plugins_dir = Path(__file__).resolve().parent.parent / "plugins"
     return load_registry(plugins_dir)
+
+
+class RecordingEnricher:
+    """Enricher stub that records every call and returns a canned result.
+
+    Same duck-typed shape the real plugin enrichers expose (an async
+    ``enrich(incident) -> dict``), so ``EnrichmentAgent`` cannot tell it
+    apart from one loaded off disk. ``calls`` is what lets a test assert a
+    DISABLED plugin was never invoked (not merely that its output was
+    dropped afterwards).
+    """
+
+    def __init__(self, result: dict | None = None, raises: Exception | None = None) -> None:
+        self.result = {} if result is None else result
+        self.raises = raises
+        self.calls: list[Any] = []
+        self.configs: list[dict] = []
+
+    def reconfigure(self, cfg: dict) -> None:
+        self.configs.append(dict(cfg or {}))
+
+    async def enrich(self, incident: Any) -> dict:
+        self.calls.append(incident)
+        if self.raises is not None:
+            raise self.raises
+        return self.result
+
+
+class RecordingAction:
+    """Action stub mirroring the real plugins' duck-typed ``execute``."""
+
+    def __init__(self, result: dict | None = None, raises: Exception | None = None) -> None:
+        self.result = {"status": "simulated"} if result is None else result
+        self.raises = raises
+        self.calls: list[tuple[Any, bool]] = []
+        self.configs: list[dict] = []
+
+    def reconfigure(self, cfg: dict) -> None:
+        self.configs.append(dict(cfg or {}))
+
+    async def execute(self, action: Any, dry_run: bool = False) -> dict:
+        self.calls.append((action, dry_run))
+        if self.raises is not None:
+            raise self.raises
+        return dict(self.result)
+
+
+@pytest.fixture
+def make_loaded_plugin():
+    """Build a ``LoadedPlugin`` the way ``load_registry`` would, in memory.
+
+    Lets a test assemble an arbitrary registry (including a third,
+    throwaway action plugin -- the "adding a plugin needs no edits
+    elsewhere" check) without writing a plugin directory to disk. The
+    manifest is a REAL ``PluginManifest``, so a test cannot accidentally
+    rely on a field the schema doesn't have.
+    """
+
+    def _make(
+        plugin_id: str,
+        *,
+        types: list[str],
+        action_types: list[str] | None = None,
+        config_schema: dict | None = None,
+        mitre_techniques: list[str] | None = None,
+        enricher: Any = None,
+        action: Any = None,
+    ) -> LoadedPlugin:
+        manifest = PluginManifest(
+            id=plugin_id,
+            type=types,
+            label=plugin_id,
+            config_schema=config_schema or {},
+            mitre_techniques=mitre_techniques or [],
+            action_types=action_types or [],
+        )
+        attrs: dict[str, Any] = {}
+        if "enricher" in types:
+            attrs["enricher"] = enricher if enricher is not None else RecordingEnricher()
+        if "action" in types:
+            attrs["action"] = action if action is not None else RecordingAction()
+        return LoadedPlugin(manifest=manifest, module=SimpleNamespace(**attrs))
+
+    return _make
 
 
 @pytest.fixture

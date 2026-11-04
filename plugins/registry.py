@@ -11,6 +11,13 @@ attribute its own manifest declares -- must fail loudly at load time, naming
 the offending plugin id and file path, never be silently skipped nor crash
 the process with an opaque/unrelated traceback. Every failure path below
 raises ``PluginLoadError`` with both pieces of information attached.
+
+Two identity invariants are enforced on top of schema validation (final
+review cleanup): a manifest's ``id`` must equal its own directory name, and
+no two plugins may claim the same ``id``. Both would otherwise fail
+silently and confusingly -- the id is what names the imported module
+(``plugins.<id>``), the marketplace's routes and config keys, and a response
+action's ``provider_id``.
 """
 
 from __future__ import annotations
@@ -69,13 +76,18 @@ def load_registry(plugins_dir: Path) -> dict[str, LoadedPlugin]:
 
     Raises:
         PluginLoadError: On any malformed manifest (invalid YAML, not a
-            mapping, failing ``PluginManifest`` validation) or on a module
-            missing an attribute its manifest's ``type`` list declares.
-            Loading stops at the first failure -- a bad plugin fails the
-            whole load loudly rather than being silently dropped.
+            mapping, failing ``PluginManifest`` validation), on a manifest
+            whose ``id`` does not match its own directory name, on two
+            plugins claiming the same ``id``, or on a module missing an
+            attribute its manifest's ``type`` list declares. Loading stops
+            at the first failure -- a bad plugin fails the whole load loudly
+            rather than being silently dropped.
     """
     plugins_dir = Path(plugins_dir)
     registry: dict[str, LoadedPlugin] = {}
+    # plugin id -> the manifest path that claimed it, for the duplicate-id
+    # error message below.
+    claimed_ids: dict[str, Path] = {}
 
     for manifest_path in sorted(plugins_dir.glob("*/plugin.yaml")):
         plugin_dir = manifest_path.parent
@@ -107,6 +119,36 @@ def load_registry(plugins_dir: Path) -> dict[str, LoadedPlugin]:
             ) from exc
 
         plugin_id = manifest.id
+
+        # Two plugins claiming the same id would silently shadow each other
+        # in the registry dict (and in ``sys.modules`` as
+        # ``plugins.<id>``), so whichever loaded last would win invisibly.
+        # Checked before the directory-name rule below so the error names
+        # BOTH offending manifests rather than only the second one's
+        # mismatched directory.
+        if plugin_id in claimed_ids:
+            raise PluginLoadError(
+                plugin_id,
+                manifest_path,
+                f"duplicate plugin id: already declared by {claimed_ids[plugin_id]}",
+            )
+
+        # A plugin's id IS its directory name: ``_import_plugin_module``
+        # imports the directory's ``__init__.py`` under the module name
+        # ``plugins.<manifest id>``, and every other subsystem addresses a
+        # plugin by that id (marketplace routes, config/enabled-state keys,
+        # a response action's ``provider_id``). A mismatch makes the id and
+        # the code it names diverge, so it is rejected rather than
+        # tolerated.
+        if plugin_id != plugin_dir.name:
+            raise PluginLoadError(
+                plugin_id,
+                manifest_path,
+                f"manifest id {plugin_id!r} does not match its directory name "
+                f"{plugin_dir.name!r}; a plugin's id must be its directory name",
+            )
+
+        claimed_ids[plugin_id] = manifest_path
         module = _import_plugin_module(plugin_id, plugin_dir, manifest_path)
 
         for plugin_type in manifest.type:

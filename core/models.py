@@ -3,16 +3,15 @@
 Ported from the source fork's ``shared/models.py`` (600 lines), trimmed to
 only what Task 5's ported agents (``agents/triage_agent.py``,
 ``agents/narrator_agent.py`` and their dependencies: ``triage_scorer.py``,
-``narrator_planner.py``, ``narrator_playbook_loader.py``, ``core/llm_client.py``)
-actually need. See task-5-report.md for the full included/excluded rationale.
+``narrator_planner.py``, ``core/llm_client.py``) actually need. See
+task-5-report.md for the full included/excluded rationale.
 
 This also resolves Task 2's deferred forward-reference debt for
 ``Alert``/``Incident``/``ResponseAction``/``ExecutedAction``: ``plugins/base.py``
 referenced these as bare forward-ref strings under
 ``from __future__ import annotations`` because no task had defined them yet.
-They are real classes now. Per Task 5's dispatch, wiring ``plugins/base.py``
-or the Task 3/4 plugin wrapper classes to import them is explicitly out of
-scope for this task and is left untouched.
+They are real classes now, and ``plugins/base.py`` imports them under
+``TYPE_CHECKING`` (final-review fix I1).
 
 Deliberately EXCLUDED from this port (none of the ported agents need them):
 - ``UserActivity`` / ``EventContext`` -- these described the OLD
@@ -116,7 +115,6 @@ class ActionType(str, Enum):
 
     ISOLATE_HOST = "isolate_host"
     BLOCK_IP = "block_ip"
-    BLOCK_IP_FORTIGATE = "block_ip_fortigate"
     DISABLE_USER = "disable_user"
     RESET_PASSWORD = "reset_password"
     NOTIFY = "notify"
@@ -125,21 +123,16 @@ class ActionType(str, Enum):
     ESCALATE = "escalate"
 
 
-# Which action plugin (``provider_id``, see ``agents/executor_agent.py``'s
-# ``self.plugins`` registry) backs each action type, by Phase-1 convention.
-# Shared by ``agents/narrator_planner.py`` (heuristic plan) and
-# ``agents/narrator_agent.py``'s ``_generate_with_llm`` (LLM-proposed plan)
-# so the mapping is defined exactly once. Action types with no entry (or
-# mapped to ``None``) have no backing plugin in Phase 1 -- ``ExecutorAgent``
-# already handles a missing/unregistered provider_id gracefully (returns
-# ``ok=False`` with a clear error), which is correct, existing behavior for
-# those, not a bug.
-ACTION_TYPE_PROVIDER_IDS: Dict[ActionType, Optional[str]] = {
-    ActionType.DISABLE_USER: "ad",
-    ActionType.RESET_PASSWORD: "ad",
-    ActionType.BLOCK_IP: "wazuh",
-    ActionType.ISOLATE_HOST: "wazuh",
-}
+# NOTE: there is deliberately NO ``ActionType -> provider_id`` table in this
+# module. Which plugin backs which action type is not core-model knowledge:
+# each plugin declares its own supported action types in its manifest
+# (``action_types`` in ``plugins/<id>/plugin.yaml``) and the mapping is built
+# from the live registry by ``agents/plugin_lookup.build_action_provider_map``.
+# Adding a third action plugin therefore requires no edit here (nor anywhere
+# else outside its own ``plugins/<id>/`` directory). An action type that no
+# enabled plugin declares simply gets ``provider_id=None``, which
+# ``agents/executor_agent.py`` already handles gracefully (``ok=False`` with
+# a clear error) rather than silently dropping.
 
 
 # Actions that change the world and are painful to undo: they cut network
@@ -153,7 +146,6 @@ DESTRUCTIVE_ACTIONS = frozenset(
     {
         ActionType.ISOLATE_HOST,
         ActionType.BLOCK_IP,
-        ActionType.BLOCK_IP_FORTIGATE,
         ActionType.DISABLE_USER,
         ActionType.RESET_PASSWORD,
         ActionType.QUARANTINE_FILE,
@@ -250,10 +242,13 @@ class ResponseAction(BaseModel):
 
     action_type: ActionType
     target: str
-    # Which action plugin executes this action (see ``ACTION_TYPE_PROVIDER_IDS``
-    # and ``agents/executor_agent.py``'s ``self.plugins`` registry, keyed by
-    # plugin id). ``None`` means no plugin backs this action type in Phase 1
-    # (e.g. NOTIFY, CREATE_TICKET, ESCALATE, BLOCK_IP_FORTIGATE).
+    # Which action plugin executes this action -- a plugin id, resolved at
+    # plan time from the live registry by
+    # ``agents/plugin_lookup.build_action_provider_map`` (which reads each
+    # plugin manifest's ``action_types``) and looked up by
+    # ``agents/executor_agent.py``'s ``self.plugins``. ``None`` means no
+    # installed plugin declares this action type (e.g. NOTIFY,
+    # CREATE_TICKET, ESCALATE have no backing plugin in Phase 1).
     provider_id: Optional[str] = None
     parameters: Dict[str, Any] = Field(default_factory=dict)
     automated: bool = False
@@ -399,6 +394,16 @@ class Incident(BaseModel):
     # model itself so it survives the ``Incident(**payload)`` round-trip in
     # ``agents/narrator_agent.py`` instead of being silently dropped.
     enrichment_sources: List[str] = Field(default_factory=list)
+    # Raw, per-plugin enrichment output, keyed by plugin id -- exactly what
+    # each enricher's ``enrich()`` returned (JSON-normalized). The typed
+    # fields below (``user_context``, ``source_geo``, ``threat_intel``) are
+    # the pipeline's *interpretation* of that raw data and only cover what
+    # the mapping in ``agents/enrichment_agent.py`` knows how to read; this
+    # field preserves everything else so a narration stage (or
+    # ``core/llm_client.py``'s prompt builder) can use plugin output the
+    # typed fields have no place for, instead of it being silently dropped
+    # by ``Incident(**payload)``.
+    enrichment: Dict[str, Any] = Field(default_factory=dict)
     source_geo: Optional[GeoData] = None
     threat_intel: Optional[ThreatIntel] = None
     user_context: Optional[UserContext] = None

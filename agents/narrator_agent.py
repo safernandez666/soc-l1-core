@@ -23,6 +23,19 @@ Deviations:
 - ``ResponsePlanner`` is now constructed with the SOC/security-leads email
   addresses from ``config`` (see ``agents/narrator_planner.py``'s docstring)
   instead of reading a global settings singleton.
+
+Final-review fixes applied here:
+
+- **C1**: the agent takes the plugin ``registry`` (mirroring how
+  ``EnrichmentAgent``/``ExecutorAgent`` already do) and resolves each
+  action's ``provider_id`` from it at runtime -- both in the heuristic
+  planner and in the LLM path -- instead of from a hardcoded
+  vendor-to-action-type map in ``core/models.py``.
+- **I7**: an action the plan itself marks as needing no approval and safe to
+  automate starts life ``"approved"`` rather than ``"pending_approval"``, so
+  the planner's distinctions actually reach the executor. The LLM path's
+  "destructive actions are ALWAYS approval-gated no matter what the model
+  said" backstop is untouched.
 """
 
 from __future__ import annotations
@@ -36,7 +49,6 @@ from core.constants import QUEUE_EXECUTION, QUEUE_NARRATION, TTL_INCIDENT
 from core.llm_client import LLMClient
 from core.message_broker import BrokerClient
 from core.models import (
-    ACTION_TYPE_PROVIDER_IDS,
     DESTRUCTIVE_ACTIONS,
     ActionType,
     ExecutedAction,
@@ -48,6 +60,23 @@ from core.models import (
 
 from core.base_agent import BaseAgent
 from agents.narrator_planner import ResponsePlanner
+from agents.plugin_lookup import build_action_provider_map
+
+
+def _initial_status(action: ResponseAction) -> str:
+    """Initial ``ExecutedAction.status`` for a freshly planned *action* (I7).
+
+    An action the plan declares both ``automated`` and not
+    ``approval_required`` (e.g. NOTIFY) is approved on creation, so
+    ``ExecutorAgent``'s existing "only dispatch status == approved" rule
+    runs it without a human in the loop. Everything else -- including every
+    destructive action, whose ``approval_required`` is forced ``True``
+    upstream regardless of what produced the plan -- starts
+    ``"pending_approval"``.
+    """
+    if action.approval_required is False and action.automated is True:
+        return "approved"
+    return "pending_approval"
 
 
 class NarratorAgent(BaseAgent):
@@ -61,13 +90,24 @@ class NarratorAgent(BaseAgent):
         self,
         broker: BrokerClient,
         cache: RedisClient,
+        registry: Optional[dict] = None,
+        config_service: Optional[object] = None,
         config: Optional[dict] = None,
     ) -> None:
         super().__init__(broker, cache, config)
         cfg = self.config
+        self.registry = registry or {}
+        # Kept for symmetry with EnrichmentAgent/ExecutorAgent (C2) and for
+        # a future runtime-config hot reload of the LLM settings; this agent
+        # dispatches to no plugin itself, so it does no enabled-state
+        # filtering of its own.
+        self.config_service = config_service
+        # ActionType value -> plugin id, from the live registry (C1).
+        self.action_providers = build_action_provider_map(self.registry)
         self.planner = ResponsePlanner(
             soc_email=cfg.get("soc_notification_email") or cfg.get("smtp_default_to", "soc@localhost"),
             security_leads_email=cfg.get("security_leads_email", ""),
+            registry=self.registry,
         )
 
         self.llm = LLMClient(
@@ -116,13 +156,15 @@ class NarratorAgent(BaseAgent):
         incident.narrative = narrative
         incident.response_plan = response_plan
 
-        # Promote the plan's actions into pending-approval entries: without
+        # Promote the plan's actions into actions_executed entries: without
         # this, api/main.py's approve_action always sees an empty
         # actions_executed list and 400s with "No pending actions to
         # approve" -- nothing upstream of this agent ever populates it.
+        # The initial status honours the plan's own automated /
+        # approval_required flags (I7) instead of gating everything.
         if response_plan is not None:
             incident.actions_executed = [
-                ExecutedAction(action=action, status="pending_approval")
+                ExecutedAction(action=action, status=_initial_status(action))
                 for action in response_plan.actions
             ]
 
@@ -199,12 +241,13 @@ class NarratorAgent(BaseAgent):
             # this unattended".
             destructive = action_type in DESTRUCTIVE_ACTIONS
             approval_required = True if destructive else bool(item.get("approval_required", True))
-            provider_id = ACTION_TYPE_PROVIDER_IDS.get(action_type)
+            # Same runtime, registry-derived mapping the heuristic planner
+            # uses (C1) -- no hardcoded vendor table.
+            provider_id = self.action_providers.get(action_type.value)
             parameters = dict(item.get("parameters", {}))
 
-            # An LLM-proposed DISABLE_USER/RESET_PASSWORD needs a
-            # provider_id too (same mapping as the heuristic planner), and
-            # the AD plugin needs sam_account_name, not a UPN target. Same
+            # An LLM-proposed DISABLE_USER/RESET_PASSWORD needs
+            # sam_account_name, not a UPN target, for the AD plugin. Same
             # bounded UPN-prefix heuristic as agents/narrator_planner.py --
             # NOT real account resolution; see that module's comment and
             # core/models.py's ACCOUNT_RESOLUTION_* doc comments. Derived
@@ -218,6 +261,19 @@ class NarratorAgent(BaseAgent):
                 upn = (payload.get("user_context") or {}).get("upn")
                 if upn:
                     parameters["sam_account_name"] = upn.split("@")[0]
+
+            # Same reason (C4): the plugins read params["ip"]/
+            # params["agent_id"], not the generic target, so an LLM-proposed
+            # containment action is given the real incident field here
+            # rather than dispatching with None.
+            if action_type == ActionType.BLOCK_IP and not parameters.get("ip"):
+                ip = payload.get("source_ip") or item.get("target")
+                if ip:
+                    parameters["ip"] = str(ip)
+            if action_type == ActionType.ISOLATE_HOST and not parameters.get("agent_id"):
+                endpoint = payload.get("agent_id") or item.get("target")
+                if endpoint:
+                    parameters["agent_id"] = str(endpoint)
 
             actions.append(
                 ResponseAction(
