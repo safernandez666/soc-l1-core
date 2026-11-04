@@ -1,0 +1,154 @@
+# Lab stack for Task 8's end-to-end validation: the core runtime services
+# (Task 1) plus soar-api (Task 6) and the Wazuh webhook connector (Task 3),
+# wired to point at a LAB Wazuh manager + AD domain controller instead of
+# the unit-test fakes the rest of the test suite uses.
+#
+# Every hostname/credential consumed here comes from env vars (see
+# ../lab/.env.lab.example) -- nothing in this file names a real host.
+#
+# *** This file was authored and reviewed statically in this session; it
+# has never been run (`docker compose up`) against this repo. See
+# task-8-report.md for the full disclosure. In particular:
+#
+#   - No Dockerfile exists anywhere in this repo yet, so `wazuh-connector`
+#     and `soar-api` below run from the plain `python:3.12-slim` image with
+#     the repo bind-mounted in and dependencies installed on container
+#     start. This is adequate for a lab/dev stack, not production.
+#   - The pipeline agent workers (TriageAgent / EnrichmentAgent /
+#     NarratorAgent / ExecutorAgent, agents/*.py) have no runnable
+#     `if __name__ == "__main__"` entrypoint anywhere in this repo, so this
+#     compose file does NOT run them as services. Without them, alerts
+#     ingested via wazuh-connector will sit in the alerts.raw queue and
+#     never become an incident. Adding that entrypoint (and a service here
+#     for it) is out of this task's scope -- see task-8-report.md.
+#
+# Run (from the repo root):
+#   cp lab/.env.lab.example lab/.env.lab   # then edit lab/.env.lab
+#   docker compose -f lab/docker-compose.lab.yml --env-file lab/.env.lab up -d
+#
+# Distinct container names, host ports, and volumes from ../docker-compose.yml
+# so both stacks can run side by side without colliding.
+services:
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    container_name: soc-l1-lab-rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-soc}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-change-me-lab-rabbitmq-password}
+      RABBITMQ_DEFAULT_VHOST: soc-vhost
+    volumes:
+      - lab_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - soc-l1-lab-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: soc-l1-lab-redis
+    hostname: redis
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - lab_redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - soc-l1-lab-network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: soc-l1-lab-postgres
+    hostname: postgres
+    environment:
+      POSTGRES_USER: soc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-lab-audit-password}
+      POSTGRES_DB: soc_audit
+    volumes:
+      - lab_postgres_data:/var/lib/postgresql/data
+      - ../migrations:/docker-entrypoint-initdb.d
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soc -d soc_audit"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - soc-l1-lab-network
+    restart: unless-stopped
+
+  # Wazuh webhook connector (Task 3: plugins/wazuh/connector.py). Receives
+  # POST /webhook/wazuh, HMAC-verifies it, publishes to alerts.raw.
+  wazuh-connector:
+    image: python:3.12-slim
+    container_name: soc-l1-lab-wazuh-connector
+    working_dir: /app
+    volumes:
+      - ../:/app
+    command: >
+      sh -c "pip install --no-cache-dir -e '.[dev]' &&
+             uvicorn plugins.wazuh.connector:app --host 0.0.0.0 --port 8001"
+    environment:
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://soc:change-me-lab-rabbitmq-password@rabbitmq:5672/soc-vhost}
+      WAZUH_WEBHOOK_SECRET: ${WAZUH_WEBHOOK_SECRET:-change-me-lab-webhook-secret}
+    ports:
+      - "127.0.0.1:8101:8001"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - soc-l1-lab-network
+    restart: unless-stopped
+
+  # soar-api (Task 6: api/main.py). Health, generic config, marketplace +
+  # MITRE coverage, and the incident approve/reject state machine this
+  # test's approve_incident() helper calls.
+  soar-api:
+    image: python:3.12-slim
+    container_name: soc-l1-lab-soar-api
+    working_dir: /app
+    volumes:
+      - ../:/app
+    command: >
+      sh -c "pip install --no-cache-dir -e '.[dev]' &&
+             uvicorn api.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://soc:change-me-lab-rabbitmq-password@rabbitmq:5672/soc-vhost}
+      POSTGRES_DSN: ${POSTGRES_DSN:-postgresql://soc:change-me-lab-audit-password@postgres:5432/soc_audit}
+      SOC_L1_API_KEY: ${SOC_L1_API_KEY:-}
+    ports:
+      - "127.0.0.1:8100:8000"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - soc-l1-lab-network
+    restart: unless-stopped
+
+volumes:
+  lab_rabbitmq_data:
+  lab_redis_data:
+  lab_postgres_data:
+
+networks:
+  soc-l1-lab-network:
+    driver: bridge

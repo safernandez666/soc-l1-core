@@ -55,3 +55,6 @@ ignore = ["E501"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = [
+    "lab: end-to-end test against a live lab stack (real Wazuh manager + AD domain controller). Skipped by default -- see tests/integration/test_lab_e2e.py for how to run it explicitly against a real lab.",
+]
