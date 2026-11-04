@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from agents.executor_agent import ExecutorAgent
+from api.plugin_state import set_plugin_enabled
 
 
 @pytest.mark.asyncio
@@ -64,12 +65,16 @@ async def test_executor_whole_incident_mode_dispatches_approved_actions_and_pers
 
     result = await agent.process(incident)
 
-    assert result["actions_executed"][0]["status"] == "success"
+    # dry_run=True -> "simulated", NOT "success" (finding C4): "success"
+    # would make a dry run indistinguishable from a real containment in the
+    # incident record. This assertion previously expected "success" -- that
+    # was the bug, so it was updated rather than relaxed.
+    assert result["actions_executed"][0]["status"] == "simulated"
     assert result["actions_executed"][0]["executed_at"] is not None
 
     stored = await fake_cache.get_json("incident:INC-EXEC-1")
     assert stored == result
-    assert stored["actions_executed"][0]["status"] == "success"
+    assert stored["actions_executed"][0]["status"] == "simulated"
 
 
 @pytest.mark.asyncio
@@ -125,6 +130,231 @@ async def test_executor_whole_incident_mode_skips_already_decided_entries(
     # Already-decided / not-yet-approved entries are byte-for-byte untouched.
     assert result["actions_executed"][0] == already_done
     assert result["actions_executed"][1] == still_pending
-    # Only the newly approved entry was dispatched and promoted.
-    assert result["actions_executed"][2]["status"] == "success"
+    # Only the newly approved entry was dispatched and promoted (to
+    # "simulated" under dry_run -- see finding C4).
+    assert result["actions_executed"][2]["status"] == "simulated"
     assert result["actions_executed"][2]["executed_at"] is not None
+
+
+# ---------------------------------------------------------------------------
+# C2: live enabled-state + config resolution on every dispatch
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_disabled_action_plugin_is_never_dispatched_to(
+    fake_broker, fake_cache, fake_config_service, make_loaded_plugin
+):
+    """The marketplace's disable toggle must have a real runtime effect: the
+    plugin's ``execute`` must not be CALLED, and the entry must be recorded
+    as failed with a reason that says it is disabled (not "unknown plugin",
+    which would send an operator looking for the wrong problem).
+    """
+    registry = {"blocker": make_loaded_plugin("blocker", types=["action"], action_types=["block_ip"])}
+    await set_plugin_enabled(fake_config_service, "blocker", False)
+
+    agent = ExecutorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        dry_run=True,
+        config_service=fake_config_service,
+    )
+    result = await agent.process(
+        {"action": {"provider_id": "blocker", "type": "block_ip", "parameters": {"ip": "1.2.3.4"}}}
+    )
+
+    assert result["ok"] is False
+    assert "disabled" in result["error"]
+    assert registry["blocker"].module.action.calls == []
+
+
+@pytest.mark.asyncio
+async def test_enabled_state_is_re_checked_on_every_dispatch(
+    fake_broker, fake_cache, fake_config_service, make_loaded_plugin
+):
+    registry = {"blocker": make_loaded_plugin("blocker", types=["action"], action_types=["block_ip"])}
+    await set_plugin_enabled(fake_config_service, "blocker", True)
+
+    agent = ExecutorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        dry_run=True,
+        config_service=fake_config_service,
+    )
+    spec = {"action": {"provider_id": "blocker", "type": "block_ip", "parameters": {"ip": "1.2.3.4"}}}
+
+    assert (await agent.process(spec))["ok"] is True
+    await set_plugin_enabled(fake_config_service, "blocker", False)
+    assert (await agent.process(spec))["ok"] is False
+    assert len(registry["blocker"].module.action.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_effective_config_is_pushed_into_the_action_plugin(
+    fake_broker, fake_cache, fake_config_service, make_loaded_plugin
+):
+    schema = {"type": "object", "properties": {"url": {"type": "string", "default": ""}}}
+    registry = {
+        "blocker": make_loaded_plugin(
+            "blocker", types=["action"], action_types=["block_ip"], config_schema=schema
+        )
+    }
+    await set_plugin_enabled(fake_config_service, "blocker", True)
+    await fake_config_service.set("plugin_config:blocker", {"url": "https://manager.example"})
+
+    agent = ExecutorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        dry_run=True,
+        config_service=fake_config_service,
+    )
+    await agent.process(
+        {"action": {"provider_id": "blocker", "type": "block_ip", "parameters": {"ip": "1.2.3.4"}}}
+    )
+
+    assert registry["blocker"].module.action.configs == [{"url": "https://manager.example"}]
+
+
+@pytest.mark.asyncio
+async def test_unknown_provider_is_reported_distinctly_from_disabled(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad
+):
+    agent = ExecutorAgent(
+        broker=fake_broker, cache=fake_cache, registry=fake_registry_with_wazuh_and_ad
+    )
+    result = await agent.process({"action": {"provider_id": "nope", "type": "block_ip"}})
+    assert result["ok"] is False
+    assert "no action plugin registered" in result["error"]
+
+    result = await agent.process({"action": {"type": "block_ip"}})
+    assert result["ok"] is False
+    assert "no provider_id" in result["error"]
+
+
+# ---------------------------------------------------------------------------
+# C4 / I2: status mapping and result-message normalization
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_real_execution_maps_to_success_and_failed(
+    fake_broker, fake_cache, make_loaded_plugin
+):
+    """"success"/"failed" are reserved for a real (non-dry-run) attempt."""
+    registry = {
+        "ok": make_loaded_plugin("ok", types=["action"], action_types=["block_ip"]),
+        "bad": make_loaded_plugin("bad", types=["action"], action_types=["isolate_host"]),
+    }
+    registry["ok"].module.action.result = {"status": "executed", "accepted": True, "command": "firewall-drop", "agents_list": "000", "status_code": 200}
+    registry["bad"].module.action.result = {"status": "failed", "accepted": False, "command": "isolate", "agents_list": "042", "error": "boom"}
+
+    agent = ExecutorAgent(broker=fake_broker, cache=fake_cache, registry=registry, dry_run=False)
+    incident = {
+        "id": "INC-EXEC-3",
+        "actions_executed": [
+            {"action": {"action_type": "block_ip", "provider_id": "ok"}, "status": "approved"},
+            {"action": {"action_type": "isolate_host", "provider_id": "bad"}, "status": "approved"},
+        ],
+    }
+    result = await agent.process(incident)
+
+    entries = result["actions_executed"]
+    assert entries[0]["status"] == "success"
+    assert entries[1]["status"] == "failed"
+
+    # I2: a Wazuh-shaped envelope carries no "message", which used to leave
+    # result_message null on every Wazuh action.
+    assert "firewall-drop" in entries[0]["result_message"]
+    assert "accepted" in entries[0]["result_message"]
+    assert "HTTP 200" in entries[0]["result_message"]
+    assert "boom" in entries[1]["result_message"]
+
+
+@pytest.mark.asyncio
+async def test_ad_shaped_message_is_used_verbatim(fake_broker, fake_cache, make_loaded_plugin):
+    registry = {"dirplug": make_loaded_plugin("dirplug", types=["action"], action_types=["disable_user"])}
+    registry["dirplug"].module.action.result = {
+        "status": "failed", "ok": False, "action": "disable_user",
+        "target_sam": "ghost", "target_dn": None, "message": "user not found",
+    }
+
+    agent = ExecutorAgent(broker=fake_broker, cache=fake_cache, registry=registry, dry_run=False)
+    result = await agent.process(
+        {"action": {"provider_id": "dirplug", "type": "disable_user", "parameters": {"sam_account_name": "ghost"}}}
+    )
+    assert result["result_message"] == "user not found"
+
+
+@pytest.mark.asyncio
+async def test_dry_run_result_message_says_so(fake_broker, fake_cache, make_loaded_plugin):
+    registry = {"blocker": make_loaded_plugin("blocker", types=["action"], action_types=["block_ip"])}
+
+    agent = ExecutorAgent(broker=fake_broker, cache=fake_cache, registry=registry, dry_run=True)
+    result = await agent.process({"action": {"provider_id": "blocker", "type": "block_ip"}})
+    assert result["status"] == "simulated"
+    assert "dry run" in result["result_message"]
+
+
+# ---------------------------------------------------------------------------
+# I3: approve -> executor lost-update race
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_whole_incident_mode_acts_on_freshly_read_redis_state(
+    fake_broker, fake_cache, make_loaded_plugin
+):
+    """The queued payload says WHICH incident; the state acted on is read
+    from Redis right before acting (finding I3). Here the queued body still
+    shows an action as pending while Redis already has it approved (a second,
+    overlapping approval) -- the fresh state must win, and the write-back
+    must not resurrect the stale body.
+    """
+    registry = {"dirplug": make_loaded_plugin("dirplug", types=["action"], action_types=["disable_user"])}
+    agent = ExecutorAgent(broker=fake_broker, cache=fake_cache, registry=registry, dry_run=True)
+
+    action = {"action_type": "disable_user", "provider_id": "dirplug",
+              "parameters": {"sam_account_name": "jdoe"}}
+    stale_payload = {
+        "id": "INC-RACE-1",
+        "status": "open",
+        "actions_executed": [{"action": action, "status": "pending_approval"}],
+    }
+    fresh_state = {
+        "id": "INC-RACE-1",
+        "status": "in_progress",
+        "closure_reason": "written by a later request",
+        "actions_executed": [{"action": action, "status": "approved"}],
+    }
+    await fake_cache.set_json("incident:INC-RACE-1", fresh_state)
+
+    result = await agent.process(stale_payload)
+
+    assert result["actions_executed"][0]["status"] == "simulated"
+    # Fields only the fresh state had must survive the write-back.
+    assert result["closure_reason"] == "written by a later request"
+    assert result["status"] == "in_progress"
+    stored = await fake_cache.get_json("incident:INC-RACE-1")
+    assert stored == result
+
+
+@pytest.mark.asyncio
+async def test_whole_incident_mode_falls_back_to_the_payload_when_redis_is_empty(
+    fake_broker, fake_cache, make_loaded_plugin
+):
+    """An expired/missing Redis record must not silently drop the approval."""
+    registry = {"dirplug": make_loaded_plugin("dirplug", types=["action"], action_types=["disable_user"])}
+    agent = ExecutorAgent(broker=fake_broker, cache=fake_cache, registry=registry, dry_run=True)
+
+    result = await agent.process({
+        "id": "INC-GONE-1",
+        "actions_executed": [{
+            "action": {"action_type": "disable_user", "provider_id": "dirplug",
+                       "parameters": {"sam_account_name": "jdoe"}},
+            "status": "approved",
+        }],
+    })
+    assert result["actions_executed"][0]["status"] == "simulated"

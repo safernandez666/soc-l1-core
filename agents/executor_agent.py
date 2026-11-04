@@ -7,43 +7,51 @@ Fresh, generic implementation (NOT a port): the source fork's
 a fixed ``HANDLER_REGISTRY`` keyed by action type, with a ``HandlerContext``
 dataclass carrying hardcoded client fields (``wazuh_ar``, ``entra``,
 ``fortigate``, ...). This agent has no knowledge of any specific vendor --
-it builds ``self.plugins`` from ``PLUGIN_REGISTRY`` (every plugin whose
-manifest declares the ``action`` type) and dispatches
-``self.plugins[provider_id].execute(action, dry_run=self.dry_run)``, exactly
-as Task 5's brief specifies. Adding a new action plugin requires zero
-changes here.
+it resolves ``provider_id`` against the plugin registry and dispatches
+``plugin.action.execute(action, dry_run=self.dry_run)``. Adding a new action
+plugin requires zero changes here.
 
-Calls the Task 3/4 plugin actions with a plain dict (``{"action_type":
-..., "params": {...}}``), matching how ``plugins/wazuh/action.py`` and
-``plugins/ad/action.py`` actually duck-type their ``action`` argument (see
-this task's dispatch) -- not by constructing a ``core.models.ResponseAction``
-instance.
+Calls the plugin actions with a plain dict (``{"action_type": ...,
+"params": {...}}``), matching how ``plugins/wazuh/action.py`` and
+``plugins/ad/action.py`` duck-type their ``action`` argument (see
+``plugins/base.py``'s ``ActionPlugin``) -- not by constructing a
+``core.models.ResponseAction`` instance.
 
-Two payload shapes are understood by ``process()`` (cross-task fix round,
-see ``.superpowers/sdd/2026-11-04-soc-l1-core-phase1/progress.md``, "Ruling
-(post-Task-8"):
+Two payload shapes are understood by ``process()``:
 
 1. **Single action** (Task 5's original, still-tested contract):
    ``{"action": {"provider_id": ..., "type"/"action_type": ..., "target":
    ..., "params"/"parameters": {...}}}``. Dispatches that one action and
    returns the plugin's result envelope directly.
-2. **Whole incident** (closes finding 2 of Task 8's static review):
-   ``api/main.py``'s ``approve_action`` route republishes the *entire*
-   incident dict to ``QUEUE_EXECUTION`` after flipping one or more
-   ``actions_executed[i]["status"]`` to ``"approved"`` -- it does not send
-   a single-action message. This mode is detected by the presence of an
+2. **Whole incident**: ``api/main.py``'s ``approve_action`` route
+   republishes the *entire* incident dict to ``QUEUE_EXECUTION`` after
+   flipping one or more ``actions_executed[i]["status"]`` to
+   ``"approved"``. This mode is detected by the presence of an
    ``actions_executed`` list (and no ``action`` key) and is the idempotent
    re-queue the approve route's own docstring describes: every entry whose
-   status is ``"approved"`` is dispatched and updated to ``"success"``/
-   ``"failed"``; entries already ``"success"``/``"failed"`` (or still
-   ``"pending_approval"``/``"rejected"``) are left untouched, so re-queuing
-   the same incident never re-runs an action that already ran. The updated
-   incident is persisted back to Redis and returned.
+   status is ``"approved"`` is dispatched; entries already in a terminal
+   state (or still ``"pending_approval"``/``"rejected"``) are left
+   untouched, so re-queuing the same incident never re-runs an action that
+   already ran. The updated incident is persisted back to Redis.
 
-Both modes share one dispatch helper (``_dispatch_action_spec``) and one
-param-merging helper (``_build_params``) so the plugin-lookup-and-execute
-logic and the ``target``/``params``/``parameters`` naming reconciliation
-(finding 4) are not duplicated between them.
+Final-review fixes applied here:
+
+- **C2**: ``provider_id`` is resolved against the registry *per dispatch*,
+  including a live enabled-state check and a push of the plugin's effective
+  configuration. Previously this agent snapshotted the whole registry into
+  ``self.plugins`` at construction with no enabled filter, so disabling a
+  plugin in the marketplace never stopped it from being dispatched to.
+- **C4**: a plugin result whose ``status`` is ``"simulated"`` is recorded as
+  ``"simulated"``, not ``"success"``. ``dry_run`` defaults to ``True``, so
+  the old mapping meant a dry run looked exactly like a real containment in
+  the incident record and in ``Incident.actions_successful``.
+- **I2**: the two plugins' divergent result envelopes are normalized into a
+  single human-readable ``result_message`` here, in the agent, rather than
+  forcing the plugins to change their native return shapes (see
+  ``_result_message``).
+- **I3**: whole-incident mode re-reads the incident from Redis and uses the
+  queued payload only to learn WHICH incident to act on, closing the
+  approve/execute lost-update race.
 """
 
 from __future__ import annotations
@@ -51,10 +59,15 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from agents.plugin_lookup import resolve_action_plugin
 from core.base_agent import BaseAgent
 from core.cache import RedisClient
 from core.constants import QUEUE_EXECUTION, TTL_INCIDENT
 from core.message_broker import BrokerClient
+
+# Statuses an entry is never re-dispatched from (idempotency): a terminal
+# result from a previous pass, or a decision that isn't "run it".
+_ALREADY_DECIDED = frozenset({"success", "failed", "simulated", "rejected", "pending_approval"})
 
 
 class ExecutorAgent(BaseAgent):
@@ -70,20 +83,17 @@ class ExecutorAgent(BaseAgent):
         cache: RedisClient,
         registry: dict,
         dry_run: bool = True,
+        config_service: Optional[object] = None,
         config: Optional[dict] = None,
     ) -> None:
         super().__init__(broker, cache, config)
         self.registry = registry or {}
         self.dry_run = dry_run
-        # Only the plugins that declare an `action` role, keyed by plugin id
-        # (== provider_id). Built once here rather than looked up through
-        # `self.registry` on every call, mirroring EnrichmentAgent's style
-        # while keeping the dispatch itself a single dict lookup.
-        self.plugins = {
-            plugin_id: loaded.module.action
-            for plugin_id, loaded in self.registry.items()
-            if "action" in loaded.manifest.type and hasattr(loaded.module, "action")
-        }
+        # Resolves each plugin's enabled state and effective config on every
+        # dispatch (C2). None = no config service wired (dev/tests): every
+        # registered action plugin is dispatchable with its import-time
+        # configuration. See ``agents.plugin_lookup.resolve_action_plugin``.
+        self.config_service = config_service
 
     async def process(self, payload: dict) -> Optional[dict]:
         """Dispatch the action(s) embedded in *payload* -- see the module
@@ -122,38 +132,72 @@ class ExecutorAgent(BaseAgent):
     # ------------------------------------------------------------------
 
     async def _process_whole_incident(self, payload: dict) -> dict:
-        """Execute every ``"approved"`` entry in ``payload["actions_executed"]``.
+        """Execute every ``"approved"`` entry on the incident *payload* names.
+
+        The queued payload is used only to learn the incident id (I3): the
+        state acted on is re-read from Redis immediately before acting, so
+        two overlapping approvals -- or an approval followed closely by a
+        reject -- cannot clobber each other by each writing back the body it
+        happened to be queued with. (A full distributed lock is not needed
+        for this phase; re-reading fresh state right before acting closes
+        the realistic window.)
 
         Idempotent by construction: only entries whose ``status`` is exactly
-        ``"approved"`` are touched. Entries already ``"success"``/``"failed"``
-        (from a previous pass) or still ``"pending_approval"``/``"rejected"``
-        are left untouched -- re-queuing the same incident never re-runs an
-        action that already ran. The updated incident is persisted back to
-        Redis (same key/TTL convention as ``agents/narrator_agent.py``) and
-        returned.
+        ``"approved"`` are touched. Anything already terminal (from a
+        previous pass) or not approved is left untouched -- re-queuing the
+        same incident never re-runs an action that already ran.
         """
-        incident = dict(payload)
+        incident_id = payload.get("id")
+        incident = await self._current_incident(incident_id, payload)
         actions_executed = [dict(entry) for entry in incident.get("actions_executed", [])]
 
         for entry in actions_executed:
-            if entry.get("status") != "approved":
+            status = entry.get("status")
+            if status != "approved":
+                if status in _ALREADY_DECIDED:
+                    continue
+                self.logger.debug(
+                    "executor_entry_not_approved", incident_id=incident_id, status=status
+                )
                 continue
 
             action_spec = entry.get("action") or {}
             result = await self._dispatch_action_spec(action_spec)
 
-            entry["status"] = "success" if result.get("ok") else "failed"
-            entry["result_message"] = result.get("message") or result.get("result_message")
+            entry["status"] = self._entry_status(result)
+            entry["result_message"] = result.get("result_message") or result.get("message")
             entry["error"] = result.get("error")
             entry["executed_at"] = datetime.now(timezone.utc).isoformat()
 
         incident["actions_executed"] = actions_executed
 
-        incident_id = incident.get("id")
         if incident_id:
             await self.cache.set_json(f"incident:{incident_id}", incident, ttl=TTL_INCIDENT)
 
         return incident
+
+    async def _current_incident(self, incident_id: Optional[str], payload: dict) -> dict:
+        """Freshly-read incident state for *incident_id* (I3).
+
+        Falls back to the queued payload when there is no id, when Redis has
+        no record (an expired TTL, or a test driving this agent directly),
+        or when the read itself fails -- losing the approval entirely would
+        be worse than acting on a slightly stale body, and the fallback is
+        logged.
+        """
+        if not incident_id:
+            return dict(payload)
+        try:
+            stored = await self.cache.get_json(f"incident:{incident_id}")
+        except Exception as exc:  # noqa: BLE001 -- fall back rather than drop the approval
+            self.logger.warning(
+                "executor_incident_reread_failed", incident_id=incident_id, error=str(exc)
+            )
+            return dict(payload)
+        if not stored:
+            self.logger.warning("executor_incident_not_in_cache", incident_id=incident_id)
+            return dict(payload)
+        return dict(stored)
 
     # ------------------------------------------------------------------
     # Shared dispatch logic
@@ -161,7 +205,7 @@ class ExecutorAgent(BaseAgent):
 
     @staticmethod
     def _build_params(action_spec: dict) -> dict:
-        """Reconcile the two action-param naming conventions (finding 4).
+        """Reconcile the two action-param naming conventions.
 
         Merges, in this order (later overrides earlier): ``action_spec["params"]``,
         then ``action_spec["parameters"]`` (the real ``core.models.ResponseAction``
@@ -169,6 +213,12 @@ class ExecutorAgent(BaseAgent):
         then folds ``target`` in under ``params["target"]`` only if ``"target"``
         isn't already a key. This makes both naming conventions work without
         guessing which one a given action used.
+
+        It deliberately does NOT invent the vendor-specific key a plugin
+        reads (``ip``, ``agent_id``, ``sam_account_name``): that is the
+        planner's job, at plan time, from the real incident fields (C4), and
+        a plugin now refuses rather than calling its vendor with a missing
+        required parameter.
         """
         params: dict[str, Any] = {}
         params.update(action_spec.get("params") or {})
@@ -176,6 +226,67 @@ class ExecutorAgent(BaseAgent):
         if "target" in action_spec and "target" not in params:
             params["target"] = action_spec["target"]
         return params
+
+    def _entry_status(self, result: dict) -> str:
+        """``ExecutedAction.status`` for a plugin *result* (C4).
+
+        ``"simulated"`` is a distinct, documented ``ExecutedAction`` status
+        and must stay distinct: ``dry_run`` defaults to ``True``, so mapping
+        it to ``"success"`` made every dry run look like a real containment
+        in the incident record (and inflate
+        ``Incident.actions_successful``). ``"success"``/``"failed"`` are
+        reserved for a real attempt.
+        """
+        if result.get("status") == "simulated":
+            return "simulated"
+        return "success" if result.get("ok") else "failed"
+
+    @staticmethod
+    def _result_message(result: dict, action_type: Any, provider_id: Any) -> Optional[str]:
+        """One human-readable message out of either plugin envelope (I2).
+
+        The two shipped plugins return genuinely different envelopes, and
+        normalizing here means neither has to change its native shape:
+
+        * ``plugins/ad/action.py`` -> ``{ok, action, target_sam, target_dn,
+          message}`` -- already carries a ``message``, which wins.
+        * ``plugins/wazuh/action.py`` -> ``{accepted, command, agents_list,
+          status_code | error | reason}`` -- no ``message`` at all, which is
+          why every Wazuh action used to persist ``result_message: null``.
+          A sentence is composed from whichever of those fields are present.
+
+        A plugin that provides neither gets a generic line naming what was
+        dispatched, so the field is never silently empty.
+        """
+        message = result.get("message")
+        if message:
+            return str(message)
+
+        if result.get("status") == "simulated":
+            return f"dry run: {action_type} was not sent to '{provider_id}'"
+
+        # Wazuh-shaped envelope.
+        if "command" in result or "accepted" in result:
+            parts: list[str] = []
+            command = result.get("command")
+            agents_list = result.get("agents_list")
+            if command:
+                parts.append(f"active-response '{command}'")
+            if agents_list:
+                parts.append(f"on agents {agents_list}")
+            parts.append("accepted" if result.get("accepted") else "not accepted")
+            status_code = result.get("status_code")
+            if status_code is not None:
+                parts.append(f"(HTTP {status_code})")
+            for key in ("error", "reason"):
+                if result.get(key):
+                    parts.append(f"- {result[key]}")
+                    break
+            return " ".join(parts)
+
+        if result.get("error"):
+            return str(result["error"])
+        return f"{action_type} dispatched to '{provider_id}'"
 
     async def _dispatch_action_spec(self, action_spec: dict) -> dict:
         """Look up the plugin by ``provider_id`` and execute *action_spec*.
@@ -185,18 +296,29 @@ class ExecutorAgent(BaseAgent):
         duplicated between them.
         """
         provider_id = action_spec.get("provider_id")
+        action_type = action_spec.get("type") or action_spec.get("action_type")
 
-        plugin_action = self.plugins.get(provider_id)
+        # Live resolution on every dispatch (C2): a plugin disabled in the
+        # marketplace after this agent started must not be dispatched to,
+        # and an enabled one gets the operator's current configuration.
+        plugin_action, reason = await resolve_action_plugin(
+            self.registry, self.config_service, provider_id
+        )
         if plugin_action is None:
-            self.logger.warning("executor_unknown_provider", provider_id=provider_id)
+            self.logger.warning(
+                "executor_action_not_dispatchable",
+                provider_id=provider_id,
+                action_type=action_type,
+                reason=reason,
+            )
             return {
                 "ok": False,
                 "dry_run": self.dry_run,
                 "status": "failed",
-                "error": f"no action plugin registered for provider_id {provider_id!r}",
+                "error": reason,
+                "result_message": reason,
             }
 
-        action_type = action_spec.get("type") or action_spec.get("action_type")
         params = self._build_params(action_spec)
         action_dict = {"action_type": action_type, "params": params}
 
@@ -206,14 +328,23 @@ class ExecutorAgent(BaseAgent):
             self.logger.error(
                 "executor_plugin_failed", provider_id=provider_id, action_type=action_type, error=str(exc)
             )
-            return {"ok": False, "dry_run": self.dry_run, "status": "failed", "error": str(exc)}
+            return {
+                "ok": False,
+                "dry_run": self.dry_run,
+                "status": "failed",
+                "error": str(exc),
+                "result_message": f"{provider_id} plugin raised: {exc}",
+            }
 
         result = dict(result)
-        # Normalize the envelope: the Task 3/4 plugins' dry-run ("simulated")
-        # branch doesn't set "ok"/"dry_run" itself (see plugins/*/action.py).
+        # Normalize the envelope: the plugins' dry-run ("simulated") branch
+        # doesn't set "ok"/"dry_run" itself (see plugins/*/action.py).
         result.setdefault("dry_run", self.dry_run if result.get("status") == "simulated" else False)
         if "ok" not in result:
             result["ok"] = result.get("status") in ("simulated", "executed")
+        result.setdefault(
+            "result_message", self._result_message(result, action_type, provider_id)
+        )
 
         self.logger.info(
             "executor_action_dispatched",
@@ -221,6 +352,7 @@ class ExecutorAgent(BaseAgent):
             action_type=action_type,
             ok=result["ok"],
             dry_run=result["dry_run"],
+            status=result.get("status"),
         )
 
         return result

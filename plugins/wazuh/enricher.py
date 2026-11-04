@@ -42,6 +42,8 @@ from zoneinfo import ZoneInfo
 import httpx
 import structlog
 
+from plugins.base import pick_config
+
 logger = structlog.get_logger(__name__)
 
 # Index pattern holding decoded alerts. Wazuh rotates daily into wazuh-alerts-4.x-*.
@@ -576,9 +578,13 @@ class WazuhActivityClient:
 class WazuhEnricherPlugin:
     """Adapts ``WazuhActivityClient`` to the ``EnricherPlugin`` shape.
 
-    ``enrich`` duck-types its ``incident`` argument for the same reason
-    ``WazuhActionPlugin.execute`` does in ``action.py``: no shared
-    ``Incident`` model exists yet in this repo.
+    ``enrich`` duck-types its ``incident`` argument (a plain dict -- see
+    ``plugins/base.py``'s ``EnricherPlugin``) for the same reason
+    ``WazuhActionPlugin.execute`` does in ``action.py``.
+
+    ``reconfigure`` (finding C2) accepts the operator's marketplace-stored
+    configuration so the indexer client is not frozen to whatever
+    ``os.environ`` held when this module was imported.
     """
 
     def __init__(self, client: Optional[WazuhActivityClient] = None) -> None:
@@ -591,13 +597,38 @@ class WazuhEnricherPlugin:
             verify_ssl=os.environ.get("WAZUH_INDEXER_VERIFY_SSL", "false").lower() == "true",
         )
 
+    def reconfigure(self, cfg: dict) -> None:
+        """Rebuild the indexer client from *cfg* (see ``plugin.yaml``).
+
+        Reads the manifest's ``indexer_*`` block -- the Wazuh *indexer*
+        (:9200) is a different service from the *manager* API (:55000) the
+        ``action`` object talks to, so the two have separate config fields.
+        A key the operator left unset keeps the current
+        (environment-derived) value.
+        """
+        current = self._client
+        self._client = WazuhActivityClient(
+            base_url=str(pick_config(cfg, "indexer_url", current.base_url)),
+            username=str(pick_config(cfg, "indexer_user", current._auth[0])),
+            password=str(pick_config(cfg, "indexer_password", current._auth[1])),
+            verify_ssl=bool(pick_config(cfg, "indexer_verify_ssl", current._verify_ssl)),
+            business_hours_start=current._business_start,
+            business_hours_end=current._business_end,
+            timeout=current._timeout,
+        )
+
     async def enrich(self, incident: Any) -> dict:
         user = getattr(incident, "user", None)
         if user is None and isinstance(incident, dict):
             user = incident.get("user")
 
-        activity = await self._client.get_user_activity(user) if user else None
-        return {"user_activity": activity}
+        if not user:
+            return {"user_activity": None}
+        # No indexer configured: say "not looked up" rather than spending a
+        # connection attempt (and a fail-soft warning) on an empty URL.
+        if not self._client.base_url:
+            return {"user_activity": None}
+        return {"user_activity": await self._client.get_user_activity(user)}
 
 
 enricher = WazuhEnricherPlugin()

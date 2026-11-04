@@ -194,6 +194,63 @@ async def test_action_execute_force_password_change_missing_returns_ok_false_no_
 
 
 @pytest.mark.asyncio
+async def test_action_execute_accepts_reset_password_as_a_synonym(
+    cfg: ldap_client.LdapConfig, mock_conn: Connection
+) -> None:
+    """``reset_password`` is the ActionType value the planner emits and what
+    plugin.yaml declares in ``action_types``; it must reach this plugin's
+    native ``force_password_change`` operation (finding C1)."""
+    from plugins.ad.action import ADActionPlugin
+
+    action = ADActionPlugin(cfg=cfg)
+    result = await action.execute(
+        {"action_type": "reset_password", "params": {"sam_account_name": "svc-soar"}},
+        dry_run=False,
+    )
+    assert result["ok"] is True
+    assert result["action"] == "force_password_change"
+
+    user_after = ldap_client.search_user(cfg, "svc-soar")
+    assert user_after is not None and user_after.pwd_last_set is None
+
+
+@pytest.mark.asyncio
+async def test_action_execute_refuses_a_missing_sam_without_touching_ldap(
+    cfg: ldap_client.LdapConfig,
+) -> None:
+    """Finding C4: refuse rather than binding to the directory and searching
+    for a ``None`` account, whose "user not found" would read like a real
+    answer about a real account.
+
+    No ``mock_conn`` fixture here on purpose -- a real connection attempt
+    would fail loudly.
+    """
+    from plugins.ad.action import ADActionPlugin
+
+    action = ADActionPlugin(cfg=cfg)
+    result = await action.execute({"action_type": "disable_user", "params": {}}, dry_run=False)
+    assert result["status"] == "failed"
+    assert result["ok"] is False
+    assert "missing required parameter: sam_account_name" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_action_reconfigure_applies_marketplace_config(
+    cfg: ldap_client.LdapConfig,
+) -> None:
+    """Finding C2: an operator's stored config must reach the plugin, and a
+    field they left blank must not blank out the current value."""
+    from plugins.ad.action import ADActionPlugin
+
+    action = ADActionPlugin(cfg=cfg)
+    action.reconfigure({"host": "dc01.lab.example.com", "bind_dn": "", "validate_tls": False})
+
+    assert action._cfg.host == "dc01.lab.example.com"
+    assert action._cfg.bind_dn == ADMIN_DN  # blank override left it alone
+    assert action._cfg.validate_tls is False
+
+
+@pytest.mark.asyncio
 async def test_action_execute_dry_run_does_not_touch_ldap(cfg: ldap_client.LdapConfig) -> None:
     """dry_run must short-circuit before any LDAP call -- no mock_conn fixture
     wired here on purpose, so a real connection attempt would fail loudly."""
@@ -208,26 +265,103 @@ async def test_action_execute_dry_run_does_not_touch_ldap(cfg: ldap_client.LdapC
 
 
 @pytest.mark.asyncio
-async def test_enricher_enrich_returns_ad_user_for_known_sam(
+async def test_enricher_enrich_reads_the_incidents_user_field(
     cfg: ldap_client.LdapConfig, mock_conn: Connection
 ) -> None:
+    """Finding C3: the enricher used to read ``incident["sam"]``, a key
+    nothing in the pipeline ever sets, so the AD lookup silently never ran.
+    It must read ``user`` -- the same field the Wazuh enricher reads and the
+    only identifier ``core.models.Incident`` actually carries.
+    (This test previously passed ``{"sam": ...}``; updated, not weakened --
+    passing ``sam`` was the bug.)
+    """
     from plugins.ad.enricher import ADEnricherPlugin
 
     enricher = ADEnricherPlugin(cfg=cfg)
-    result = await enricher.enrich({"sam": "svc-soar"})
+    result = await enricher.enrich({"user": "svc-soar"})
     assert result["ad_user"] is not None
     assert result["ad_user"].sam == "svc-soar"
 
 
 @pytest.mark.asyncio
-async def test_enricher_enrich_returns_none_for_missing_sam(
+async def test_enricher_enrich_strips_a_upn_domain_suffix(
+    cfg: ldap_client.LdapConfig, mock_conn: Connection
+) -> None:
+    """Documented simplification: a ``user`` that arrived as a UPN is
+    searched for by its prefix (see plugins/ad/enricher.py's docstring)."""
+    from plugins.ad.enricher import ADEnricherPlugin
+
+    enricher = ADEnricherPlugin(cfg=cfg)
+    result = await enricher.enrich({"user": "svc-soar@example.com"})
+    assert result["ad_user"] is not None
+    assert result["ad_user"].sam == "svc-soar"
+
+
+@pytest.mark.asyncio
+async def test_enricher_enrich_returns_none_for_unknown_user(
     cfg: ldap_client.LdapConfig, mock_conn: Connection
 ) -> None:
     from plugins.ad.enricher import ADEnricherPlugin
 
     enricher = ADEnricherPlugin(cfg=cfg)
-    result = await enricher.enrich({"sam": "ghost"})
+    result = await enricher.enrich({"user": "ghost"})
     assert result["ad_user"] is None
+
+
+@pytest.mark.asyncio
+async def test_enricher_enrich_does_not_search_without_a_user(
+    cfg: ldap_client.LdapConfig,
+) -> None:
+    """No user on the incident = nothing to look up: no LDAP call at all.
+
+    Deliberately wired WITHOUT the ``mock_conn`` fixture so a real
+    connection attempt would fail loudly instead of passing silently.
+    """
+    from plugins.ad.enricher import ADEnricherPlugin
+
+    enricher = ADEnricherPlugin(cfg=cfg)
+    assert await enricher.enrich({"id": "INC-1"}) == {"ad_user": None}
+
+
+# ===== Finding I6: filter escaping, and configurable TLS validation =====
+
+
+def test_search_user_escapes_the_filter(cfg: ldap_client.LdapConfig, mock_conn: Connection) -> None:
+    """A wildcard in the login must be searched for literally, not expanded.
+
+    ``sAMAccountName=*`` matches every account in the directory; the whole
+    point of escaping is that an attacker-supplied login cannot become one.
+    """
+    assert ldap_client.search_user(cfg, "*") is None
+    assert ldap_client.search_user(cfg, "svc-soar)(objectClass=*") is None
+    # The legitimate lookup still works, i.e. escaping didn't break it.
+    assert ldap_client.search_user(cfg, "svc-soar") is not None
+
+
+def test_user_filter_escapes_rfc4515_specials() -> None:
+    built = ldap_client._user_filter("ab*c(d)e\\f")
+    assert "*" not in built.split("sAMAccountName=")[1]
+    assert built.startswith("(&(objectClass=user)(sAMAccountName=")
+    assert built.endswith("))")
+
+
+def test_user_filter_tolerates_a_missing_name() -> None:
+    assert ldap_client._user_filter("") == "(&(objectClass=user)(sAMAccountName=))"
+    assert ldap_client._user_filter(None) == "(&(objectClass=user)(sAMAccountName=))"
+
+
+def test_ldap_config_validates_tls_by_default() -> None:
+    """The old code hardcoded ``Tls(validate=0)`` (CERT_NONE) for every
+    STARTTLS connection; certificate validation is now on by default and
+    opting out is explicit."""
+    import ssl
+
+    assert ldap_client.LdapConfig().validate_tls is True
+
+    opt_out = ldap_client.LdapConfig(validate_tls=False, use_starttls=True)
+    assert opt_out.validate_tls is False
+    # ssl's own constants are what ldap3's Tls(validate=...) expects.
+    assert ssl.CERT_REQUIRED != ssl.CERT_NONE
 
 
 def test_module_exposes_enricher_and_action_matching_protocols() -> None:

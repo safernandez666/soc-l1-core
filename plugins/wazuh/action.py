@@ -33,11 +33,29 @@ from typing import Any, Dict, Optional
 import httpx
 import structlog
 
+from plugins.base import pick_config
+
 logger = structlog.get_logger()
 
 # Default Wazuh script that adds an IP to the local firewall block list of
 # the agent it runs on. Reads the IP from `alert.data.srcip`.
 _BLOCK_COMMAND = "firewall-drop"
+
+
+def _missing_parameter(name: str, action_type: Any, params: dict) -> dict:
+    """A structured refusal for an action missing a required parameter."""
+    logger.error(
+        "action_missing_required_parameter",
+        action_type=action_type,
+        parameter=name,
+        params=sorted(params),
+    )
+    return {
+        "status": "failed",
+        "ok": False,
+        "accepted": False,
+        "error": f"missing required parameter: {name}",
+    }
 
 
 class WazuhActiveResponse:
@@ -229,11 +247,15 @@ class WazuhActionPlugin:
     """Adapts ``WazuhActiveResponse`` to the ``ActionPlugin`` shape.
 
     ``execute`` duck-types its ``action`` argument (``action_type`` +
-    ``params``) rather than importing a ``ResponseAction``/``ExecutedAction``
-    model: per ``plugins/base.py``'s deviation note, no task in phase 1
-    defines those shared models yet, so this plugin cannot import them. When
-    they land, this method's body will not need to change -- only its type
-    hints will stop being forward references.
+    ``params``) rather than importing ``core.models.ResponseAction``: the
+    agents dispatch plain dicts (see ``plugins/base.py``'s ``ActionPlugin``).
+
+    The module-level ``action`` instance at the bottom of this file is built
+    from ``os.environ``, which stays the default. ``reconfigure`` (finding
+    C2) lets ``agents/executor_agent.py`` push the operator's
+    marketplace-stored configuration in before each dispatch, so the
+    marketplace's config form has a real runtime effect instead of being
+    overridden by whatever the environment held at import time.
     """
 
     def __init__(self, client: Optional[WazuhActiveResponse] = None) -> None:
@@ -245,6 +267,30 @@ class WazuhActionPlugin:
             block_agents=os.environ.get("WAZUH_AR_BLOCK_AGENTS", "000"),
             isolate_command=os.environ.get("WAZUH_AR_ISOLATE_COMMAND", ""),
         )
+
+    def reconfigure(self, cfg: dict) -> None:
+        """Rebuild the manager-API client from *cfg* (see ``plugin.yaml``).
+
+        Keys map to this plugin's ``config_schema``: ``url``, ``user``,
+        ``password``, ``verify_ssl``, ``ar_block_agents``,
+        ``ar_isolate_command``. A key the operator left unset keeps the
+        current (environment-derived) value -- see ``pick_config``.
+        """
+        current = self._client
+        self._client = WazuhActiveResponse(
+            api_url=str(pick_config(cfg, "url", current.api_url)),
+            username=str(pick_config(cfg, "user", "")),
+            password=str(pick_config(cfg, "password", "")),
+            verify_ssl=bool(pick_config(cfg, "verify_ssl", current.verify_ssl)),
+            block_agents=str(pick_config(cfg, "ar_block_agents", current.block_agents)),
+            isolate_command=str(pick_config(cfg, "ar_isolate_command", current.isolate_command)),
+        )
+        # The credentials are not readable back off WazuhActiveResponse (it
+        # keeps only the derived basic-auth header), so an override that
+        # omits them cannot inherit the previous ones; carry the header over
+        # verbatim in that case rather than silently binding anonymously.
+        if not pick_config(cfg, "user", "") and not pick_config(cfg, "password", ""):
+            self._client.auth_header = current.auth_header
 
     async def execute(self, action: Any, dry_run: bool = False) -> dict:
         action_type = getattr(action, "action_type", None)
@@ -258,13 +304,25 @@ class WazuhActionPlugin:
         if dry_run:
             return {"status": "simulated", "action_type": action_type, "params": params}
 
+        # Refuse to call the vendor with a missing destination (finding C4):
+        # `block_ip(ip=None)` would send a firewall-drop command carrying no
+        # srcip, and `isolate_host(agent_id=None)` would hit _send's
+        # wildcard guard as a raised ValueError the executor then reports as
+        # an opaque plugin crash. A clear, structured refusal is the honest
+        # outcome -- and it never reaches the network.
         if action_type == "block_ip":
+            ip = params.get("ip")
+            if not ip:
+                return _missing_parameter("ip", action_type, params)
             result = await self._client.block_ip(
-                ip=params.get("ip"),
+                ip=ip,
                 agents_list=params.get("agents_list", self._client.block_agents),
             )
         elif action_type == "isolate_host":
-            result = await self._client.isolate_host(agent_id=params.get("agent_id"))
+            agent_id = params.get("agent_id")
+            if not agent_id:
+                return _missing_parameter("agent_id", action_type, params)
+            result = await self._client.isolate_host(agent_id=agent_id)
         else:
             raise ValueError(f"unsupported action_type for wazuh action plugin: {action_type!r}")
 

@@ -9,7 +9,8 @@ wrap Entra ID/cloud, not this on-prem LDAP scope -- see task-4-brief.md).
 ``src/models.py`` (unchanged fields). ``LdapConfig`` is ported from the base
 repo's ``src/config.py``, trimmed to exactly the fields this task's brief
 lists as consumed (``host``, ``port``, ``bind_dn``, ``bind_password``,
-``base_dn``, ``use_starttls``, ``timeout``) -- the base repo's version also
+``base_dn``, ``use_starttls``, ``timeout``), plus ``validate_tls`` added by
+final-review finding I6 -- the base repo's version also
 layers env-var / credentials-file resolution (``pydantic-settings``
 ``BaseSettings`` with a ``model_validator`` reading
 ``LDAP_BIND_PASSWORD_B64`` or ``/root/.ad_wazuh_credentials``). That
@@ -23,6 +24,7 @@ Para los tests usamos ldap3.MOCK_SYNC en lugar de un AD real.
 
 from __future__ import annotations
 
+import ssl
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator
@@ -37,6 +39,7 @@ from ldap3 import (
     Tls,
 )
 from ldap3.core.exceptions import LDAPException
+from ldap3.utils.conv import escape_filter_chars
 from pydantic import BaseModel, ConfigDict, Field
 
 # ===== Config =====
@@ -57,6 +60,13 @@ class LdapConfig(BaseModel):
     bind_password: str = Field(default="")
     base_dn: str = Field(default="DC=example,DC=local")
     use_starttls: bool = Field(default=True)
+    # Whether the directory's certificate is verified during STARTTLS
+    # (finding I6). Defaults to True (``ssl.CERT_REQUIRED``): an unverified
+    # TLS session protects the bind password from a passive observer but not
+    # from an active one, which is the threat a domain-admin-capable service
+    # account's credentials actually face. Turn it off explicitly -- and
+    # only -- for a lab directory with a self-signed CA.
+    validate_tls: bool = Field(default=True)
     timeout: int = Field(default=10)
 
 
@@ -118,10 +128,28 @@ USER_ATTRS = [
 ]
 
 
+def _user_filter(sam_account_name: str) -> str:
+    """Build the ``sAMAccountName`` search filter, safely (finding I6).
+
+    ``sam_account_name`` reaches here from an incident's ``user`` field --
+    on an internet-facing portal, a string an attacker typed. Interpolated
+    raw it is an LDAP filter injection: ``*`` matches every account, and
+    ``)(objectClass=*`` rewrites the filter's structure outright. ``ldap3``'s
+    own ``escape_filter_chars`` escapes the RFC 4515 special characters.
+
+    Used by all three search sites below so no future one can forget it.
+    """
+    return f"(&(objectClass=user)(sAMAccountName={escape_filter_chars(sam_account_name or '')}))"
+
+
 @contextmanager
 def _connection(cfg: LdapConfig) -> Iterator[Connection]:
     """Context manager: abre conexión, hace STARTTLS si corresponde, bind, cierra."""
-    tls = Tls(validate=0) if cfg.use_starttls else None  # 0 = CERT_NONE
+    tls = (
+        Tls(validate=ssl.CERT_REQUIRED if cfg.validate_tls else ssl.CERT_NONE)
+        if cfg.use_starttls
+        else None
+    )
     server = Server(cfg.host, port=cfg.port, use_ssl=False, get_info=ALL, tls=tls, connect_timeout=cfg.timeout)
     conn = Connection(
         server,
@@ -200,7 +228,7 @@ def search_user(cfg: LdapConfig, sam_account_name: str) -> ADUser | None:
     with _connection(cfg) as conn:
         conn.search(
             search_base=cfg.base_dn,
-            search_filter=f"(&(objectClass=user)(sAMAccountName={sam_account_name}))",
+            search_filter=_user_filter(sam_account_name),
             search_scope=SUBTREE,
             attributes=USER_ATTRS,
             size_limit=1,
@@ -215,7 +243,7 @@ def disable_user(cfg: LdapConfig, sam_account_name: str) -> LdapActionResult:
     with _connection(cfg) as conn:
         conn.search(
             search_base=cfg.base_dn,
-            search_filter=f"(&(objectClass=user)(sAMAccountName={sam_account_name}))",
+            search_filter=_user_filter(sam_account_name),
             search_scope=SUBTREE,
             attributes=["distinguishedName", "userAccountControl"],
             size_limit=1,
@@ -245,7 +273,7 @@ def force_password_change(cfg: LdapConfig, sam_account_name: str) -> LdapActionR
     with _connection(cfg) as conn:
         conn.search(
             search_base=cfg.base_dn,
-            search_filter=f"(&(objectClass=user)(sAMAccountName={sam_account_name}))",
+            search_filter=_user_filter(sam_account_name),
             search_scope=SUBTREE,
             attributes=["distinguishedName"],
             size_limit=1,
