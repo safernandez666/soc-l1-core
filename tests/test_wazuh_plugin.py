@@ -84,3 +84,89 @@ async def test_get_user_activity_returns_user_activity(monkeypatch):
     assert isinstance(activity, UserActivity)
     assert activity.total_sessions == 1
     assert activity.vpn_sessions == 1
+
+
+# ---------------------------------------------------------------------------
+# C2: the marketplace config must actually reach the vendor clients
+# ---------------------------------------------------------------------------
+
+
+def test_action_reconfigure_applies_config_and_inherits_unset_fields(monkeypatch):
+    monkeypatch.setenv("WAZUH_API_URL", "https://env-manager:55000")
+    monkeypatch.setenv("WAZUH_API_USER", "env-user")
+    monkeypatch.setenv("WAZUH_API_PASSWORD", "env-pass")
+    monkeypatch.setenv("WAZUH_AR_BLOCK_AGENTS", "007")
+
+    from plugins.wazuh.action import WazuhActionPlugin
+
+    plugin = WazuhActionPlugin()
+    assert plugin._client.api_url == "https://env-manager:55000"
+
+    # An operator overrides the URL and leaves the credentials blank: the
+    # blank fields must NOT blank out the environment-derived values, and
+    # each credential is inherited independently.
+    plugin.reconfigure({"url": "https://ui-manager:55000", "user": "", "password": "",
+                        "ar_block_agents": "", "verify_ssl": True})
+    assert plugin._client.api_url == "https://ui-manager:55000"
+    assert plugin._username == "env-user"
+    assert plugin._password == "env-pass"
+    assert plugin._client.block_agents == "007"
+    assert plugin._client.verify_ssl is True
+
+    # Overriding only the username keeps the password.
+    plugin.reconfigure({"user": "ui-user"})
+    assert plugin._username == "ui-user"
+    assert plugin._password == "env-pass"
+
+
+def test_enricher_reconfigure_reads_the_indexer_block(monkeypatch):
+    monkeypatch.setenv("WAZUH_INDEXER_URL", "https://env-indexer:9200")
+
+    from plugins.wazuh.enricher import WazuhEnricherPlugin
+
+    plugin = WazuhEnricherPlugin()
+    assert plugin._client.base_url == "https://env-indexer:9200"
+
+    plugin.reconfigure({"indexer_url": "https://ui-indexer:9200", "indexer_user": "svc",
+                        "indexer_password": "pw", "indexer_verify_ssl": True})
+    assert plugin._client.base_url == "https://ui-indexer:9200"
+    assert plugin._client._auth == ("svc", "pw")
+    assert plugin._client._verify_ssl is True
+
+
+@pytest.mark.asyncio
+async def test_enricher_does_not_call_an_unconfigured_indexer():
+    """No indexer URL = nothing to query: return "not looked up" instead of
+    spending a connection attempt on an empty URL."""
+    from plugins.wazuh.enricher import WazuhActivityClient, WazuhEnricherPlugin
+
+    plugin = WazuhEnricherPlugin(
+        client=WazuhActivityClient(base_url="", username="", password="")
+    )
+    assert await plugin.enrich({"user": "alice"}) == {"user_activity": None}
+
+
+# ---------------------------------------------------------------------------
+# C4: refuse to call the vendor with a missing required parameter
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_block_ip_without_an_ip_is_refused_before_any_network_call():
+    from plugins.wazuh.action import WazuhActionPlugin
+
+    plugin = WazuhActionPlugin()
+    result = await plugin.execute({"action_type": "block_ip", "params": {}}, dry_run=False)
+    assert result["status"] == "failed"
+    assert result["ok"] is False
+    assert "missing required parameter: ip" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_isolate_host_without_an_agent_id_is_refused():
+    from plugins.wazuh.action import WazuhActionPlugin
+
+    plugin = WazuhActionPlugin()
+    result = await plugin.execute({"action_type": "isolate_host", "params": {}}, dry_run=False)
+    assert result["status"] == "failed"
+    assert "missing required parameter: agent_id" in result["error"]

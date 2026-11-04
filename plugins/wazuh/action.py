@@ -259,10 +259,16 @@ class WazuhActionPlugin:
     """
 
     def __init__(self, client: Optional[WazuhActiveResponse] = None) -> None:
+        # Tracked on the adapter, not read back off the client:
+        # WazuhActiveResponse keeps only the derived basic-auth header, so
+        # these are what lets ``reconfigure`` inherit one credential while
+        # an operator overrides the other.
+        self._username = os.environ.get("WAZUH_API_USER", "")
+        self._password = os.environ.get("WAZUH_API_PASSWORD", "")
         self._client = client or WazuhActiveResponse(
             api_url=os.environ.get("WAZUH_API_URL", ""),
-            username=os.environ.get("WAZUH_API_USER", ""),
-            password=os.environ.get("WAZUH_API_PASSWORD", ""),
+            username=self._username,
+            password=self._password,
             verify_ssl=os.environ.get("WAZUH_API_VERIFY_SSL", "false").lower() == "true",
             block_agents=os.environ.get("WAZUH_AR_BLOCK_AGENTS", "000"),
             isolate_command=os.environ.get("WAZUH_AR_ISOLATE_COMMAND", ""),
@@ -274,23 +280,21 @@ class WazuhActionPlugin:
         Keys map to this plugin's ``config_schema``: ``url``, ``user``,
         ``password``, ``verify_ssl``, ``ar_block_agents``,
         ``ar_isolate_command``. A key the operator left unset keeps the
-        current (environment-derived) value -- see ``pick_config``.
+        current (environment-derived) value -- see ``pick_config``, and note
+        that each credential is inherited independently, so overriding only
+        the username does not blank the password.
         """
         current = self._client
+        self._username = str(pick_config(cfg, "user", self._username))
+        self._password = str(pick_config(cfg, "password", self._password))
         self._client = WazuhActiveResponse(
             api_url=str(pick_config(cfg, "url", current.api_url)),
-            username=str(pick_config(cfg, "user", "")),
-            password=str(pick_config(cfg, "password", "")),
+            username=self._username,
+            password=self._password,
             verify_ssl=bool(pick_config(cfg, "verify_ssl", current.verify_ssl)),
             block_agents=str(pick_config(cfg, "ar_block_agents", current.block_agents)),
             isolate_command=str(pick_config(cfg, "ar_isolate_command", current.isolate_command)),
         )
-        # The credentials are not readable back off WazuhActiveResponse (it
-        # keeps only the derived basic-auth header), so an override that
-        # omits them cannot inherit the previous ones; carry the header over
-        # verbatim in that case rather than silently binding anonymously.
-        if not pick_config(cfg, "user", "") and not pick_config(cfg, "password", ""):
-            self._client.auth_header = current.auth_header
 
     async def execute(self, action: Any, dry_run: bool = False) -> dict:
         action_type = getattr(action, "action_type", None)
