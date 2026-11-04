@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from plugins.registry import LoadedPlugin, load_registry
 
@@ -23,7 +25,7 @@ from plugins.registry import LoadedPlugin, load_registry
 class FakeMessage:
     """Minimal stand-in for an aio-pika incoming message."""
 
-    def __init__(self, payload: dict, headers: Optional[dict] = None) -> None:
+    def __init__(self, payload: dict, headers: dict | None = None) -> None:
         self.body = json.dumps(payload).encode()
         self.headers = headers or {}
         self.delivery_tag = 1
@@ -38,7 +40,7 @@ class FakeBroker:
         self.rejected: list[bool] = []
 
     @staticmethod
-    def make_message(payload: dict, headers: Optional[dict] = None) -> FakeMessage:
+    def make_message(payload: dict, headers: dict | None = None) -> FakeMessage:
         """Build a fake incoming message carrying *payload* as its JSON body."""
         return FakeMessage(payload, headers=headers)
 
@@ -61,7 +63,7 @@ class FakeBroker:
         queue: str,
         message: dict,
         priority: int = 5,
-        headers: Optional[dict] = None,
+        headers: dict | None = None,
         declare: bool = True,
     ) -> None:
         self.published[queue].append(message)
@@ -97,13 +99,13 @@ class FakeCache:
     async def connect(self) -> None:
         return None
 
-    async def get(self, key: str) -> Optional[str]:
+    async def get(self, key: str) -> str | None:
         return self.store.get(key)
 
     async def set(self, key: str, value: str, ttl: int = 3600) -> None:
         self.store[key] = value
 
-    async def get_json(self, key: str) -> Optional[dict]:
+    async def get_json(self, key: str) -> dict | None:
         raw = self.store.get(key)
         return json.loads(raw) if raw is not None else None
 
@@ -118,6 +120,37 @@ class FakeCache:
         return None
 
 
+class FakeConfigService:
+    """In-memory stand-in for ``core.config_service.ConfigService``.
+
+    Mirrors the real service's ``get``/``get_all``/``set``/``delete`` surface
+    (used by ``api/main.py``'s generic ``/config`` routes and by
+    ``api/marketplace.py``/``api/mitre.py`` for per-plugin enabled-state and
+    config-override persistence) without needing a real Postgres connection.
+    """
+
+    def __init__(self) -> None:
+        self.store: dict[str, dict] = {}
+
+    async def connect(self) -> None:
+        return None
+
+    async def close(self) -> None:
+        return None
+
+    async def get(self, key: str, default: dict | None = None) -> dict | None:
+        return self.store.get(key, default)
+
+    async def get_all(self) -> dict[str, dict]:
+        return dict(self.store)
+
+    async def set(self, key: str, value: dict, updated_by: str = "system") -> None:
+        self.store[key] = value
+
+    async def delete(self, key: str) -> None:
+        self.store.pop(key, None)
+
+
 @pytest.fixture
 def fake_broker() -> FakeBroker:
     return FakeBroker()
@@ -126,6 +159,11 @@ def fake_broker() -> FakeBroker:
 @pytest.fixture
 def fake_cache() -> FakeCache:
     return FakeCache()
+
+
+@pytest.fixture
+def fake_config_service() -> FakeConfigService:
+    return FakeConfigService()
 
 
 @pytest.fixture
@@ -139,3 +177,49 @@ def fake_registry_with_wazuh_and_ad() -> dict[str, LoadedPlugin]:
     """
     plugins_dir = Path(__file__).resolve().parent.parent / "plugins"
     return load_registry(plugins_dir)
+
+
+@pytest.fixture
+def api_app(fake_broker, fake_cache, fake_config_service):
+    """The FastAPI app (Task 6), wired to in-memory fakes + the real registry.
+
+    Imported lazily inside the fixture body (rather than at module scope) so
+    that test collection for THIS file never fails before ``api/main.py``
+    exists -- only the test functions that actually use ``api_app`` (via
+    ``api_test_client``) do, which is what lets Task 6's TDD "verify it
+    fails" steps fail on a missing route/404 rather than on a collection
+    error.
+    """
+    from api.main import create_app
+
+    plugins_dir = Path(__file__).resolve().parent.parent / "plugins"
+    registry = load_registry(plugins_dir)
+    return create_app(
+        redis_client=fake_cache,
+        broker_client=fake_broker,
+        config_service=fake_config_service,
+        plugin_registry=registry,
+        postgres_dsn=None,
+        api_key=None,
+    )
+
+
+@pytest.fixture
+def api_test_client(api_app) -> TestClient:
+    """A ``fastapi.testclient.TestClient`` around the Task 6 app."""
+    return TestClient(api_app)
+
+
+@pytest.fixture
+def enable_plugin(api_test_client: TestClient):
+    """Returns a callable ``enable_plugin(plugin_id)`` that enables a plugin
+    via the real ``POST /plugins/{id}/enable`` route (exercising the actual
+    enable path, not a shortcut that writes config state directly).
+    """
+
+    def _enable(plugin_id: str):
+        resp = api_test_client.post(f"/plugins/{plugin_id}/enable")
+        assert resp.status_code == 200, resp.text
+        return resp
+
+    return _enable
