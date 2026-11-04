@@ -32,6 +32,7 @@ from __future__ import annotations
 from typing import List
 
 from core.models import (
+    ACTION_TYPE_PROVIDER_IDS,
     ActionType,
     Incident,
     IncidentCategory,
@@ -106,6 +107,7 @@ class ResponsePlanner:
                     ResponseAction(
                         action_type=ActionType.BLOCK_IP,
                         target="{source_ip}",
+                        provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.BLOCK_IP),
                         automated=True,
                         approval_required=incident.priority != Priority.CRITICAL,
                     )
@@ -115,6 +117,18 @@ class ResponsePlanner:
                         ResponseAction(
                             action_type=ActionType.DISABLE_USER,
                             target=incident.user_context.upn,
+                            provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.DISABLE_USER),
+                            # Best-effort heuristic, NOT real account resolution:
+                            # UPN prefix == sAMAccountName is the common/default
+                            # AD convention (see ACCOUNT_RESOLUTION_EXACT/
+                            # ACCOUNT_RESOLUTION_CLOUD_ONLY in core/models.py). A
+                            # real lookup is out of scope here; a mismatched or
+                            # non-existent sam is handled safely downstream --
+                            # plugins/ad/action.py's disable_user returns
+                            # ok=False rather than raising when it isn't found.
+                            parameters={
+                                "sam_account_name": incident.user_context.upn.split("@")[0]
+                            },
                             automated=True,
                             approval_required=True,
                         )
@@ -129,6 +143,7 @@ class ResponsePlanner:
                 ResponseAction(
                     action_type=ActionType.ISOLATE_HOST,
                     target="{agent_id}",
+                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
                     automated=True,
                     approval_required=incident.priority != Priority.CRITICAL,
                 )
@@ -138,6 +153,14 @@ class ResponsePlanner:
                     ResponseAction(
                         action_type=ActionType.RESET_PASSWORD,
                         target=incident.user_context.upn,
+                        provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.RESET_PASSWORD),
+                        # Same bounded UPN-prefix heuristic as DISABLE_USER
+                        # above -- not real account resolution; see the
+                        # comment there and core/models.py's
+                        # ACCOUNT_RESOLUTION_* doc comments.
+                        parameters={
+                            "sam_account_name": incident.user_context.upn.split("@")[0]
+                        },
                         automated=False,
                         approval_required=True,
                     )
@@ -150,6 +173,7 @@ class ResponsePlanner:
                 ResponseAction(
                     action_type=ActionType.ISOLATE_HOST,
                     target="{agent_id}",
+                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
                     automated=incident.priority == Priority.CRITICAL,
                     approval_required=incident.priority != Priority.CRITICAL,
                 )
@@ -169,6 +193,7 @@ class ResponsePlanner:
                 ResponseAction(
                     action_type=ActionType.ISOLATE_HOST,
                     target="{agent_id}",
+                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
                     automated=False,
                     approval_required=True,
                 )
@@ -177,6 +202,7 @@ class ResponsePlanner:
                 ResponseAction(
                     action_type=ActionType.BLOCK_IP,
                     target="{source_ip}",
+                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.BLOCK_IP),
                     automated=True,
                     approval_required=True,
                 )
@@ -190,6 +216,7 @@ class ResponsePlanner:
                 ResponseAction(
                     action_type=ActionType.ISOLATE_HOST,
                     target="{agent_id}",
+                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.ISOLATE_HOST),
                     automated=incident.priority == Priority.CRITICAL,
                     approval_required=incident.priority != Priority.CRITICAL,
                 )
@@ -198,6 +225,7 @@ class ResponsePlanner:
                 ResponseAction(
                     action_type=ActionType.BLOCK_IP,
                     target="{source_ip}",
+                    provider_id=ACTION_TYPE_PROVIDER_IDS.get(ActionType.BLOCK_IP),
                     automated=True,
                     approval_required=False,
                 )
