@@ -21,7 +21,7 @@ credentials -- see ``lab/.env.lab.example`` for every variable this needs.
 **Known gaps found while writing this test (static review, not fixed here
 -- out of this task's scope; see task-8-report.md):**
 
-1. ``agents/enrichment_agent.py`` computes ``enrichment_sources``/
+1. ``agents/enrichment_agent.py:77-79`` computes ``enrichment_sources``/
    ``enrichment`` on its in-flight payload dict but never persists it back
    to Redis, and ``agents/narrator_agent.py:96`` immediately reconstructs
    ``Incident(**payload)`` -- ``core.models.Incident`` has no
@@ -33,23 +33,48 @@ credentials -- see ``lab/.env.lab.example`` for every variable this needs.
    is closed.
 2. ``agents/narrator_agent.py`` populates ``incident.response_plan.actions``
    but never promotes any of them into ``incident.actions_executed``.
-   ``api/main.py``'s ``approve_action`` (the only thing this test calls)
+   ``api/main.py:267``'s ``approve_action`` (the only thing this test calls)
    reads ``incident.get("actions_executed", [])`` and 400s with "No pending
    actions to approve" when that list is empty -- which it always is right
    after narration today. Nothing in the current pipeline converts a
    response plan into pending-approval entries.
 3. Even past gap 2, ``core.models.ResponseAction`` has no ``provider_id``
-   field, and ``agents/executor_agent.py`` requires
+   field, and ``agents/executor_agent.py:70`` requires
    ``action_spec["provider_id"]`` to pick a plugin -- nothing sets it today.
-4. ``agents/executor_agent.py`` folds a plain action's ``target`` into
+4. ``agents/executor_agent.py:84-85`` folds a plain action's ``target`` into
    ``params["target"]``, but ``plugins/ad/action.py``'s ``disable_user``
    path reads ``params["sam_account_name"]``, not ``params["target"]`` --
-   another naming mismatch specific to this exact scenario.
+   another naming mismatch specific to this exact scenario. Separately,
+   ``agents/narrator_planner.py:116-117`` sets ``target=incident.user_context.upn``
+   (a UPN) for ``DISABLE_USER``, not a ``sAMAccountName`` -- so even the
+   *value*, not just the *key*, would need to change before this scenario
+   could work.
+5. No agent-runner entrypoint or Dockerfile exists anywhere in this repo:
+   ``agents/triage_agent.py``, ``enrichment_agent.py``, ``narrator_agent.py``,
+   and ``executor_agent.py`` have no ``if __name__ == "__main__"`` block,
+   and there is no ``Dockerfile`` anywhere in the tree. ``lab/docker-compose.lab.yml``
+   therefore only runs ``wazuh-connector`` and ``soar-api`` as containers --
+   the four pipeline agent workers are not run as services by that compose
+   file (and cannot be without first adding a runner), so the full
+   alert -> incident -> execution flow cannot run end-to-end today
+   regardless of any credential or wiring fix to gaps 1-4.
 
 None of these are fixed by this task (per the Task 8 scope ruling, "fix any
 wiring gaps" was Step 4, a live-lab action this session does not perform).
 They are documented here, with file:line pointers, precisely so the first
 person who runs this for real isn't surprised by where it stalls.
+
+One more wrinkle worth flagging for whoever eventually closes gap 2:
+``poll_until_action_executed`` below checks for a terminal status of
+``"success"``/``"failed"`` (``core.models.ExecutedAction``'s convention),
+not ``agents/executor_agent.py``'s own result envelope, which actually
+returns ``status`` of ``"simulated"``/``"executed"``/``"failed"``. Nothing
+today wires the executor's result back into ``incident.actions_executed``
+at all (that is gap 2 itself), so there is no real ``actions_executed``
+entry yet to be right or wrong against -- this helper is written to match
+the `ExecutedAction`/approve-route convention on the assumption that
+whatever eventually closes gap 2 will persist the executor's result using
+that same convention, not the executor's raw envelope verbatim.
 """
 
 from __future__ import annotations
