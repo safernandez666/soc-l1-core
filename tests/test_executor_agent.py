@@ -192,10 +192,24 @@ async def test_enabled_state_is_re_checked_on_every_dispatch(
 
 
 @pytest.mark.asyncio
-async def test_effective_config_is_pushed_into_the_action_plugin(
+async def test_operator_override_is_pushed_into_the_action_plugin(
     fake_broker, fake_cache, fake_config_service, make_loaded_plugin
 ):
-    schema = {"type": "object", "properties": {"url": {"type": "string", "default": ""}}}
+    """``reconfigure`` is handed the operator's RAW stored override only --
+    NOT merged with manifest defaults.
+
+    Regression guard (re-review of finding C2's fix): ``verify_ssl``'s
+    manifest default (``False``) is never overridden here, so it must NOT
+    appear in what reaches ``reconfigure`` at all -- a merged view
+    (``api.plugin_state.effective_config``) would have included it.
+    """
+    schema = {
+        "type": "object",
+        "properties": {
+            "url": {"type": "string", "default": ""},
+            "verify_ssl": {"type": "boolean", "default": False},
+        },
+    }
     registry = {
         "blocker": make_loaded_plugin(
             "blocker", types=["action"], action_types=["block_ip"], config_schema=schema

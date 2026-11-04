@@ -80,11 +80,16 @@ class ReconfigurablePlugin(Protocol):
     """Optional: accepts an operator's effective configuration at runtime.
 
     A plugin object (``connector``/``enricher``/``action``) that implements
-    this is handed the merged configuration -- its manifest's
-    ``config_schema`` defaults plus whatever the marketplace persisted for
-    it, per ``api/plugin_state.effective_config`` -- before each use, so an
-    operator editing the config form takes effect without a restart. A
-    plugin that does not implement it keeps whatever it built at import
+    this is handed the operator's RAW stored config override -- whatever
+    the marketplace persisted for it, per ``api/plugin_state.operator_override``,
+    with no manifest ``config_schema`` defaults merged in -- before each
+    use, so an operator editing the config form takes effect without a
+    restart. ``reconfigure`` is expected to resolve each field through
+    ``pick_config`` below against its own current (environment-derived)
+    value, not against the override alone: an unset field in the override
+    must fall through to that current value, never to the manifest's
+    placeholder default (see ``pick_config``'s docstring). A plugin that
+    does not implement ``reconfigure`` keeps whatever it built at import
     time (and is simply never reconfigured).
     """
 

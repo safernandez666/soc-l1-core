@@ -7,15 +7,23 @@ Precedence (finding C2 -- the marketplace's config form previously had no
 runtime effect at all, because both objects built an ``LdapConfig`` from
 ``os.environ`` once, at import time, as module-level singletons):
 
-1. the operator's marketplace override, persisted via ``ConfigService``
-   and merged with the manifest defaults by ``api/plugin_state.effective_config``
-   (highest -- pushed in through each object's ``reconfigure``),
+1. the operator's marketplace override -- the RAW dict persisted via
+   ``ConfigService`` and returned, with no manifest defaults merged in, by
+   ``api/plugin_state.operator_override`` (highest -- pushed in through
+   each object's ``reconfigure``),
 2. otherwise the environment (``LDAP_*``), read once to build the
    module-level default instances,
-3. otherwise ``LdapConfig``'s own field defaults.
+3. otherwise ``LdapConfig``'s own field defaults (baked into step 2 above
+   via each ``os.environ.get(VAR, <manifest-matching literal>)`` call, so
+   step 2 already *is* step 3 whenever the environment variable was never
+   set).
 
 See ``plugins.base.pick_config`` for why step 1 cannot blank out step 2 with
-an empty manifest default.
+an empty manifest default -- and why *cfg* here must be the raw override
+only: a merged view (manifest defaults filled in for every key the operator
+never touched) would make every unset field look "explicitly set to the
+placeholder default" to ``pick_config``, overwriting step 2 even when the
+operator changed nothing.
 """
 
 from __future__ import annotations

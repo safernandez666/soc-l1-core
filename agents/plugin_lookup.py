@@ -22,13 +22,20 @@ from typing import Any, NamedTuple, Optional
 
 import structlog
 
-from api.plugin_state import effective_config, is_plugin_enabled
+from api.plugin_state import is_plugin_enabled, operator_override
 
 logger = structlog.get_logger(__name__)
 
 
 class ResolvedPlugin(NamedTuple):
-    """An enabled plugin's role object plus its effective configuration."""
+    """An enabled plugin's role object plus its operator-set config override.
+
+    ``config`` is the raw override an operator persisted via the
+    marketplace, if any (``{}`` otherwise) -- NOT merged with the
+    manifest's ``config_schema`` defaults. See ``_plugin_config``'s
+    docstring for why that distinction matters once this is fed into a
+    plugin's ``reconfigure``/``plugins.base.pick_config``.
+    """
 
     plugin_id: str
     obj: Any
@@ -79,7 +86,7 @@ def build_action_provider_map(registry: dict | None) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Enabled-state + effective-config resolution (finding C2)
+# Enabled-state + operator-override resolution (finding C2)
 # ---------------------------------------------------------------------------
 #
 # Before this, ``EnrichmentAgent``/``ExecutorAgent`` iterated the whole
@@ -95,13 +102,25 @@ def build_action_provider_map(registry: dict | None) -> dict[str, str]:
 # apart on what "enabled" or "the effective config" means.
 
 
-async def _plugin_config(
-    config_service: Any, plugin_id: str, manifest: Any
-) -> dict:
-    """The plugin's manifest defaults merged with any stored override."""
-    return await effective_config(
-        config_service, plugin_id, getattr(manifest, "config_schema", {}) or {}
-    )
+async def _plugin_config(config_service: Any, plugin_id: str) -> dict:
+    """The operator's RAW stored config override for this plugin, if any.
+
+    Deliberately NOT ``api.plugin_state.effective_config`` (regression
+    found in re-review of finding C2's fix): that function merges the
+    manifest's own ``config_schema`` defaults into the result, which a
+    plugin's ``reconfigure``/``plugins.base.pick_config`` cannot then tell
+    apart from a field the operator genuinely set. Since manifest defaults
+    are typically non-empty (e.g. a placeholder host/IP, or a boolean
+    default), that merge made ``pick_config`` treat "operator never
+    touched this field" as "operator explicitly set it to the manifest's
+    placeholder", silently overwriting every plugin's environment-derived
+    configuration with manifest defaults even with zero operator overrides
+    stored. ``api.plugin_state.operator_override`` returns just the raw
+    override (``{}`` when the operator has set nothing), which lets
+    ``pick_config``'s fallback to the plugin's current (environment-
+    derived) value actually fire.
+    """
+    return await operator_override(config_service, plugin_id)
 
 
 def apply_config(plugin_obj: Any, config: dict) -> None:
@@ -129,7 +148,7 @@ async def resolve_enabled_plugins(
     config_service: Any,
     role: str,
 ) -> list[ResolvedPlugin]:
-    """Every ENABLED plugin that fills *role*, with its effective config.
+    """Every ENABLED plugin that fills *role*, with its raw config override.
 
     Args:
         registry: ``plugins.registry.load_registry()``'s output.
@@ -166,7 +185,7 @@ async def resolve_enabled_plugins(
             if not await is_plugin_enabled(config_service, plugin_id):
                 logger.debug("plugin_skipped_disabled", plugin=plugin_id, role=role)
                 continue
-            config = await _plugin_config(config_service, plugin_id, manifest)
+            config = await _plugin_config(config_service, plugin_id)
 
         resolved.append(ResolvedPlugin(plugin_id=plugin_id, obj=plugin_obj, config=config))
     return resolved
@@ -181,7 +200,7 @@ async def resolve_action_plugin(
 
     Returns ``(plugin_action, None)`` when *provider_id* names a registered,
     ``action``-role, currently-ENABLED plugin (already reconfigured with its
-    effective config), or ``(None, reason)`` with a human-readable reason
+    operator config override), or ``(None, reason)`` with a human-readable reason
     otherwise. The reason distinguishes "no such plugin" from "that plugin
     is disabled", because those call for completely different operator
     responses.

@@ -101,14 +101,37 @@ def secret_fields(config_schema: dict) -> set[str]:
     return {name for name, spec in props.items() if spec.get("secret") is True}
 
 
+async def operator_override(config_service: ConfigServiceLike, plugin_id: str) -> dict:
+    """The RAW runtime config override an operator has persisted, if any.
+
+    No manifest defaults are merged in here -- this is deliberately just
+    "what did the operator actually set" (``{}`` when nothing was ever
+    stored), unlike ``effective_config`` below. ``agents/plugin_lookup.py``
+    needs exactly this to drive ``plugins.base.pick_config``'s 3-tier
+    precedence: ``pick_config`` can only tell "the operator explicitly set
+    this field" apart from "this is just the manifest's placeholder
+    default" when it is handed the raw override, never the merged view (see
+    the regression this closes, in this module's own module docstring
+    history / the fix report under ``.superpowers/sdd/``).
+    """
+    return await config_service.get(config_key(plugin_id), default={}) or {}
+
+
 async def effective_config(config_service: ConfigServiceLike, plugin_id: str, config_schema: dict) -> dict:
     """Merge manifest defaults with any persisted runtime override.
 
     Runtime override values win (precedence rule above); keys the override
     doesn't mention keep their manifest default.
+
+    This is the UI-facing view -- "here's what's effectively configured,
+    including fields the operator never touched" -- used by the
+    marketplace API's ``GET /plugins/{id}/config`` route and friends.
+    ``agents/plugin_lookup.py`` must NOT use this to build the ``cfg`` it
+    feeds into a plugin's ``reconfigure``/``pick_config``: see
+    ``operator_override`` above for why, and use that instead.
     """
     defaults = schema_defaults(config_schema)
-    override = await config_service.get(config_key(plugin_id), default={}) or {}
+    override = await operator_override(config_service, plugin_id)
     merged = dict(defaults)
     merged.update(override)
     return merged

@@ -144,11 +144,18 @@ async def test_enabled_state_is_re_read_for_every_incident(
 
 
 @pytest.mark.asyncio
-async def test_effective_config_is_pushed_into_the_plugin(
+async def test_operator_override_is_pushed_into_the_plugin(
     fake_broker, fake_cache, fake_config_service, make_loaded_plugin
 ):
-    """A plugin that accepts runtime reconfiguration is handed its manifest
-    defaults merged with the operator's stored override, before each call.
+    """A plugin that accepts runtime reconfiguration is handed the
+    operator's RAW stored override -- NOT merged with manifest defaults.
+
+    Regression guard (re-review of finding C2's fix): this used to hand
+    ``reconfigure`` the manifest-defaults-merged view
+    (``api.plugin_state.effective_config``), which made every field the
+    operator never touched look "explicitly set to the manifest default"
+    to ``plugins.base.pick_config``. ``port`` is never overridden here, so
+    it must NOT appear in what reaches ``reconfigure`` at all.
     """
     schema = {
         "type": "object",
@@ -167,9 +174,7 @@ async def test_effective_config_is_pushed_into_the_plugin(
     )
     await agent.process(_incident())
 
-    assert registry["dir"].module.enricher.configs == [
-        {"host": "operator-host", "port": 389}
-    ]
+    assert registry["dir"].module.enricher.configs == [{"host": "operator-host"}]
 
 
 # ---------------------------------------------------------------------------
