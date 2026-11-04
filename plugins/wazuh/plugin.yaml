@@ -1,0 +1,53 @@
+# Wazuh plugin manifest.
+#
+# `mitre_techniques` is the real list of genuinely-aggravating MITRE ATT&CK
+# techniques already tagged for Wazuh alerts in production (source fork:
+# agents/triage/scorer.py's RiskScorer.CRITICAL_MITRE_TECHNIQUES). It is
+# deliberately NOT every technique Wazuh can emit -- that list excludes
+# ubiquitous ones (e.g. T1078 Valid Accounts, T1071 Application Layer
+# Protocol) that fire on routine traffic and were found to swamp the score.
+#
+# `config_schema` mirrors shared/integrations.py's "wazuh_api" entry's
+# `fields` (url, user, password, ar_block_agents, ar_isolate_command) --
+# the active-response configuration this plugin's `action` object needs.
+id: wazuh
+type:
+  - connector
+  - enricher
+  - action
+label: "Wazuh"
+mitre_techniques:
+  - T1110  # Brute Force
+  - T1190  # Exploit Public-Facing Application
+  - T1550  # Use Alternate Authentication Material
+  - T1567  # Exfiltration Over Web Service
+  - T1041  # Exfiltration Over C2 Channel
+  - T1560  # Archive Collected Data
+config_schema:
+  type: object
+  properties:
+    url:
+      type: string
+      description: "Wazuh manager API base URL (used for active response)."
+      default: ""
+    user:
+      type: string
+      description: "Wazuh manager API username."
+      default: ""
+    password:
+      type: string
+      description: "Wazuh manager API password."
+      secret: true
+      default: ""
+    ar_block_agents:
+      type: string
+      description: "Default agents_list for block_ip (comma-separated, non-wildcard)."
+      default: "000"
+    ar_isolate_command:
+      type: string
+      description: "Active-response command name for host isolation, if deployed."
+      default: ""
+  required:
+    - url
+    - user
+    - password
