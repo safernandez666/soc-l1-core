@@ -22,27 +22,185 @@ Deviation from the source fork's ``shared/llm_client.py`` (see
 task-5-report.md): the connection/dispatch logic below (``__init__``,
 ``is_configured``, ``generate``, the four provider methods) is ported as-is
 -- it is genuinely provider-agnostic. ``build_narrator_prompt`` is NOT
-ported verbatim: the source version is ~370 lines of client-specific prompt
-engineering -- a hardcoded Spanish-language narrative mandate, a
-client-specific FortiGate/VPN containment playbook, a Windows UAC
-hex-to-meaning table tuned to that estate, and several docstrings that
-narrate real past incidents at that client (one literally names a client
-employee's email address). That fails this task's "no company-specific code
-in what you port" constraint even though the ruling that scoped this task
-only flagged a narrower issue (one email address in ``shared/models.py``).
-Rewritten below as a generic, English-language prompt builder that keeps the
-same incident-data sections and the same narrative+response_plan JSON
-contract, without the client-specific business rules.
+ported verbatim: the source version is ~370 lines of prompt engineering that
+mixes genuinely client-specific content (a hardcoded Spanish-language
+narrative mandate, a FortiGate/VPN false-positive-rate commentary tied to
+that deployment's observed traffic, and a docstring that narrates a real
+past incident at that client while literally naming a client employee's
+email address) with generic Active-Directory domain knowledge (a Windows
+UAC flag-to-plain-English table, and guidance distinguishing
+``machine_account``/``builtin`` Windows principals from real directory
+accounts). Only the former is a company-specific-code violation; the latter
+is ordinary AD domain knowledge that applies to any Windows estate. This
+file drops the former and keeps the latter (see the ``_RESOLUTION_NOTES``
+and ``_UAC_MEANINGS`` tables below, and their use inside
+``build_narrator_prompt``), rewritten into English and adjusted to this
+file's own prompt structure.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 import httpx
 import structlog
 
 logger = structlog.get_logger(__name__)
+
+# ---------------------------------------------------------------------------
+# Account resolution: how to read `account_resolution` for the narrator.
+# ---------------------------------------------------------------------------
+#
+# Generic Active-Directory domain knowledge -- which of these resolutions
+# correspond to a real person, and what (if anything) an identity action
+# may be considered against them. See ``core/models.py``'s
+# ``ACCOUNT_RESOLUTION_*`` constants for where these values come from.
+_RESOLUTION_NOTES = {
+    "exact": (
+        "VERIFIED -- the login matches this directory account's own "
+        "sAMAccountName. Identity actions may be considered when the "
+        "evidence supports them."
+    ),
+    "cloud_only": (
+        "VERIFIED (cloud-only account) -- no on-premise account to compare, "
+        "but the UPN prefix matches the login exactly. Identity actions may "
+        "be considered when the evidence supports them."
+    ),
+    "mismatch": (
+        "NOT A REAL LOGIN -- the directory has no account whose login is "
+        "this exact string. A lookup matched a similarly-named account, but "
+        "its actual login is different, so it belongs to someone else "
+        "entirely unrelated to this event. Do not propose RESET_PASSWORD or "
+        "DISABLE_USER against that unrelated account."
+    ),
+    "not_found": (
+        "NOT A REAL LOGIN -- the directory does not know this username at "
+        "all; nobody in the organisation logs in with it. There is no "
+        "account to protect here, so do not propose RESET_PASSWORD or "
+        "DISABLE_USER. The only containment that applies is against the "
+        "event's origin (e.g. BLOCK_IP on the source IP)."
+    ),
+    "machine_account": (
+        "NOT A PERSON -- this is an Active Directory COMPUTER account (the "
+        "trailing '$' marks it): the identity of a domain-joined machine, "
+        "not a human. It has no counterpart in a cloud directory and that "
+        "absence is EXPECTED, not suspicious -- computer accounts are not "
+        "synchronised to the cloud. Do not describe this as an invented "
+        "username or a credential-spray attempt: nobody typed it, Windows "
+        "itself writes the computer account into the event. Events on these "
+        "accounts are ordinary domain-join/rename/leave lifecycle activity "
+        "unless the surrounding evidence says otherwise. Do not propose "
+        "RESET_PASSWORD or DISABLE_USER -- there is no person and no user "
+        "password to reset (a computer account rotates its own secret); "
+        "disabling it would remove the machine from the domain."
+    ),
+    "builtin": (
+        "NOT A PERSON -- this is a built-in Windows principal (SYSTEM, "
+        "LOCAL SERVICE, NETWORK SERVICE or ANONYMOUS LOGON), not a "
+        "directory account. It never exists in a cloud directory and that "
+        "absence is expected. Do not treat it as an invented username and "
+        "do not propose identity actions against it -- describe what the "
+        "event did and who actually drove it instead."
+    ),
+    "error": (
+        "COULD NOT BE CHECKED -- the directory lookup failed (token, "
+        "network, or directory-service error). Treat the identity as "
+        "unverified and say so plainly."
+    ),
+    "not_checked": "NOT CHECKED -- no directory lookup ran for this event.",
+}
+
+# ---------------------------------------------------------------------------
+# Windows "User Account Control" (UAC) flag changes -- generic AD domain
+# knowledge, independent of any specific deployment.
+# ---------------------------------------------------------------------------
+#
+# Windows decodes a UAC change into human-readable lines itself (e.g.
+# "Account Disabled") inside a 4738-style event's "User Account Control:"
+# block. That decoded line, not the raw hex before/after values, is the
+# authoritative statement of what changed -- the hex flags do not reliably
+# line up with the documented bit meanings across every estate, so deriving
+# a conclusion from arithmetic on them can produce a confident but wrong
+# answer. This table translates Windows' own decoded lines into plain
+# language so the narrator can state the EFFECT on the account instead of
+# printing a number nobody can act on.
+_UAC_HEADER = re.compile(r"User Account Control:[ \t]*\r?\n", re.IGNORECASE)
+
+_UAC_MEANINGS = {
+    "account disabled": (
+        "the account was DISABLED -- from this moment nobody can log in "
+        "with it. This is what an offboarding or a precautionary lock looks "
+        "like."
+    ),
+    "account enabled": (
+        "the account was RE-ENABLED -- it was disabled before this event "
+        "and can log in again now. Re-enabling a dormant account is also "
+        "what an attacker who obtained an admin credential would do."
+    ),
+    "'password not required' - disabled": (
+        "the account now REQUIRES a password again (an exception that let "
+        "it exist without one was removed). This is an improvement, not a "
+        "risk."
+    ),
+    "'password not required' - enabled": (
+        "the account can now be left WITHOUT a password. This is a serious "
+        "weakening -- treat it as such even if the actor is an "
+        "administrator."
+    ),
+    "'don't expire password' - enabled": (
+        "the account's password no longer expires. Common (and benign) on "
+        "service accounts; weak practice on a person's account."
+    ),
+    "'don't expire password' - disabled": (
+        "the account's password expires again, on the domain's normal "
+        "schedule."
+    ),
+    "'smartcard is required for interactive logon' - enabled": (
+        "the account now requires a smartcard to log in interactively -- a "
+        "hardening."
+    ),
+    "'smartcard is required for interactive logon' - disabled": (
+        "the account NO LONGER requires a smartcard to log in -- the strong "
+        "factor was removed and a password alone is now enough. Worth "
+        "flagging."
+    ),
+    "'don't require preauth' - enabled": (
+        "Kerberos pre-authentication was turned OFF for this account. It "
+        "lets anyone on the network request material to crack its password "
+        "offline (AS-REP roasting). Rarely legitimate -- flag it."
+    ),
+    "'encrypted text password allowed' - enabled": (
+        "the account's password is now stored with reversible encryption, "
+        "i.e. recoverable in clear text. Rarely legitimate -- flag it."
+    ),
+    "'trusted for delegation' - enabled": (
+        "the account can now act on behalf of other users against network "
+        "services (delegation). On a non-service account this is a "
+        "privilege-escalation path -- flag it."
+    ),
+}
+
+
+def _account_control_changes(raw_log: str) -> list[str]:
+    """Extract Windows' own decoded ``User Account Control:`` lines.
+
+    Returns an empty list if the raw log has no such block, or if it isn't
+    present at all. The lines returned are exactly as Windows wrote them
+    (e.g. ``"Account Disabled"``), to be looked up in ``_UAC_MEANINGS``.
+    """
+    match = _UAC_HEADER.search(raw_log or "")
+    if not match:
+        return []
+    changes = []
+    for line in raw_log[match.end():].splitlines():
+        clean = line.strip()
+        if not clean:
+            continue
+        if ":" in clean:  # the event's next field started
+            break
+        changes.append(clean)
+    return changes
 
 
 class LLMClient:
@@ -241,6 +399,32 @@ class LLMClient:
         sections.append(f"Event time (UTC): {inc.get('alert_timestamp') or 'N/A'}")
         sections.append(f"Incident created (UTC): {inc.get('created_at') or 'N/A'}")
 
+        # Windows decodes its own UAC changes into plain lines inside the raw
+        # log; when present, that decoded line outranks any raw hex value.
+        _, _, raw_log = (inc.get("description") or "").partition("\n\nFull log: ")
+        uac_changes = _account_control_changes(raw_log)
+        if uac_changes:
+            sections.append("\n=== WINDOWS ACCOUNT CONTROL (UAC) CHANGE ===")
+            for line in uac_changes:
+                key = " ".join(line.lower().split())
+                sections.append(f"Windows' own decoded line: \"{line}\"")
+                meaning = _UAC_MEANINGS.get(key)
+                if meaning:
+                    sections.append(f"  Meaning: {meaning}")
+                else:
+                    sections.append(
+                        "  Meaning: not in this table -- report the setting by its "
+                        "name and only state its effect if you are certain; "
+                        "otherwise say plainly which setting changed and that its "
+                        "effect should be confirmed."
+                    )
+            sections.append(
+                "NOTE: use the decoded line(s) above, not any raw hex 'Old/New UAC "
+                "Value', to describe the effect on the account -- state what "
+                "changed in plain language (e.g. 'the account was disabled and can "
+                "no longer log in'). Never print or reason from the hex values."
+            )
+
         base_score = inc.get("risk_score_basis") or []
         if inc.get("risk_score") is not None or base_score:
             sections.append("\n=== HOW THE RISK SCORE WAS COMPUTED ===")
@@ -269,10 +453,7 @@ class LLMClient:
                 f"Directory resolution for login '{inc.get('user', 'N/A')}': {resolution}"
             )
             sections.append(
-                "NOTE: when the resolution indicates the login does not correspond "
-                "to a real account (e.g. 'not_found' or 'mismatch'), do not propose "
-                "identity actions (DISABLE_USER, RESET_PASSWORD) against it -- there "
-                "is no account to protect, only the event's origin can be contained."
+                _RESOLUTION_NOTES.get(resolution, _RESOLUTION_NOTES["not_checked"])
             )
 
         if user:
