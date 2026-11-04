@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Cobertura MITRE ATT&amp;CK</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed')}catch(e){}</script>
+<style>
+.mitre-stats{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.mitre-stat{flex:1;min-width:160px;border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);
+  padding:16px;background:var(--color-white)}
+[data-theme="dark"] .mitre-stat{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+.mitre-stat .n{font-size:26px;font-weight:700;color:var(--color-gray-800)}
+[data-theme="dark"] .mitre-stat .n{color:var(--color-white)}
+.mitre-stat .l{font-size:12px;color:var(--color-gray-500);margin-top:2px}
+.mitre-tag{display:inline-block;padding:3px 9px;border-radius:7px;font-size:11.5px;font-weight:600;
+  font-family:var(--font-mono);background:var(--color-success-50);color:var(--color-success-700);margin:3px}
+[data-theme="dark"] .mitre-tag{background:#05603a33;color:#6ce9a6}
+.plugin-group{margin-bottom:14px}
+.plugin-group-h{font-weight:600;font-size:13.5px;color:var(--color-gray-700);margin-bottom:6px}
+[data-theme="dark"] .plugin-group-h{color:var(--color-gray-200)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <a href="/static/config.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Configuración
+    </a>
+    <a href="/static/marketplace.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Marketplace
+    </a>
+    <a href="/static/mitre.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+      MITRE ATT&amp;CK
+    </a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+
+  <div class="section">
+    <h2>Cobertura MITRE ATT&amp;CK</h2>
+    <p>
+      Técnicas cubiertas por los plugins actualmente <strong>habilitados</strong>
+      (<code>GET /mitre/coverage</code>). Habilitar o deshabilitar un plugin en el
+      <a href="/static/marketplace.html">Marketplace</a> cambia esta cobertura al instante.
+    </p>
+    <div id="mitreMsg"></div>
+    <div id="mitreStats" class="mitre-stats"></div>
+    <div id="mitreCovered"></div>
+  </div>
+
+  <div class="section">
+    <h2>Cobertura por plugin</h2>
+    <p>Qué técnicas aporta cada plugin habilitado.</p>
+    <div id="mitreByPlugin"><div class="loading">Cargando...</div></div>
+  </div>
+
+</div><!-- /container -->
+</div><!-- /app-main -->
+</div><!-- /app-shell -->
+
+<script src="/static/sidebar.js"></script>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+async function loadCoverage() {
+  const statsBox = document.getElementById('mitreStats');
+  const coveredBox = document.getElementById('mitreCovered');
+  const byPluginBox = document.getElementById('mitreByPlugin');
+  try {
+    const r = await fetch('/mitre/coverage');
+    if (!r.ok) {
+      statsBox.innerHTML = '';
+      coveredBox.innerHTML = `<div class="error">Error cargando /mitre/coverage (HTTP ${r.status})</div>`;
+      byPluginBox.innerHTML = '';
+      return;
+    }
+    const data = await r.json();
+    const covered = data.covered || [];
+    const total = data.total ?? 0;
+    const coveredCount = data.covered_count ?? covered.length;
+    const byPlugin = data.by_plugin || {};
+
+    statsBox.innerHTML = `
+      <div class="mitre-stat"><div class="n">${coveredCount} / ${total}</div><div class="l">Técnicas cubiertas</div></div>
+      <div class="mitre-stat"><div class="n">${Object.keys(byPlugin).length}</div><div class="l">Plugins habilitados que aportan cobertura</div></div>
+    `;
+
+    if (!covered.length) {
+      coveredBox.innerHTML = '<div class="empty">Ningún plugin habilitado aporta técnicas MITRE todavía.</div>';
+    } else {
+      coveredBox.innerHTML = covered.map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('');
+    }
+
+    const pluginIds = Object.keys(byPlugin).sort();
+    if (!pluginIds.length) {
+      byPluginBox.innerHTML = '<div class="empty">Sin plugins habilitados.</div>';
+    } else {
+      let html = '';
+      for (const pid of pluginIds) {
+        const techs = byPlugin[pid] || [];
+        html += `<div class="plugin-group">
+          <div class="plugin-group-h">${escapeHtml(pid)}</div>
+          <div>${techs.map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('') || '<span class="muted">Sin técnicas</span>'}</div>
+        </div>`;
+      }
+      byPluginBox.innerHTML = html;
+    }
+  } catch (e) {
+    statsBox.innerHTML = '';
+    coveredBox.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+    byPluginBox.innerHTML = '';
+  }
+}
+
+loadCoverage();
+</script>
+</body>
+</html>

@@ -51,6 +51,7 @@ import asyncpg
 import structlog
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from api import marketplace, mitre
 from api.plugin_state import is_reserved_config_key
@@ -63,6 +64,12 @@ from plugins.registry import load_registry
 logger = structlog.get_logger()
 
 PLUGINS_DIR = Path(__file__).resolve().parent.parent / "plugins"
+
+# Task 7's config/marketplace/MITRE Tailwind UI lives here (plain static
+# files -- the three pages fetch Task 6's JSON API client-side, there is no
+# server-side templating). Task 6 had no static pages to serve yet, so this
+# mount is added now, as a minimal, in-scope addition.
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 # Placeholder-auth header name -- see module docstring, point 2.
 API_KEY_HEADER = "X-SOC-L1-API-KEY"
@@ -102,6 +109,9 @@ def create_app(
 
     app.include_router(marketplace.router)
     app.include_router(mitre.router)
+
+    if STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     def _check_api_key(request: Request) -> None:
         """Shared shared-secret-header check -- see module docstring, point 2.

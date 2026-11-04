@@ -1,0 +1,346 @@
+/* ===========================================================================
+ * SOC L1 — hoja de estilos Tailwind v4 (compilada a /static/tailwind.css)
+ * Look basado en TailAdmin (https://tailadmin.com, MIT). Define las clases
+ * semánticas que usa la app (sidebar, .section, .btn, .toggle-switch, .tag,
+ * .status-*, etc.) con la estética TailAdmin. Genérico: sin branding de
+ * ningún cliente (un único tema SOC L1, sin selector de marca).
+ *
+ * Compilar:  npx @tailwindcss/cli@4 -i input.css -o ../static/tailwind.css --minify
+ * =========================================================================== */
+@import "tailwindcss";
+
+/* Outfit (la tipografía de TailAdmin/Tailwind) vendorizada localmente para
+ * funcionar sin internet. Variable: un único archivo cubre los pesos 100-900. */
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/assets/fonts/outfit-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/assets/fonts/outfit-latinext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* El toggle de tema setea html[data-theme="dark"] (no la clase .dark de TW),
+ * así que enganchamos el variant dark a ese atributo. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Escanear los HTML servidos para incluir las utilidades usadas sueltas. */
+@source "../static/*.html";
+
+/* ---- Tokens de diseño TailAdmin ---------------------------------------- */
+@theme {
+  --font-sans: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
+
+  /* Tokens de la pantalla de login (antes inline en login.html).
+   * Paleta SOC: el acento pasa de indigo a verde lima; navy → negro. */
+  --color-navy: #0a0a0a;
+  --color-indigo: #84cc16;
+  --color-indigo-600: #65a30d;
+  --color-ink: #1f2430;
+  --color-muted: #6b7280;
+
+  /* Marca */
+  --color-brand-25: #f2f7ff;  --color-brand-50: #ecf3ff;  --color-brand-100: #dde9ff;
+  --color-brand-200: #c2d6ff; --color-brand-300: #9cb9ff; --color-brand-400: #7592ff;
+  --color-brand-500: #465fff; --color-brand-600: #3641f5; --color-brand-700: #2a31d8;
+  --color-brand-800: #252dae; --color-brand-900: #262e89; --color-brand-950: #161950;
+
+  /* Grises */
+  --color-gray-25: #fcfcfd;  --color-gray-50: #f9fafb;  --color-gray-100: #f2f4f7;
+  --color-gray-200: #e4e7ec; --color-gray-300: #d0d5dd; --color-gray-400: #98a2b3;
+  --color-gray-500: #667085; --color-gray-600: #475467; --color-gray-700: #344054;
+  --color-gray-800: #1d2939; --color-gray-900: #101828; --color-gray-950: #0c111d;
+  --color-gray-dark: #1a2231;
+
+  /* Éxito (low / contained / whitelist) */
+  --color-success-25: #f6fef9;  --color-success-50: #ecfdf3;  --color-success-100: #d1fadf;
+  --color-success-200: #a6f4c5; --color-success-300: #6ce9a6; --color-success-400: #32d583;
+  --color-success-500: #12b76a; --color-success-600: #039855; --color-success-700: #027a48;
+  --color-success-800: #05603a; --color-success-900: #054f31; --color-success-950: #053321;
+
+  /* Error (critical / blacklist) */
+  --color-error-25: #fffbfa;  --color-error-50: #fef3f2;  --color-error-100: #fee4e2;
+  --color-error-200: #fecdca; --color-error-300: #fda29b; --color-error-400: #f97066;
+  --color-error-500: #f04438; --color-error-600: #d92d20; --color-error-700: #b42318;
+  --color-error-800: #912018; --color-error-900: #7a271a; --color-error-950: #55160c;
+
+  /* Warning (medium / high) */
+  --color-warning-25: #fffcf5;  --color-warning-50: #fffaeb;  --color-warning-100: #fef0c7;
+  --color-warning-200: #fedf89; --color-warning-300: #fec84b; --color-warning-400: #fdb022;
+  --color-warning-500: #f79009; --color-warning-600: #dc6803; --color-warning-700: #b54708;
+  --color-warning-800: #93370d; --color-warning-900: #7a2e0e; --color-warning-950: #4e1d09;
+
+  /* Azul claro (open) */
+  --color-blue-light-50: #f0f9ff; --color-blue-light-500: #0ba5ec; --color-blue-light-700: #026aa2;
+
+  /* Tipografía TailAdmin */
+  --text-theme-xs: 12px; --text-theme-sm: 14px; --text-theme-xl: 20px;
+
+  /* Sombras TailAdmin */
+  --shadow-theme-xs: 0px 1px 2px 0px rgba(16,24,40,0.05);
+  --shadow-theme-sm: 0px 1px 3px 0px rgba(16,24,40,0.1), 0px 1px 2px 0px rgba(16,24,40,0.06);
+  --shadow-theme-md: 0px 4px 8px -2px rgba(16,24,40,0.1), 0px 2px 4px -2px rgba(16,24,40,0.06);
+  --shadow-theme-lg: 0px 12px 16px -4px rgba(16,24,40,0.08), 0px 4px 6px -2px rgba(16,24,40,0.03);
+  --shadow-focus-ring: 0px 0px 0px 4px rgba(70,95,255,0.12);
+}
+
+/* ---- Base -------------------------------------------------------------- */
+@layer base {
+  * { box-sizing: border-box; }
+  body {
+    @apply bg-gray-50 font-sans text-[14px] text-gray-700 antialiased;
+  }
+  [data-theme="dark"] body { @apply bg-gray-900 text-gray-300; }
+  code { @apply font-mono; }
+  a { @apply text-brand-500; }
+}
+
+/* ---- Componentes: shell + clases que usa la app ------------------------ */
+@layer components {
+
+  /* ---------- App shell / sidebar ---------- */
+  .app-shell { @apply flex items-start min-h-[100dvh]; }
+
+  .sidebar {
+    @apply flex flex-col gap-5 w-[250px] shrink-0 self-stretch
+           bg-white border-r border-gray-200 px-4 py-5;
+  }
+  [data-theme="dark"] .sidebar { @apply bg-gray-dark border-gray-800; }
+
+  .brand-platform {
+    @apply inline-flex items-center gap-2.5 px-2 text-[17px] font-medium
+           tracking-tight text-gray-800 whitespace-nowrap;
+  }
+  [data-theme="dark"] .brand-platform { @apply text-white; }
+  .brand-platform .shield { @apply w-7 h-7 shrink-0; }
+  .brand-platform b { @apply font-bold; }
+  .brand-platform span { @apply font-medium; }
+
+  .side-nav { @apply flex flex-col gap-1; }
+  .side-nav a {
+    @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium
+           text-gray-600 no-underline transition-colors;
+  }
+  .side-nav a svg { @apply w-5 h-5 shrink-0 opacity-90; }
+  .side-nav a:hover { @apply bg-gray-100 text-gray-900; }
+  .side-nav a.active { @apply bg-brand-50 text-brand-600; }
+  .side-nav a.active svg { @apply opacity-100; }
+  [data-theme="dark"] .side-nav a { @apply text-gray-400; }
+  [data-theme="dark"] .side-nav a:hover { @apply bg-white/5 text-white; }
+  [data-theme="dark"] .side-nav a.active { @apply bg-brand-500/15 text-brand-400; }
+
+  .sidebar-spacer { @apply flex-1 min-h-4; }
+
+  .side-status { @apply flex flex-col gap-1 border-t border-gray-200 pt-4; }
+  [data-theme="dark"] .side-status { @apply border-gray-800; }
+  .side-status-h {
+    @apply text-[10.5px] font-bold tracking-wider uppercase text-gray-400;
+  }
+  .build-version { @apply text-[11px] text-gray-400 mt-0.5; }
+  .build-version code { @apply font-mono text-gray-500 tabular-nums; }
+  .sidebar .live { @apply flex items-center gap-2 text-gray-600 font-semibold; }
+  .sidebar .live-updated { @apply text-gray-400 tabular-nums; }
+
+  /* Punto "en vivo" + estados (pausado/desactualizado), antes en soar.css. */
+  .live-dot {
+    @apply inline-block w-2 h-2 rounded-full bg-success-500;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success-500) 22%, transparent);
+    animation: soar-pulse 1.8s ease-in-out infinite;
+  }
+  .live.is-paused .live-dot { @apply bg-warning-400; animation: none; box-shadow: none; }
+  .live.is-stale  .live-dot { @apply bg-error-500; animation: none; }
+  @keyframes soar-pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+
+  /* Acciones pausar/refrescar del side-status. */
+  .status-actions { @apply flex gap-1.5 mt-2 flex-wrap; }
+  .icon-btn {
+    @apply inline-flex items-center gap-1.5 text-[11.5px] font-medium px-2.5 py-1.5
+           rounded-lg border border-gray-200 bg-white text-gray-600 cursor-pointer transition;
+  }
+  .icon-btn svg { @apply w-3.5 h-3.5; }
+  .icon-btn:hover { @apply bg-gray-50 text-gray-800; }
+  .icon-btn.is-spinning svg { animation: soar-spin .8s linear infinite; }
+  @keyframes soar-spin { to { transform: rotate(360deg); } }
+  [data-theme="dark"] .icon-btn { @apply bg-transparent border-gray-800 text-gray-300; }
+  [data-theme="dark"] .icon-btn:hover { @apply text-white; background: #ffffff0a; }
+
+  .sidebar-foot { @apply flex items-center gap-2 border-t border-gray-200 pt-4; }
+  [data-theme="dark"] .sidebar-foot { @apply border-gray-800; }
+  .sidebar-foot .nav-exit { @apply flex-1; }
+
+  .theme-toggle {
+    @apply inline-flex items-center justify-center w-9 h-9 shrink-0 cursor-pointer
+           rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors;
+  }
+  .theme-toggle:hover { @apply bg-gray-100 text-gray-700; }
+  .theme-toggle svg { @apply w-[18px] h-[18px]; }
+  .theme-toggle .icon-sun { @apply hidden; }
+  .theme-toggle .icon-moon { @apply block; }
+  [data-theme="dark"] .theme-toggle { @apply border-gray-700 bg-gray-800 text-gray-400; }
+  [data-theme="dark"] .theme-toggle:hover { @apply bg-gray-700 text-white; }
+  [data-theme="dark"] .theme-toggle .icon-sun { @apply block; }
+  [data-theme="dark"] .theme-toggle .icon-moon { @apply hidden; }
+
+  .nav-exit {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200
+           bg-white px-3 py-2 text-[13px] font-medium text-gray-600 cursor-pointer transition-colors;
+  }
+  .nav-exit:hover { @apply border-error-200 bg-error-50 text-error-600; }
+  .nav-exit svg { @apply w-4 h-4 shrink-0; }
+  [data-theme="dark"] .nav-exit { @apply border-gray-700 bg-gray-800 text-gray-300; }
+
+  .app-main { @apply flex-1 min-w-0 flex flex-col; }
+  .app-main .container { @apply flex-1 w-full; }
+  .container { @apply max-w-[1200px] mx-auto px-8 py-6; }
+
+  /* Header clásico (páginas sin shell, ej: notifications viejas) */
+  .header {
+    @apply flex justify-between items-center bg-white border-b border-gray-200 px-8 py-5;
+  }
+  [data-theme="dark"] .header { @apply bg-gray-dark border-gray-800; }
+  .header h1 { @apply flex items-center gap-2.5 text-[20px] font-semibold text-gray-800; }
+  [data-theme="dark"] .header h1 { @apply text-white; }
+  .header .subtitle { @apply text-[13px] text-gray-500 mt-1; }
+  .header nav a { @apply ml-5 text-[13px] text-gray-500 no-underline hover:text-gray-800; }
+
+  /* ---------- Card / section ---------- */
+  .section {
+    @apply bg-white rounded-2xl border border-gray-200 p-6 mb-5 shadow-theme-xs;
+  }
+  [data-theme="dark"] .section { @apply bg-gray-dark border-gray-800; }
+  .section h2 { @apply text-[18px] font-semibold text-gray-800 mb-1; }
+  [data-theme="dark"] .section h2 { @apply text-white; }
+  .section h3 { @apply text-[15px] font-semibold text-gray-800; }
+  [data-theme="dark"] .section h3 { @apply text-gray-100; }
+  .section p { @apply text-[13px] text-gray-500 mb-4; }
+
+  /* ---------- Tablas ---------- */
+  table { @apply w-full border-collapse text-[13px]; }
+  th, td { @apply text-left px-3 py-2.5 border-b border-gray-100; }
+  th {
+    @apply bg-gray-50 text-[12px] font-semibold uppercase tracking-wide text-gray-500;
+  }
+  tr:hover { @apply bg-gray-50; }
+  [data-theme="dark"] th { @apply bg-white/5 text-gray-400; }
+  [data-theme="dark"] td { @apply border-gray-800; }
+  [data-theme="dark"] tr:hover { @apply bg-white/5; }
+
+  /* ---------- Botones ---------- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2.5
+           text-[13px] font-medium no-underline cursor-pointer border-0 transition-colors;
+  }
+  .btn-primary { @apply bg-brand-500 text-white hover:bg-brand-600; }
+  .btn-danger { @apply bg-error-500 text-white hover:bg-error-600; }
+  .btn-secondary {
+    @apply bg-white text-gray-700 border border-gray-300 hover:bg-gray-50;
+  }
+  .btn-secondary:disabled { @apply opacity-60 cursor-progress; }
+  [data-theme="dark"] .btn-secondary { @apply bg-gray-800 text-gray-200 border-gray-700 hover:bg-gray-700; }
+  .btn-success { @apply bg-success-500 text-white hover:bg-success-600; }
+  /* Ghost: gris suave SIEMPRE visible en light (fondo gris-100 + texto gris-700,
+   * no transparente) — evita botones "invisibles" sobre fondo claro. */
+  .btn-ghost { @apply bg-gray-100 text-gray-700 hover:bg-gray-200; }
+  [data-theme="dark"] .btn-ghost { @apply bg-gray-800 text-gray-200 hover:bg-gray-700; }
+  .btn-sm { @apply px-3 py-1.5 text-[12px]; }
+
+  /* ---------- Toggle switch (checkbox estilizado: necesita CSS plano) ---------- */
+  .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0;
+    background-color: var(--color-gray-300); border-radius: 9999px; transition: .25s;
+  }
+  .slider::before {
+    position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
+    background-color: #fff; border-radius: 9999px; transition: .25s;
+    box-shadow: 0 1px 2px rgba(16,24,40,0.2);
+  }
+  .toggle-switch input:checked + .slider { background-color: var(--color-brand-500); }
+  .toggle-switch input:checked + .slider::before { transform: translateX(20px); }
+  .toggle-switch input:focus-visible + .slider { box-shadow: var(--shadow-focus-ring); }
+  [data-theme="dark"] .slider { background-color: var(--color-gray-700); }
+
+  /* ---------- Form rows ---------- */
+  .form-row { @apply flex flex-wrap gap-3 mb-3 items-end; }
+  .form-row label { @apply block mb-1 text-[12px] font-medium text-gray-500; }
+  .form-row input, .form-row select {
+    @apply rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-800
+           transition-colors focus:border-brand-300 focus:outline-none;
+  }
+  .form-row input:focus, .form-row select:focus { box-shadow: var(--shadow-focus-ring); }
+  .form-row input::placeholder { @apply text-gray-400; }
+  [data-theme="dark"] .form-row input,
+  [data-theme="dark"] .form-row select { @apply bg-gray-900 border-gray-700 text-gray-100; }
+
+  /* ---------- Tags / badges (rounded-full estilo TailAdmin) ---------- */
+  .tag {
+    @apply inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium
+           bg-gray-100 text-gray-600;
+  }
+  .tag-whitelist { @apply bg-success-50 text-success-700; }
+  .tag-blacklist { @apply bg-error-50 text-error-700; }
+
+  /* ---------- Estados ---------- */
+  .status-on { @apply text-success-600 font-semibold; }
+  .status-off { @apply text-error-600 font-semibold; }
+  .muted { @apply text-gray-400; }
+
+  /* ---------- Bloques de display / mensajes ---------- */
+  .config-display {
+    @apply bg-gray-50 rounded-xl p-4 text-[13px] leading-7 text-gray-700;
+  }
+  [data-theme="dark"] .config-display { @apply bg-white/5 text-gray-300; }
+  .config-display .label { @apply inline-block w-[140px] font-semibold text-gray-500; }
+
+  .loading { @apply text-center p-10 text-gray-400; }
+  .empty { @apply text-center p-5 text-[13px] text-gray-400; }
+  .error {
+    @apply text-[13px] text-error-700 bg-error-50 rounded-lg px-3 py-2.5 mb-3;
+  }
+  .success {
+    @apply text-[13px] text-success-700 bg-success-50 rounded-lg px-3 py-2.5 mb-3;
+  }
+  [data-theme="dark"] .error { @apply bg-error-500/15 text-error-300; }
+  [data-theme="dark"] .success { @apply bg-success-500/15 text-success-300; }
+}
+
+/* ===========================================================================
+ * Paleta SOC — SOLO tema oscuro: negro + verde lima + amarillo flúo.
+ * Redefine las variables de color bajo [data-theme="dark"]; como las utilidades
+ * de Tailwind v4 referencian var(--color-*), esto recolorea toda la UI en dark
+ * de una sola vez. El tema claro queda intacto. (Sin @layer = máxima prioridad.)
+ * =========================================================================== */
+[data-theme="dark"] {
+  /* Fondos negros */
+  --color-gray-950: #050505;
+  --color-gray-900: #0a0a0a;   /* fondo de página (body) */
+  --color-gray-dark: #111311;  /* cards / sidebar / header */
+  --color-gray-800: #242824;   /* bordes */
+  --color-gray-700: #2c312b;   /* hovers sutiles */
+  /* Marca → verde lima */
+  --color-brand-50:  #18230d;
+  --color-brand-100: #24360f;
+  --color-brand-300: #bef264;
+  --color-brand-400: #a3e635;
+  --color-brand-500: #84cc16;
+  --color-brand-600: #76b913;
+  --color-brand-700: #65a30d;
+  /* Acento amarillo flúo */
+  --color-accent: #eaff00;
+}
+/* Toque de amarillo flúo en dark: el punto "en vivo" del sidebar. */
+[data-theme="dark"] .live-dot { background: var(--color-accent); box-shadow: 0 0 0 3px #eaff0026; }

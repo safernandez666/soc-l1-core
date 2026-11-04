@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Marketplace</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed')}catch(e){}</script>
+<style>
+.plugin-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);padding:18px;margin-bottom:14px;background:var(--color-white)}
+[data-theme="dark"] .plugin-card{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+.plugin-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.plugin-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plugin-title strong{font-size:15px;color:var(--color-gray-800)}
+[data-theme="dark"] .plugin-title strong{color:var(--color-white)}
+.plugin-id{font-family:var(--font-mono);font-size:11.5px;color:var(--color-gray-400)}
+.plugin-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plugin-body{margin-top:14px;border-top:1px solid var(--color-gray-100);padding-top:14px}
+[data-theme="dark"] .plugin-body{border-top-color:var(--color-gray-800)}
+.plugin-body[hidden]{display:none}
+.mitre-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;font-family:var(--font-mono);background:var(--color-gray-100);color:var(--color-gray-600);margin:2px}
+[data-theme="dark"] .mitre-tag{background:#ffffff12;color:var(--color-gray-400)}
+.conn-result{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px}
+.conn-result.ok{background:var(--color-success-50);color:var(--color-success-700)}
+.conn-result.fail{background:var(--color-error-50);color:var(--color-error-700)}
+.conn-result.unknown{background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .conn-result.ok{background:#05603a33;color:#6ce9a6}
+[data-theme="dark"] .conn-result.fail{background:#f0443826;color:#fda29b}
+[data-theme="dark"] .conn-result.unknown{background:#ffffff12;color:var(--color-gray-300)}
+.secret-hint{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <a href="/static/config.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Configuración
+    </a>
+    <a href="/static/marketplace.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Marketplace
+    </a>
+    <a href="/static/mitre.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+      MITRE ATT&amp;CK
+    </a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+
+  <div class="section">
+    <h2>Marketplace de plugins</h2>
+    <p>
+      Fuentes (connector), enriquecimiento y acciones disponibles en esta plataforma
+      (<code>GET /plugins</code>). Habilitar/deshabilitar y configurar cada plugin se
+      aplica en caliente, sin reiniciar.
+    </p>
+    <div id="marketplaceMsg"></div>
+    <div id="pluginList"><div class="loading">Cargando...</div></div>
+  </div>
+
+</div><!-- /container -->
+</div><!-- /app-main -->
+</div><!-- /app-shell -->
+
+<script src="/static/sidebar.js"></script>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+function showMsg(id, text, isError) {
+  const el = document.getElementById(id);
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+let _plugins = [];
+
+async function loadPlugins() {
+  const wrap = document.getElementById('pluginList');
+  try {
+    const r = await fetch('/plugins');
+    if (!r.ok) {
+      wrap.innerHTML = `<div class="error">Error cargando /plugins (HTTP ${r.status})</div>`;
+      return;
+    }
+    _plugins = await r.json();
+    if (!_plugins.length) {
+      wrap.innerHTML = '<div class="empty">No hay plugins registrados.</div>';
+      return;
+    }
+    let html = '';
+    for (const p of _plugins) {
+      const types = (p.type || []).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join(' ');
+      const techniques = (p.mitre_techniques || []).map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('');
+      html += `<div class="plugin-card" id="plugin-${escapeHtml(p.id)}">
+        <div class="plugin-head">
+          <div class="plugin-title">
+            <strong>${escapeHtml(p.label || p.id)}</strong>
+            <span class="plugin-id">${escapeHtml(p.id)}</span>
+            ${types}
+          </div>
+          <div class="plugin-actions">
+            <span class="${p.enabled ? 'status-on' : 'status-off'}">${p.enabled ? 'Habilitado' : 'Deshabilitado'}</span>
+            <label class="toggle-switch">
+              <input type="checkbox" ${p.enabled ? 'checked' : ''} onchange="toggleEnabled('${escapeHtml(p.id)}', this)">
+              <span class="slider"></span>
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="togglePluginBody('${escapeHtml(p.id)}')">Configurar</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="testConnection('${escapeHtml(p.id)}')">Probar conexión</button>
+          </div>
+        </div>
+        <div style="margin-top:8px;">${techniques || '<span class="muted">Sin técnicas MITRE asociadas</span>'}</div>
+        <div class="plugin-body" id="plugin-body-${escapeHtml(p.id)}" hidden>
+          <div class="loading">Cargando configuración...</div>
+        </div>
+        <div id="plugin-conn-${escapeHtml(p.id)}"></div>
+      </div>`;
+    }
+    wrap.innerHTML = html;
+  } catch (e) {
+    wrap.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function toggleEnabled(pluginId, checkbox) {
+  const wantEnabled = checkbox.checked;
+  const action = wantEnabled ? 'enable' : 'disable';
+  try {
+    const r = await fetch(`/plugins/${encodeURIComponent(pluginId)}/${action}`, {method: 'POST'});
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      showMsg('marketplaceMsg', `"${pluginId}" ${wantEnabled ? 'habilitado' : 'deshabilitado'}`, false);
+      loadPlugins();
+      return;
+    }
+    // Surface the backend's refusal verbatim (eg. 409 plugin_in_use) instead of
+    // swallowing it -- disabling the last enabled connector is refused on purpose.
+    checkbox.checked = !wantEnabled;
+    const detail = data.detail || data.error || `Error (HTTP ${r.status})`;
+    showMsg('marketplaceMsg', `No se pudo ${action === 'enable' ? 'habilitar' : 'deshabilitar'} "${pluginId}": ${detail}`, true);
+  } catch (e) {
+    checkbox.checked = !wantEnabled;
+    showMsg('marketplaceMsg', `Error de conexión: ${e.message}`, true);
+  }
+}
+
+function togglePluginBody(pluginId) {
+  const body = document.getElementById(`plugin-body-${pluginId}`);
+  if (!body) return;
+  if (body.hasAttribute('hidden')) {
+    body.removeAttribute('hidden');
+    loadPluginConfig(pluginId);
+  } else {
+    body.setAttribute('hidden', '');
+  }
+}
+
+function inputForField(pluginId, name, spec, currentValue) {
+  const label = escapeHtml(spec.description || name);
+  const req = (spec.required_marker) ? ' *' : '';
+  const id = `cfg-${pluginId}-${name}`;
+  if (spec.secret === true) {
+    const hint = currentValue ? 'configurado — dejar vacío para mantener el valor actual' : 'sin configurar';
+    return `<div>
+      <label>${escapeHtml(name)}${req}</label>
+      <input type="password" id="${id}" placeholder="vacío = mantener la actual" autocomplete="off">
+      <div class="secret-hint">${escapeHtml(label)} (${escapeHtml(hint)})</div>
+    </div>`;
+  }
+  if (spec.type === 'boolean') {
+    const checked = currentValue ? 'checked' : '';
+    return `<div>
+      <label>${escapeHtml(name)}${req}</label>
+      <label class="toggle-switch"><input type="checkbox" id="${id}" ${checked}><span class="slider"></span></label>
+      <div class="secret-hint">${escapeHtml(label)}</div>
+    </div>`;
+  }
+  if (spec.type === 'integer' || spec.type === 'number') {
+    const val = (currentValue === undefined || currentValue === null) ? '' : currentValue;
+    return `<div>
+      <label>${escapeHtml(name)}${req}</label>
+      <input type="number" id="${id}" value="${escapeHtml(String(val))}">
+      <div class="secret-hint">${escapeHtml(label)}</div>
+    </div>`;
+  }
+  const val = (currentValue === undefined || currentValue === null) ? '' : currentValue;
+  return `<div>
+    <label>${escapeHtml(name)}${req}</label>
+    <input type="text" id="${id}" value="${escapeHtml(String(val))}">
+    <div class="secret-hint">${escapeHtml(label)}</div>
+  </div>`;
+}
+
+async function loadPluginConfig(pluginId) {
+  const body = document.getElementById(`plugin-body-${pluginId}`);
+  try {
+    const r = await fetch(`/plugins/${encodeURIComponent(pluginId)}/config`);
+    if (!r.ok) {
+      body.innerHTML = `<div class="error">Error cargando configuración (HTTP ${r.status})</div>`;
+      return;
+    }
+    const data = await r.json();
+    const schema = data.config_schema || {};
+    const props = schema.properties || {};
+    const required = new Set(schema.required || []);
+    const config = data.config || {};
+    let fields = '';
+    for (const [name, spec] of Object.entries(props)) {
+      const specWithReq = Object.assign({}, spec, {required_marker: required.has(name)});
+      fields += inputForField(pluginId, name, specWithReq, config[name]);
+    }
+    body.innerHTML = `<div class="form-row">${fields}</div>
+      <button type="button" class="btn btn-primary" onclick="savePluginConfig('${pluginId}')">Guardar configuración</button>`;
+    body.dataset.schema = JSON.stringify(props);
+  } catch (e) {
+    body.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function savePluginConfig(pluginId) {
+  const body = document.getElementById(`plugin-body-${pluginId}`);
+  const props = JSON.parse(body.dataset.schema || '{}');
+  const payload = {};
+  for (const [name, spec] of Object.entries(props)) {
+    const el = document.getElementById(`cfg-${pluginId}-${name}`);
+    if (!el) continue;
+    if (spec.secret === true) {
+      // Blank secret field = keep the current value: omit it from the body
+      // entirely so the backend's merge-over-existing-override leaves it alone.
+      if (el.value !== '') payload[name] = el.value;
+      continue;
+    }
+    if (spec.type === 'boolean') {
+      payload[name] = el.checked;
+    } else if (spec.type === 'integer') {
+      payload[name] = el.value === '' ? null : parseInt(el.value, 10);
+    } else if (spec.type === 'number') {
+      payload[name] = el.value === '' ? null : parseFloat(el.value);
+    } else {
+      payload[name] = el.value;
+    }
+  }
+  try {
+    const r = await fetch(`/plugins/${encodeURIComponent(pluginId)}/config`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    if (r.ok) {
+      showMsg('marketplaceMsg', `Configuración de "${pluginId}" guardada`, false);
+      loadPluginConfig(pluginId);
+    } else {
+      const err = await r.json().catch(() => ({}));
+      showMsg('marketplaceMsg', err.detail || `Error guardando configuración (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    showMsg('marketplaceMsg', `Error de conexión: ${e.message}`, true);
+  }
+}
+
+async function testConnection(pluginId) {
+  const box = document.getElementById(`plugin-conn-${pluginId}`);
+  box.innerHTML = '<div class="conn-result unknown">Probando…</div>';
+  try {
+    const r = await fetch(`/plugins/${encodeURIComponent(pluginId)}/test-connection`, {method: 'POST'});
+    const data = await r.json().catch(() => ({}));
+    // Contract (Task 6 fix round): success is true/false only when it reflects
+    // a real answer (a live probe ran, or the config is definitely incomplete).
+    // success === null means "config looks complete but NOT verified against
+    // the vendor" -- render that as a distinct neutral state, never a green check.
+    if (data.success === true) {
+      box.innerHTML = `<div class="conn-result ok">✓ Conexión verificada${data.detail ? ': ' + escapeHtml(data.detail) : ''}</div>`;
+    } else if (data.success === false) {
+      box.innerHTML = `<div class="conn-result fail">✗ Falló${data.detail ? ': ' + escapeHtml(data.detail) : ''}</div>`;
+    } else {
+      box.innerHTML = `<div class="conn-result unknown">◌ No verificado${data.detail ? ': ' + escapeHtml(data.detail) : ' — no se ejecutó una prueba real de conectividad'}</div>`;
+    }
+  } catch (e) {
+    box.innerHTML = `<div class="conn-result fail">✗ Error de conexión: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+loadPlugins();
+</script>
+</body>
+</html>

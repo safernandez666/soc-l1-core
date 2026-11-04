@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Configuración</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed')}catch(e){}</script>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <a href="/static/config.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Configuración
+    </a>
+    <a href="/static/marketplace.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Marketplace
+    </a>
+    <a href="/static/mitre.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+      MITRE ATT&amp;CK
+    </a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+
+  <div class="section">
+    <h2>Configuración de despliegue</h2>
+    <p>
+      Pares clave/valor genéricos de este despliegue (<code>GET /config</code> /
+      <code>POST /config/&lbrace;key&rbrace;</code>). El valor siempre es un objeto JSON.
+      La configuración de plugins (credenciales, habilitar/deshabilitar) se administra
+      en <a href="/static/marketplace.html">Marketplace</a>, no acá.
+    </p>
+    <div id="configMsg"></div>
+    <table class="keys-table">
+      <thead>
+        <tr><th>Clave</th><th>Valor</th><th class="ta-right">Acciones</th></tr>
+      </thead>
+      <tbody id="configTable">
+        <tr><td colspan="3" class="loading">Cargando...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <h2>Agregar / actualizar clave</h2>
+    <p>El valor debe ser un objeto JSON válido (ej: <code>&lbrace;"enabled": true&rbrace;</code>).</p>
+    <div class="form-row">
+      <div><label>Clave</label><input type="text" id="newKey" placeholder="ej: retention_days"></div>
+      <div style="flex:1;min-width:260px;">
+        <label>Valor (JSON)</label>
+        <input type="text" id="newValue" placeholder='ej: {"days": 30}' style="width:100%;">
+      </div>
+      <button type="button" class="btn btn-primary" onclick="saveConfigKey()">Guardar</button>
+    </div>
+  </div>
+
+</div><!-- /container -->
+</div><!-- /app-main -->
+</div><!-- /app-shell -->
+
+<script src="/static/sidebar.js"></script>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+function showMsg(id, text, isError) {
+  const el = document.getElementById(id);
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+async function loadConfig() {
+  const tbody = document.getElementById('configTable');
+  try {
+    const r = await fetch('/config');
+    if (!r.ok) {
+      tbody.innerHTML = `<tr><td colspan="3" class="error">Error cargando /config (HTTP ${r.status})</td></tr>`;
+      return;
+    }
+    const data = await r.json();
+    const keys = Object.keys(data).sort();
+    if (keys.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" class="empty">Sin claves configuradas todavía.</td></tr>';
+      return;
+    }
+    let html = '';
+    for (const key of keys) {
+      const valueJson = JSON.stringify(data[key], null, 0);
+      html += `<tr class="keys-row">
+        <td><span class="sup-rid">${escapeHtml(key)}</span></td>
+        <td><span class="keys-val">${escapeHtml(valueJson)}</span></td>
+        <td><div class="keys-actions">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="editConfigKey('${escapeHtml(key)}')">Editar</button>
+        </div></td>
+      </tr>`;
+    }
+    tbody.innerHTML = html;
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="3" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+function editConfigKey(key) {
+  document.getElementById('newKey').value = key;
+  fetch('/config').then(r => r.json()).then(data => {
+    document.getElementById('newValue').value = JSON.stringify(data[key] ?? {});
+  }).catch(() => {});
+}
+
+async function saveConfigKey() {
+  const key = document.getElementById('newKey').value.trim();
+  const raw = document.getElementById('newValue').value.trim();
+  if (!key) { showMsg('configMsg', 'La clave es obligatoria', true); return; }
+  let value;
+  try {
+    value = JSON.parse(raw || '{}');
+  } catch (e) {
+    showMsg('configMsg', 'El valor debe ser JSON válido', true);
+    return;
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    showMsg('configMsg', 'El valor debe ser un objeto JSON (ej: {"a": 1})', true);
+    return;
+  }
+  try {
+    const r = await fetch(`/config/${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(value),
+    });
+    if (r.ok) {
+      showMsg('configMsg', `Clave "${key}" guardada`, false);
+      document.getElementById('newKey').value = '';
+      document.getElementById('newValue').value = '';
+      loadConfig();
+    } else {
+      const err = await r.json().catch(() => ({}));
+      showMsg('configMsg', err.detail || `Error guardando (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    showMsg('configMsg', `Error de conexión: ${e.message}`, true);
+  }
+}
+
+loadConfig();
+</script>
+</body>
+</html>
