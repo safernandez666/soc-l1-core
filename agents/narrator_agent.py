@@ -36,8 +36,10 @@ from core.constants import QUEUE_EXECUTION, QUEUE_NARRATION, TTL_INCIDENT
 from core.llm_client import LLMClient
 from core.message_broker import BrokerClient
 from core.models import (
+    ACTION_TYPE_PROVIDER_IDS,
     DESTRUCTIVE_ACTIONS,
     ActionType,
+    ExecutedAction,
     Incident,
     IncidentStatus,
     ResponseAction,
@@ -113,6 +115,17 @@ class NarratorAgent(BaseAgent):
 
         incident.narrative = narrative
         incident.response_plan = response_plan
+
+        # Promote the plan's actions into pending-approval entries: without
+        # this, api/main.py's approve_action always sees an empty
+        # actions_executed list and 400s with "No pending actions to
+        # approve" -- nothing upstream of this agent ever populates it.
+        if response_plan is not None:
+            incident.actions_executed = [
+                ExecutedAction(action=action, status="pending_approval")
+                for action in response_plan.actions
+            ]
+
         incident.status = IncidentStatus.IN_PROGRESS
         incident.updated_at = datetime.utcnow()
 
@@ -186,11 +199,32 @@ class NarratorAgent(BaseAgent):
             # this unattended".
             destructive = action_type in DESTRUCTIVE_ACTIONS
             approval_required = True if destructive else bool(item.get("approval_required", True))
+            provider_id = ACTION_TYPE_PROVIDER_IDS.get(action_type)
+            parameters = dict(item.get("parameters", {}))
+
+            # An LLM-proposed DISABLE_USER/RESET_PASSWORD needs a
+            # provider_id too (same mapping as the heuristic planner), and
+            # the AD plugin needs sam_account_name, not a UPN target. Same
+            # bounded UPN-prefix heuristic as agents/narrator_planner.py --
+            # NOT real account resolution; see that module's comment and
+            # core/models.py's ACCOUNT_RESOLUTION_* doc comments. Derived
+            # from payload['user_context']['upn'] when present (the LLM
+            # path only has the raw incident dict here, not the Incident
+            # instance), falling back to leaving sam_account_name unset.
+            if (
+                action_type in (ActionType.DISABLE_USER, ActionType.RESET_PASSWORD)
+                and "sam_account_name" not in parameters
+            ):
+                upn = (payload.get("user_context") or {}).get("upn")
+                if upn:
+                    parameters["sam_account_name"] = upn.split("@")[0]
+
             actions.append(
                 ResponseAction(
                     action_type=action_type,
                     target=item.get("target", "soc@company.com"),
-                    parameters=item.get("parameters", {}),
+                    provider_id=provider_id,
+                    parameters=parameters,
                     automated=bool(item.get("automated", True)),
                     approval_required=approval_required,
                     depends_on=item.get("depends_on", []),
