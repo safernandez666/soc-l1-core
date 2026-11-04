@@ -33,9 +33,13 @@ Final-review fixes applied here:
   vendor-to-action-type map in ``core/models.py``.
 - **I7**: an action the plan itself marks as needing no approval and safe to
   automate starts life ``"approved"`` rather than ``"pending_approval"``, so
-  the planner's distinctions actually reach the executor. The LLM path's
-  "destructive actions are ALWAYS approval-gated no matter what the model
-  said" backstop is untouched.
+  the planner's distinctions actually reach the executor -- EXCEPT that a
+  destructive action is never auto-approved, whichever path produced the
+  plan. ``_generate_with_llm``'s "destructive actions are ALWAYS
+  approval-gated no matter what the model said" backstop is untouched, and
+  ``_initial_status`` now applies the same rule to the heuristic planner's
+  output (see its docstring for why that path needed it only once I7 made
+  ``approval_required`` live).
 """
 
 from __future__ import annotations
@@ -69,12 +73,32 @@ def _initial_status(action: ResponseAction) -> str:
     An action the plan declares both ``automated`` and not
     ``approval_required`` (e.g. NOTIFY) is approved on creation, so
     ``ExecutorAgent``'s existing "only dispatch status == approved" rule
-    runs it without a human in the loop. Everything else -- including every
-    destructive action, whose ``approval_required`` is forced ``True``
-    upstream regardless of what produced the plan -- starts
+    runs it without a human in the loop. Everything else starts
     ``"pending_approval"``.
+
+    **A destructive action is never auto-approved here, whatever the plan
+    says.** This mirrors ``_generate_with_llm``'s existing backstop
+    (``approval_required = True if destructive else ...``) and enforces the
+    invariant ``core/models.py``'s ``DESTRUCTIVE_ACTIONS`` docstring already
+    states: "a response plan's own ``approval_required`` flag does not
+    authorize these on its own -- a destructive action is always treated as
+    approval-gated regardless of what produced the plan".
+
+    The LLM path enforced that; the HEURISTIC path never did, because it
+    did not have to -- before I7, every planned action started
+    ``"pending_approval"`` and ``approval_required`` had no effect on
+    anything. I7 made the flag live, which turned that dormant asymmetry
+    into a real hole: ``agents/narrator_planner.py`` sets
+    ``approval_required=incident.priority != Priority.CRITICAL`` for
+    ``BLOCK_IP``/``ISOLATE_HOST`` (and, in the INTRUSION branch,
+    ``approval_required=False`` unconditionally), so a CRITICAL incident
+    would have had its network block executed with nobody in the loop.
     """
-    if action.approval_required is False and action.automated is True:
+    if (
+        action.approval_required is False
+        and action.automated is True
+        and action.action_type not in DESTRUCTIVE_ACTIONS
+    ):
         return "approved"
     return "pending_approval"
 

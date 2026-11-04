@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 import pytest
 
 from agents.narrator_agent import NarratorAgent
+from core.models import DESTRUCTIVE_ACTIONS, IncidentCategory, Priority
 
 
 @pytest.mark.asyncio
@@ -143,3 +144,145 @@ async def test_every_planned_action_is_routed_by_the_registry(
     by_type = {a["action"]["action_type"]: a["action"] for a in result["actions_executed"]}
     assert by_type["notify"]["provider_id"] == "pager"
     assert by_type["create_ticket"]["provider_id"] == "pager"
+
+
+# ---------------------------------------------------------------------------
+# The DESTRUCTIVE_ACTIONS backstop applies to the HEURISTIC path too
+# ---------------------------------------------------------------------------
+#
+# Regression tests for the hole I7 opened and the coordinator caught:
+# core/models.py's DESTRUCTIVE_ACTIONS docstring states the invariant
+# ("a response plan's own approval_required flag does not authorize these on
+# its own -- a destructive action is always treated as approval-gated
+# regardless of what produced the plan"), and _generate_with_llm enforced it,
+# but the heuristic planner never did. That was harmless while every planned
+# action started "pending_approval" regardless; once I7 made
+# approval_required live, a planner-set approval_required=False on a
+# DESTRUCTIVE action would have auto-executed it with nobody in the loop.
+
+
+@pytest.mark.asyncio
+async def test_critical_block_ip_still_requires_approval(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad
+):
+    """A CRITICAL incident's BLOCK_IP must NOT be auto-approved.
+
+    ``agents/narrator_planner.py`` sets
+    ``approval_required=incident.priority != Priority.CRITICAL`` for
+    BLOCK_IP, so on a CRITICAL incident the plan itself says
+    ``approval_required=False, automated=True`` -- which is exactly I7's
+    auto-approve condition. BLOCK_IP is in DESTRUCTIVE_ACTIONS, so the
+    backstop must override the plan and keep a human in the loop.
+    """
+    agent = NarratorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=fake_registry_with_wazuh_and_ad,
+        config={"llm_provider": "openai", "llm_openai_api_key": ""},
+    )
+
+    now = datetime.now(timezone.utc).isoformat()
+    result = await agent.process({
+        "id": "INC-CRIT-1",
+        "alert_id": "ALERT-1",
+        "created_at": now,
+        "title": "[brute_force] Credential stuffing at scale",
+        "description": "d",
+        "priority": "critical",
+        "category": "brute_force",
+        "source_ip": "203.0.113.7",
+        "agent_id": "042",
+        "user_context": {"upn": "jdoe@example.com"},
+    })
+
+    by_type = {a["action"]["action_type"]: a for a in result["actions_executed"]}
+
+    block_ip = by_type["block_ip"]
+    # The plan really does say "no approval needed" -- i.e. this test would
+    # pass vacuously if the planner stopped setting that, so assert it.
+    assert block_ip["action"]["approval_required"] is False
+    assert block_ip["action"]["automated"] is True
+    # ...and the backstop still gates it.
+    assert block_ip["status"] == "pending_approval"
+
+    # The backstop is targeted, not a blanket revert of I7: a non-destructive
+    # auto action in the SAME plan is still auto-approved.
+    assert by_type["notify"]["action"]["approval_required"] is False
+    assert by_type["notify"]["status"] == "approved"
+
+
+@pytest.mark.asyncio
+async def test_intrusion_block_ip_still_requires_approval(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad
+):
+    """The INTRUSION branch sets ``approval_required=False`` on BLOCK_IP
+    unconditionally (at any priority) -- same backstop, second code path."""
+    agent = NarratorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=fake_registry_with_wazuh_and_ad,
+        config={"llm_provider": "openai", "llm_openai_api_key": ""},
+    )
+
+    now = datetime.now(timezone.utc).isoformat()
+    result = await agent.process({
+        "id": "INC-INTR-1",
+        "alert_id": "ALERT-1",
+        "created_at": now,
+        "title": "[intrusion] Exploit attempt against a public service",
+        "description": "d",
+        "priority": "high",
+        "category": "intrusion",
+        "source_ip": "203.0.113.7",
+        "agent_id": "042",
+    })
+
+    by_type = {a["action"]["action_type"]: a for a in result["actions_executed"]}
+    assert by_type["block_ip"]["action"]["approval_required"] is False
+    assert by_type["block_ip"]["status"] == "pending_approval"
+
+
+@pytest.mark.asyncio
+async def test_no_destructive_action_is_ever_auto_approved(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad
+):
+    """Invariant check across every category/priority the planner handles.
+
+    Rather than enumerate the branches that happen to set
+    approval_required=False today, this asserts the property itself, so a
+    future planner change cannot reopen the hole unnoticed.
+    """
+    agent = NarratorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=fake_registry_with_wazuh_and_ad,
+        config={"llm_provider": "openai", "llm_openai_api_key": ""},
+    )
+
+    destructive_values = {a.value for a in DESTRUCTIVE_ACTIONS}
+    now = datetime.now(timezone.utc).isoformat()
+    seen_destructive = 0
+
+    for category in IncidentCategory:
+        for priority in Priority:
+            result = await agent.process({
+                "id": f"INC-{category.value}-{priority.value}",
+                "alert_id": "ALERT-1",
+                "created_at": now,
+                "title": f"[{category.value}] t",
+                "description": "d",
+                "priority": priority.value,
+                "category": category.value,
+                "source_ip": "203.0.113.7",
+                "agent_id": "042",
+                "user_context": {"upn": "jdoe@example.com", "is_privileged": True},
+            })
+            for entry in result["actions_executed"]:
+                if entry["action"]["action_type"] in destructive_values:
+                    seen_destructive += 1
+                    assert entry["status"] == "pending_approval", (
+                        f"{category.value}/{priority.value}: "
+                        f"{entry['action']['action_type']} was auto-approved"
+                    )
+
+    assert seen_destructive, "the sweep planned no destructive action at all"
