@@ -125,6 +125,23 @@ class ActionType(str, Enum):
     ESCALATE = "escalate"
 
 
+# Which action plugin (``provider_id``, see ``agents/executor_agent.py``'s
+# ``self.plugins`` registry) backs each action type, by Phase-1 convention.
+# Shared by ``agents/narrator_planner.py`` (heuristic plan) and
+# ``agents/narrator_agent.py``'s ``_generate_with_llm`` (LLM-proposed plan)
+# so the mapping is defined exactly once. Action types with no entry (or
+# mapped to ``None``) have no backing plugin in Phase 1 -- ``ExecutorAgent``
+# already handles a missing/unregistered provider_id gracefully (returns
+# ``ok=False`` with a clear error), which is correct, existing behavior for
+# those, not a bug.
+ACTION_TYPE_PROVIDER_IDS: Dict[ActionType, Optional[str]] = {
+    ActionType.DISABLE_USER: "ad",
+    ActionType.RESET_PASSWORD: "ad",
+    ActionType.BLOCK_IP: "wazuh",
+    ActionType.ISOLATE_HOST: "wazuh",
+}
+
+
 # Actions that change the world and are painful to undo: they cut network
 # access, lock someone out, take a host off the wire, or touch a file. A
 # response plan's own ``approval_required`` flag does not authorize these on
@@ -233,6 +250,11 @@ class ResponseAction(BaseModel):
 
     action_type: ActionType
     target: str
+    # Which action plugin executes this action (see ``ACTION_TYPE_PROVIDER_IDS``
+    # and ``agents/executor_agent.py``'s ``self.plugins`` registry, keyed by
+    # plugin id). ``None`` means no plugin backs this action type in Phase 1
+    # (e.g. NOTIFY, CREATE_TICKET, ESCALATE, BLOCK_IP_FORTIGATE).
+    provider_id: Optional[str] = None
     parameters: Dict[str, Any] = Field(default_factory=dict)
     automated: bool = False
     approval_required: bool = True
@@ -372,6 +394,11 @@ class Incident(BaseModel):
     mitre_techniques: List[str] = Field(default_factory=list)
 
     # Enrichment (populated by an enrichment stage)
+    # Plugin ids that successfully enriched this incident (see
+    # ``agents/enrichment_agent.py``'s ``sources`` list) -- carried on the
+    # model itself so it survives the ``Incident(**payload)`` round-trip in
+    # ``agents/narrator_agent.py`` instead of being silently dropped.
+    enrichment_sources: List[str] = Field(default_factory=list)
     source_geo: Optional[GeoData] = None
     threat_intel: Optional[ThreatIntel] = None
     user_context: Optional[UserContext] = None
