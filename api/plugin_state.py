@@ -30,6 +30,24 @@ class ConfigServiceLike(Protocol):
 ENABLED_KEY_PREFIX = "plugin_enabled:"
 CONFIG_KEY_PREFIX = "plugin_config:"
 
+# Both prefixes share one underlying ConfigService/runtime_config table with
+# the generic GET /config / POST /config/{key} routes in api/main.py (there is
+# no separate storage mechanism for plugin state in this phase). That generic
+# namespace is for arbitrary operator-set config, not for this API's own
+# internal bookkeeping -- so api/main.py MUST treat any key under one of
+# these prefixes as reserved: never returned by GET /config, and rejected by
+# POST /config/{key}. Enforced centrally here (``is_reserved_config_key``)
+# so the two call sites in api/main.py can't drift out of sync with each
+# other or with a future third plugin-state prefix added here.
+#
+# Without this, a caller could flip a plugin's enabled state directly via
+# POST /config/plugin_enabled:{id} -- completely bypassing marketplace.py's
+# "last enabled connector" 409 guard -- and GET /config would echo back a
+# plugin's secret config fields (API tokens, passwords) in cleartext, since
+# the generic routes apply no schema-aware redaction at all. See
+# task-6-report.md's "Fix round 1" entry for the finding this closes.
+RESERVED_KEY_PREFIXES = (ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX)
+
 
 def enabled_key(plugin_id: str) -> str:
     """Config key storing ``{"enabled": bool}`` for *plugin_id*."""
@@ -39,6 +57,18 @@ def enabled_key(plugin_id: str) -> str:
 def config_key(plugin_id: str) -> str:
     """Config key storing the runtime config override dict for *plugin_id*."""
     return f"{CONFIG_KEY_PREFIX}{plugin_id}"
+
+
+def is_reserved_config_key(key: str) -> bool:
+    """Whether *key* belongs to plugin-state bookkeeping, not generic config.
+
+    The generic ``/config`` routes in ``api/main.py`` must never read or
+    write a key for which this returns ``True`` -- those keys are owned
+    exclusively by ``api/marketplace.py`` (via ``enable``/``disable``/
+    ``config`` on a specific plugin), which is the only place that knows
+    how to enforce the 409 guard and secret redaction correctly.
+    """
+    return key.startswith(RESERVED_KEY_PREFIXES)
 
 
 async def is_plugin_enabled(config_service: ConfigServiceLike, plugin_id: str) -> bool:

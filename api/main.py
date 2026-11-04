@@ -53,6 +53,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from api import marketplace, mitre
+from api.plugin_state import is_reserved_config_key
 from core.cache import RedisClient
 from core.config_service import ConfigService
 from core.constants import QUEUE_EXECUTION
@@ -102,6 +103,21 @@ def create_app(
     app.include_router(marketplace.router)
     app.include_router(mitre.router)
 
+    def _check_api_key(request: Request) -> None:
+        """Shared shared-secret-header check -- see module docstring, point 2.
+
+        Applied to ``/config`` (both methods) as well as approve/reject:
+        once finding 1's fix excludes plugin secrets from the generic
+        ``/config`` namespace, the remaining exposure is that namespace
+        being wide open to anyone who can reach the API at all. Same
+        placeholder, same caveat: a no-op unless ``SOC_L1_API_KEY`` is set.
+        """
+        expected = app.state.api_key
+        if expected:
+            provided = request.headers.get(API_KEY_HEADER)
+            if provided != expected:
+                raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
     # -----------------------------------------------------------------
     # Health
     # -----------------------------------------------------------------
@@ -150,13 +166,40 @@ def create_app(
     # -----------------------------------------------------------------
 
     @app.get("/config")
-    async def get_config() -> dict:
-        """The full current runtime config, as persisted in ``runtime_config``."""
-        return await app.state.config_service.get_all()
+    async def get_config(request: Request) -> dict:
+        """The full current runtime config, as persisted in ``runtime_config``.
+
+        Excludes plugin-state keys (``plugin_enabled:*``/``plugin_config:*``)
+        entirely -- those are owned by ``api/marketplace.py`` and are never
+        exposed through this generic namespace, both because it applies no
+        secret redaction and because echoing them back here would be a
+        distinction without a difference from exposing them unredacted (see
+        ``api/plugin_state.py``'s ``is_reserved_config_key`` docstring).
+        """
+        _check_api_key(request)
+        all_config = await app.state.config_service.get_all()
+        return {key: value for key, value in all_config.items() if not is_reserved_config_key(key)}
 
     @app.post("/config/{key}")
     async def set_config(key: str, request: Request) -> dict:
-        """Set one runtime config key's value (a JSON object)."""
+        """Set one runtime config key's value (a JSON object).
+
+        Rejects any ``plugin_enabled:*``/``plugin_config:*`` key with 403:
+        those are owned exclusively by ``api/marketplace.py``'s
+        ``enable``/``disable``/``config`` routes, which are the only code
+        that knows how to enforce the "last enabled connector" 409 guard and
+        secret redaction. Writing to them through this generic route would
+        silently bypass both.
+        """
+        _check_api_key(request)
+        if is_reserved_config_key(key):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"'{key}' is a reserved plugin-state key; manage it via "
+                    "POST /plugins/{id}/enable|disable|config instead of /config"
+                ),
+            )
         try:
             value = await request.json()
         except Exception:  # noqa: BLE001 - garbled/empty body
@@ -182,11 +225,7 @@ def create_app(
         env var, only when that env var is set. Unset (the default in dev/
         tests) means no auth check at all.
         """
-        expected = app.state.api_key
-        if expected:
-            provided = request.headers.get(API_KEY_HEADER)
-            if provided != expected:
-                raise HTTPException(status_code=401, detail="Invalid or missing API key")
+        _check_api_key(request)
         return {"username": request.headers.get("X-SOC-L1-ACTOR", "operator")}
 
     @app.post("/incidents/{incident_id}/approve")

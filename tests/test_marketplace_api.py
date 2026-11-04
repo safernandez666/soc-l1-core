@@ -78,14 +78,22 @@ def test_test_connection_reports_missing_required_fields(api_test_client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["success"] is False
+    assert body["tested"] is False
     assert "url" in body["detail"] or "user" in body["detail"] or "password" in body["detail"]
 
 
-def test_test_connection_succeeds_once_required_fields_set(api_test_client):
+def test_test_connection_is_honest_about_not_being_a_real_probe(api_test_client):
+    """Fix round 1 (reviewer finding 2): a config-completeness pass must
+    never be reported as a verified connection. ``success`` is ``None``
+    ("unknown"), not ``True``, and ``tested`` says no live probe ran.
+    """
     api_test_client.post(
         "/plugins/wazuh/config",
         json={"url": "https://wazuh.example.local", "user": "api", "password": "s3cr3t"},
     )
     resp = api_test_client.post("/plugins/wazuh/test-connection")
     assert resp.status_code == 200
-    assert resp.json()["success"] is True
+    body = resp.json()
+    assert body["tested"] is False
+    assert body["success"] is None
+    assert "NOT been verified" in body["detail"]

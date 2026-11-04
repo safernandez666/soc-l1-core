@@ -58,6 +58,55 @@ def test_config_set_rejects_non_object_body(api_test_client):
     assert resp.status_code == 400
 
 
+def test_config_cannot_bypass_the_disable_last_connector_guard(api_test_client, enable_plugin):
+    """Fix round 1 (reviewer finding 1): POST /config/{key} must not be able
+    to flip a plugin's enabled state -- that would let a caller route
+    around marketplace.py's 409 "last enabled connector" guard entirely.
+    """
+    enable_plugin("wazuh")  # the only enabled connector-type plugin
+
+    resp = api_test_client.post("/config/plugin_enabled:wazuh", json={"enabled": False})
+    assert resp.status_code == 403
+
+    # The attempted bypass must not have taken effect.
+    plugins = api_test_client.get("/plugins").json()
+    wazuh_entry = next(p for p in plugins if p["id"] == "wazuh")
+    assert wazuh_entry["enabled"] is True
+
+    # The real route's guard is still the only way to (attempt to) disable it.
+    resp = api_test_client.post("/plugins/wazuh/disable")
+    assert resp.status_code == 409
+
+
+def test_config_get_never_exposes_a_plugin_secret(api_test_client):
+    """Fix round 1 (reviewer finding 1): GET /config must never return a
+    plugin's cleartext secret, whether or not the generic config namespace
+    has its own redaction -- the safest fix is that plugin-state keys never
+    appear there at all.
+    """
+    resp = api_test_client.post(
+        "/plugins/wazuh/config",
+        json={"url": "https://wazuh.example.local", "user": "api", "password": "TOPSECRET"},
+    )
+    assert resp.status_code == 200
+
+    # The real route redacts it correctly.
+    assert "TOPSECRET" not in api_test_client.get("/plugins/wazuh/config").text
+
+    # The generic namespace must not leak it either -- nor even show the key.
+    resp = api_test_client.get("/config")
+    assert resp.status_code == 200
+    assert "TOPSECRET" not in resp.text
+    assert "plugin_config:wazuh" not in resp.json()
+
+
+def test_config_rejects_direct_write_to_a_plugin_config_key(api_test_client):
+    resp = api_test_client.post(
+        "/config/plugin_config:wazuh", json={"password": "sneaky-bypass"}
+    )
+    assert resp.status_code == 403
+
+
 # ---------------------------------------------------------------------------
 # /incidents/{id}/approve
 # ---------------------------------------------------------------------------

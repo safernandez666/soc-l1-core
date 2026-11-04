@@ -25,7 +25,10 @@ non-empty effective value (defaults merged with the runtime override), and
 method, it is called and its result (or failure) is returned verbatim. No
 plugin in this repo implements that hook today, so in practice every
 test-connection result currently reflects step (1) only: "is the config
-complete", not "did a live probe to the vendor succeed". A real live probe
+complete", not "did a live probe to the vendor succeed" -- the response's
+``tested``/``success`` fields say so explicitly (``tested: false``,
+``success: None``) rather than letting a config-completeness pass read as
+"connectivity verified" (fix round 1, see task-6-report.md). A real live probe
 per plugin (an auth-token call for Wazuh, an LDAP bind for AD) would require
 either modifying Task 3/4's plugin modules to accept this API's
 runtime-persisted config (out of scope for this task) or special-casing
@@ -172,7 +175,18 @@ async def set_plugin_config(plugin_id: str, request: Request) -> dict:
 
 @router.post("/plugins/{plugin_id}/test-connection")
 async def test_plugin_connection(plugin_id: str, request: Request) -> dict:
-    """See the module docstring's "Test-connection design" note."""
+    """See the module docstring's "Test-connection design" note.
+
+    Response contract (fix round 1 -- see task-6-report.md): ``tested``
+    tells you whether a live probe actually ran. ``success`` is only ever
+    a real ``True``/``False`` when ``tested`` is ``True`` (a probe ran and
+    gave a definite answer) OR when the config is known-incomplete (a
+    definite ``False`` -- that much IS verified, no probe needed). When
+    the config looks complete but no live probe exists for this plugin
+    yet, ``success`` is ``None`` ("unknown/unverified") rather than
+    ``True`` -- a config-completeness check is not a connectivity check,
+    and the response must not let a caller read the first as the second.
+    """
     registry = _registry(request)
     _require_plugin(registry, plugin_id)
     loaded = registry[plugin_id]
@@ -185,6 +199,7 @@ async def test_plugin_connection(plugin_id: str, request: Request) -> dict:
         return {
             "id": plugin_id,
             "success": False,
+            "tested": False,
             "detail": f"Missing required config field(s): {', '.join(missing)}",
         }
 
@@ -198,18 +213,27 @@ async def test_plugin_connection(plugin_id: str, request: Request) -> dict:
             try:
                 result = await probe(merged)
             except Exception as exc:  # noqa: BLE001 - a probe failure is a result, not a 500
-                return {"id": plugin_id, "success": False, "detail": f"test_connection failed: {exc}"}
+                return {
+                    "id": plugin_id,
+                    "success": False,
+                    "tested": True,
+                    "detail": f"test_connection failed: {exc}",
+                }
             if isinstance(result, dict):
                 result.setdefault("id", plugin_id)
                 result.setdefault("success", True)
+                result.setdefault("tested", True)
                 return result
-            return {"id": plugin_id, "success": bool(result)}
+            return {"id": plugin_id, "success": bool(result), "tested": True}
 
     return {
         "id": plugin_id,
-        "success": True,
+        "success": None,
+        "tested": False,
         "detail": (
-            "Configuration looks complete (all required fields set). "
-            "No live connectivity probe is implemented for this plugin yet."
+            "Configuration looks complete (all required fields set), but this "
+            "has NOT been verified against the vendor -- no live connectivity "
+            "probe is implemented for this plugin yet. 'success' is unknown, "
+            "not true."
         ),
     }
