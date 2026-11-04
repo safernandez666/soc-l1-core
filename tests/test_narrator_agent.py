@@ -39,6 +39,11 @@ async def test_narrator_agent_falls_back_to_heuristic_plan(fake_broker, fake_cac
         "source_ip": "203.0.113.7",
         "agent_id": "042",
         "rule_id": "5710",
+        # Finding 1 regression check: EnrichmentAgent hands narrator a
+        # payload that already carries enrichment_sources -- it must
+        # survive the Incident(**payload) round-trip, not be dropped.
+        "enrichment_sources": ["wazuh", "ad"],
+        "user_context": {"upn": "jdoe@example.com", "display_name": "Jane Doe"},
     }
 
     result = await agent.process(incident_payload)
@@ -48,3 +53,27 @@ async def test_narrator_agent_falls_back_to_heuristic_plan(fake_broker, fake_cac
     assert result["response_plan"]["actions"]
     assert result["status"] == "in_progress"
     assert fake_cache.store[f"incident:{result['id']}"]
+
+    # Finding 1: enrichment_sources must be persisted, not silently dropped.
+    assert result["enrichment_sources"] == ["wazuh", "ad"]
+
+    # Finding 2: the plan's actions must be promoted into actions_executed
+    # as pending-approval entries, or api/main.py's approve route always
+    # sees an empty list and 400s with "No pending actions to approve".
+    assert result["actions_executed"], "response_plan.actions was not promoted"
+    assert len(result["actions_executed"]) == len(result["response_plan"]["actions"])
+    assert all(a["status"] == "pending_approval" for a in result["actions_executed"])
+
+    # Finding 3/4: the heuristic planner's DISABLE_USER action (brute_force +
+    # user_context, both present above) must carry a provider_id and a
+    # sam_account_name derived from the UPN, not just the bare UPN target.
+    disable_user_entries = [
+        a
+        for a in result["actions_executed"]
+        if a["action"]["action_type"] == "disable_user"
+    ]
+    assert disable_user_entries, "expected a disable_user action in the brute_force plan"
+    disable_user_action = disable_user_entries[0]["action"]
+    assert disable_user_action["provider_id"] == "ad"
+    assert disable_user_action["target"] == "jdoe@example.com"
+    assert disable_user_action["parameters"]["sam_account_name"] == "jdoe"
