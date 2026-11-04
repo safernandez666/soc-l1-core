@@ -57,7 +57,7 @@ from api import marketplace, mitre
 from api.plugin_state import is_reserved_config_key
 from core.cache import RedisClient
 from core.config_service import ConfigService
-from core.constants import QUEUE_EXECUTION
+from core.constants import QUEUE_EXECUTION, TTL_INCIDENT
 from core.message_broker import BrokerClient
 from plugins.registry import load_registry
 
@@ -320,7 +320,13 @@ def create_app(
                 rejected_actions.append(actions[i].get("action", {}).get("action_type", "unknown"))
 
         incident["actions_executed"] = actions
-        await redis_client.set_json(f"incident:{incident_id}", incident)
+        # ttl=TTL_INCIDENT (30 days), matching every other writer of this
+        # key (triage, narrator, executor). Omitting it fell back to
+        # RedisClient.set_json's 1-hour default, so approving an action
+        # silently shortened the incident's lifetime from 30 days to an
+        # hour -- after which the incident the operator just acted on
+        # vanished (finding I4).
+        await redis_client.set_json(f"incident:{incident_id}", incident, ttl=TTL_INCIDENT)
 
         # Re-queue the incident so the Executor picks up the now-approved
         # action. The Executor is idempotent: only the freshly "approved"
@@ -376,7 +382,8 @@ def create_app(
         for action in incident.get("actions_executed", []):
             if action.get("status") == "pending_approval":
                 action["status"] = "rejected"
-        await redis_client.set_json(f"incident:{incident_id}", incident)
+        # ttl=TTL_INCIDENT -- see the note in approve_action (finding I4).
+        await redis_client.set_json(f"incident:{incident_id}", incident, ttl=TTL_INCIDENT)
 
         logger.info("incident_rejected", incident_id=incident_id, reason=reason, by=user.get("username"))
         return {"status": "rejected", "incident_id": incident_id}

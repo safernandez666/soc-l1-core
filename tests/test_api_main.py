@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from api.main import create_app
-from core.constants import QUEUE_EXECUTION
+from core.constants import QUEUE_EXECUTION, TTL_INCIDENT
 from plugins.registry import load_registry
 
 
@@ -209,3 +209,24 @@ def test_reject_closes_incident_and_rejects_pending_actions(api_test_client, fak
 def test_reject_missing_incident_404(api_test_client):
     resp = api_test_client.post("/incidents/does-not-exist/reject")
     assert resp.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# I4: approve/reject must persist with the incident TTL, not the 1-hour default
+# ---------------------------------------------------------------------------
+
+
+def test_approve_persists_with_the_incident_ttl(api_test_client, fake_cache):
+    asyncio.run(fake_cache.set_json("incident:INC-TTL-1", _pending_incident("INC-TTL-1")))
+
+    resp = api_test_client.post("/incidents/INC-TTL-1/approve")
+    assert resp.status_code == 200
+    assert fake_cache.ttls["incident:INC-TTL-1"] == TTL_INCIDENT
+
+
+def test_reject_persists_with_the_incident_ttl(api_test_client, fake_cache):
+    asyncio.run(fake_cache.set_json("incident:INC-TTL-2", _pending_incident("INC-TTL-2")))
+
+    resp = api_test_client.post("/incidents/INC-TTL-2/reject")
+    assert resp.status_code == 200
+    assert fake_cache.ttls["incident:INC-TTL-2"] == TTL_INCIDENT

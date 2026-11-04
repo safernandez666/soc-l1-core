@@ -96,3 +96,50 @@ async def test_narrator_agent_falls_back_to_heuristic_plan(
     assert block_ip_action["parameters"]["ip"] == "203.0.113.7"
     for entry in result["actions_executed"]:
         assert "{" not in entry["action"]["target"], entry["action"]
+
+
+@pytest.mark.asyncio
+async def test_every_planned_action_is_routed_by_the_registry(
+    fake_broker, fake_cache, make_loaded_plugin
+):
+    """C1's "zero edits outside plugins/<id>/" constraint, as a regression test.
+
+    Found by a scratch check with a throwaway third action plugin: the
+    planner's NOTIFY/CREATE_TICKET branches used to construct
+    ``ResponseAction`` without a ``provider_id`` at all, so a newly
+    installed plugin declaring ``action_types: [notify]`` was correctly
+    entered in the provider map and then never used. Every action the
+    planner emits must take its provider_id from the map -- including the
+    ones no plugin happens to back today.
+    """
+    registry = {
+        "pager": make_loaded_plugin(
+            "pager", types=["action"], action_types=["notify", "create_ticket"]
+        ),
+        "netblock": make_loaded_plugin(
+            "netblock", types=["action"], action_types=["block_ip"]
+        ),
+    }
+    agent = NarratorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        config={"llm_provider": "openai", "llm_openai_api_key": ""},
+    )
+
+    now = datetime.now(timezone.utc).isoformat()
+    result = await agent.process({
+        "id": "INC-ROUTE-1",
+        "alert_id": "ALERT-1",
+        "created_at": now,
+        "title": "[suspicious_activity] Anomalous behaviour",
+        "description": "d",
+        "priority": "high",
+        "category": "suspicious_activity",
+        "source_ip": "203.0.113.7",
+        "agent_id": "042",
+    })
+
+    by_type = {a["action"]["action_type"]: a["action"] for a in result["actions_executed"]}
+    assert by_type["notify"]["provider_id"] == "pager"
+    assert by_type["create_ticket"]["provider_id"] == "pager"

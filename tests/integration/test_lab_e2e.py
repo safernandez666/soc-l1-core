@@ -18,63 +18,88 @@ it. Running it for real against a live lab (with your own
 provisioned) is a manual follow-up, on your own schedule, with your own
 credentials -- see ``lab/.env.lab.example`` for every variable this needs.
 
-**Known gaps found while writing this test (static review, not fixed here
--- out of this task's scope; see task-8-report.md):**
+**Status of the gaps this test originally documented.**
 
-1. ``agents/enrichment_agent.py:77-79`` computes ``enrichment_sources``/
-   ``enrichment`` on its in-flight payload dict but never persists it back
-   to Redis, and ``agents/narrator_agent.py:96`` immediately reconstructs
-   ``Incident(**payload)`` -- ``core.models.Incident`` has no
-   ``enrichment_sources`` field, so pydantic silently drops it. The incident
-   actually sitting in Redis by the time this test polls for it will NOT
-   carry ``enrichment_sources``. This test still asserts on it (matching the
-   brief's intent for what a *working* pipeline should expose), so expect it
-   to fail here first if it is ever run against a real lab before that gap
-   is closed.
-2. ``agents/narrator_agent.py`` populates ``incident.response_plan.actions``
-   but never promotes any of them into ``incident.actions_executed``.
-   ``api/main.py:267``'s ``approve_action`` (the only thing this test calls)
-   reads ``incident.get("actions_executed", [])`` and 400s with "No pending
-   actions to approve" when that list is empty -- which it always is right
-   after narration today. Nothing in the current pipeline converts a
-   response plan into pending-approval entries.
-3. Even past gap 2, ``core.models.ResponseAction`` has no ``provider_id``
-   field, and ``agents/executor_agent.py:70`` requires
-   ``action_spec["provider_id"]`` to pick a plugin -- nothing sets it today.
-4. ``agents/executor_agent.py:84-85`` folds a plain action's ``target`` into
-   ``params["target"]``, but ``plugins/ad/action.py``'s ``disable_user``
-   path reads ``params["sam_account_name"]``, not ``params["target"]`` --
-   another naming mismatch specific to this exact scenario. Separately,
-   ``agents/narrator_planner.py:116-117`` sets ``target=incident.user_context.upn``
-   (a UPN) for ``DISABLE_USER``, not a ``sAMAccountName`` -- so even the
-   *value*, not just the *key*, would need to change before this scenario
-   could work.
-5. No agent-runner entrypoint or Dockerfile exists anywhere in this repo:
-   ``agents/triage_agent.py``, ``enrichment_agent.py``, ``narrator_agent.py``,
-   and ``executor_agent.py`` have no ``if __name__ == "__main__"`` block,
-   and there is no ``Dockerfile`` anywhere in the tree. ``lab/docker-compose.lab.yml``
-   therefore only runs ``wazuh-connector`` and ``soar-api`` as containers --
-   the four pipeline agent workers are not run as services by that compose
-   file (and cannot be without first adding a runner), so the full
-   alert -> incident -> execution flow cannot run end-to-end today
-   regardless of any credential or wiring fix to gaps 1-4.
+When this test was written (Task 8) the pipeline did not compose at all, and
+this docstring listed five blockers. The pipeline-wiring ones (the original
+gaps 1-4: enrichment being dropped by ``Incident(**payload)``, a response
+plan never becoming ``actions_executed`` entries, no ``provider_id`` on an
+action, and ``target`` vs ``sam_account_name``/``ip`` key mismatches) are
+**all closed** -- by the post-Task-8 cross-task fix round and then by the
+final whole-branch review fix round (findings C1-C4, I1-I8; see
+``.superpowers/sdd/2026-11-04-soc-l1-core-phase1/final-review-fix-report.md``).
+The chain they describe is now covered by unit tests that drive the real
+agents in sequence, with no live infrastructure:
+``tests/test_pipeline_end_to_end.py``.
 
-None of these are fixed by this task (per the Task 8 scope ruling, "fix any
-wiring gaps" was Step 4, a live-lab action this session does not perform).
-They are documented here, with file:line pointers, precisely so the first
-person who runs this for real isn't surprised by where it stalls.
+**What still blocks a LIVE run, as of the end of that fix round:**
 
-One more wrinkle worth flagging for whoever eventually closes gap 2:
-``poll_until_action_executed`` below checks for a terminal status of
-``"success"``/``"failed"`` (``core.models.ExecutedAction``'s convention),
-not ``agents/executor_agent.py``'s own result envelope, which actually
-returns ``status`` of ``"simulated"``/``"executed"``/``"failed"``. Nothing
-today wires the executor's result back into ``incident.actions_executed``
-at all (that is gap 2 itself), so there is no real ``actions_executed``
-entry yet to be right or wrong against -- this helper is written to match
-the `ExecutedAction`/approve-route convention on the assumption that
-whatever eventually closes gap 2 will persist the executor's result using
-that same convention, not the executor's raw envelope verbatim.
+1. **No agent-runner entrypoint or Dockerfile** (the original gap 5, still
+   deliberately deferred -- out of scope for every round so far).
+   ``agents/triage_agent.py``, ``enrichment_agent.py``,
+   ``narrator_agent.py`` and ``executor_agent.py`` have no
+   ``if __name__ == "__main__"`` block, and there is no ``Dockerfile``
+   anywhere in the tree (verified: ``find . -iname 'Dockerfile*'`` is
+   empty). ``lab/docker-compose.lab.yml`` therefore runs only
+   ``rabbitmq``/``redis``/``postgres``/``wazuh-connector``/``soar-api`` --
+   the four pipeline workers are not services there and cannot be without
+   first adding a runner. **This alone means the flow below cannot complete
+   against a live lab**, independent of everything else in this list.
+
+2. **That runner must construct the agents with their new dependencies.**
+   The agents are no longer constructible from just a broker + cache:
+
+   * ``EnrichmentAgent(broker, cache, registry, config_service=...)`` and
+     ``ExecutorAgent(broker, cache, registry, config_service=...)`` resolve
+     plugin enabled-state and effective config through that
+     ``config_service`` (finding C2, see
+     ``agents/plugin_lookup.resolve_enabled_plugins``). Passing ``None``
+     makes every registered plugin run with its import-time, env-derived
+     configuration -- fine for tests, but it means the marketplace's
+     toggles and config form do nothing.
+   * ``NarratorAgent(broker, cache, registry=...)`` needs the registry to
+     resolve each action's ``provider_id`` (finding C1). Without it, every
+     planned action carries ``provider_id=None`` and the executor refuses
+     it with "no plugin declares this action type".
+
+3. **Plugins must be ENABLED first.** With a real ``ConfigService`` wired,
+   ``api.plugin_state.is_plugin_enabled`` defaults to **False**, so a
+   never-touched plugin does not enrich and is not dispatched to. A live run
+   must first ``POST /plugins/wazuh/enable`` and ``POST /plugins/ad/enable``
+   (and ``POST /plugins/{id}/config`` with real credentials, or supply the
+   ``WAZUH_*``/``LDAP_*`` environment variables). This test does neither.
+
+4. **The executor must be run with ``dry_run=False``.**
+   ``ExecutorAgent.__init__``'s ``dry_run`` defaults to ``True``, and a
+   simulated action is now recorded with status ``"simulated"`` rather than
+   being mislabelled ``"success"`` (finding C4). Nothing is actually
+   disabled in AD under a dry run, so ``poll_until_action_executed`` below
+   treats ``"simulated"`` as terminal-but-not-ok, which fails fast with a
+   clear message instead of timing out ambiguously.
+
+5. **``enrichment_sources`` now means "this plugin returned data"**, not
+   "this plugin didn't raise" (finding C3). The Wazuh enricher returns
+   ``{"user_activity": None}`` when the indexer holds no history for the
+   test account, which is a successful lookup that found nothing -- so
+   ``"wazuh"`` legitimately will NOT appear in ``enrichment_sources`` for a
+   freshly-provisioned lab account. The assertion below therefore checks
+   ``"wazuh"`` in the raw ``enrichment`` map (every plugin that ran) and
+   ``"ad"`` in ``enrichment_sources`` (the directory lookup does return the
+   account).
+
+6. **Non-gated actions are now auto-approved** (finding I7): the planner's
+   ``NOTIFY`` is ``automated=True, approval_required=False``, so narration
+   marks it ``"approved"`` and the executor dispatches it immediately. No
+   notification/ticketing action plugin exists in this phase, so that entry
+   lands as ``"failed"`` with "no plugin declares this action type". That is
+   honest but noisy, and anyone reading a live incident record should expect
+   it. The destructive actions this test cares about still start
+   ``"pending_approval"`` and still require the approve call below.
+
+7. Unchanged, by explicit user decision: these endpoints have no real
+   authentication and no audit logging (see ``api/main.py``'s module
+   docstring). ``lab_api_key`` below is the placeholder shared-secret
+   header.
 """
 
 from __future__ import annotations
@@ -132,6 +157,9 @@ async def poll_until_incident_created(
                     id=data["id"],
                     mitre_techniques=data.get("mitre_techniques", []),
                     enrichment_sources=data.get("enrichment_sources", []),
+                    # Every enricher that RAN, whether or not it found
+                    # anything -- see this module's docstring, point 5.
+                    enrichment=data.get("enrichment", {}),
                     raw=data,
                 )
         await asyncio.sleep(interval)
@@ -162,9 +190,14 @@ async def poll_until_action_executed(
     interval: float = 1.0,
 ) -> SimpleNamespace:
     """Poll ``incident:{incident_id}`` in Redis until an
-    ``actions_executed`` entry of *action_type* reaches a terminal status
-    (``success``/``failed`` -- the shapes ``agents/executor_agent.py`` and
-    ``api/main.py`` actually use).
+    ``actions_executed`` entry of *action_type* reaches a terminal status.
+
+    Terminal statuses are ``core.models.ExecutedAction``'s own:
+    ``"success"``, ``"failed"`` and ``"simulated"``. Only ``"success"``
+    counts as ``ok``. ``"simulated"`` is included on purpose (see this
+    module's docstring, point 4): a dry-run executor never produces
+    ``"success"``, and failing immediately with "the executor is in dry-run
+    mode" beats a 30-second timeout that looks like the pipeline stalled.
     """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -173,10 +206,11 @@ async def poll_until_action_executed(
             for entry in data.get("actions_executed", []):
                 if (
                     entry.get("action", {}).get("action_type") == action_type
-                    and entry.get("status") in ("success", "failed")
+                    and entry.get("status") in ("success", "failed", "simulated")
                 ):
                     return SimpleNamespace(
                         action=action_type,
+                        status=entry.get("status"),
                         ok=entry.get("status") == "success",
                         raw=entry,
                     )
@@ -206,16 +240,28 @@ async def test_rdp_bruteforce_alert_flows_to_ad_disable_user(
 
     incident = await poll_until_incident_created(lab_redis_client, alert_id, timeout=30)
     assert incident.mitre_techniques, "triage did not tag the incident with any MITRE technique"
-    assert "wazuh" in incident.enrichment_sources, (
-        "wazuh enrichment never ran for this incident -- see this module's "
-        "docstring, known gap 1"
+    # "ran" vs "found something": see this module's docstring, point 5.
+    assert "wazuh" in incident.enrichment, (
+        "the wazuh enricher never ran for this incident -- is the plugin "
+        "enabled (docstring point 3) and is the agent runner up (point 1)?"
+    )
+    assert "ad" in incident.enrichment, (
+        "the ad enricher never ran for this incident -- is the plugin "
+        "enabled (docstring point 3) and is the agent runner up (point 1)?"
     )
     assert "ad" in incident.enrichment_sources, (
-        "ad enrichment never ran for this incident -- see this module's "
-        "docstring, known gap 1"
+        "the ad enricher ran but resolved no account for the test user -- "
+        "check LAB_AD_TEST_USER_SAM exists in the lab domain and the "
+        "plugin's bind credentials are right"
     )
+    assert incident.raw.get("account_resolution") == "exact"
+    assert (incident.raw.get("user_context") or {}).get("upn")
 
     await approve_incident(lab_api_base_url, incident.id, api_key=lab_api_key)
     executed = await poll_until_action_executed(lab_redis_client, incident.id, timeout=30)
     assert executed.action == "disable_user"
-    assert executed.ok is True
+    assert executed.status != "simulated", (
+        "the executor is running in dry-run mode, so nothing was actually "
+        "disabled in AD -- run it with dry_run=False (docstring point 4)"
+    )
+    assert executed.ok is True, executed.raw.get("result_message")

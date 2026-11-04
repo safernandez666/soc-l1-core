@@ -287,13 +287,21 @@ class NarratorAgent(BaseAgent):
                 )
             )
 
-        # Ensure NOTIFY is always present
+        # Ensure NOTIFY is always present. Its provider_id comes from the
+        # same registry-derived map as every other action (C1), so a
+        # deployment that installs a notification plugin gets these routed
+        # to it with no change here.
         if not any(a.action_type == ActionType.NOTIFY for a in actions):
+            soc_target = self.config.get("soc_notification_email") or self.config.get(
+                "smtp_default_to", "soc@localhost"
+            )
             actions.insert(
                 0,
                 ResponseAction(
                     action_type=ActionType.NOTIFY,
-                    target="soc@company.com",
+                    target=soc_target,
+                    provider_id=self.action_providers.get(ActionType.NOTIFY.value),
+                    parameters={"target": soc_target},
                     automated=True,
                     approval_required=False,
                 ),

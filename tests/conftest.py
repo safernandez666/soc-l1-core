@@ -97,6 +97,10 @@ class FakeCache:
     def __init__(self) -> None:
         self.store: dict[str, str] = {}
         self.counters: dict[str, int] = {}
+        # Last TTL each key was written with, so a test can assert a writer
+        # passed the right one (see finding I4 -- approve/reject silently
+        # wrote incidents with RedisClient's 1-hour default).
+        self.ttls: dict[str, int] = {}
 
     async def connect(self) -> None:
         return None
@@ -106,6 +110,7 @@ class FakeCache:
 
     async def set(self, key: str, value: str, ttl: int = 3600) -> None:
         self.store[key] = value
+        self.ttls[key] = ttl
 
     async def get_json(self, key: str) -> dict | None:
         raw = self.store.get(key)
@@ -113,6 +118,7 @@ class FakeCache:
 
     async def set_json(self, key: str, value: dict, ttl: int = 3600) -> None:
         self.store[key] = json.dumps(value, default=str)
+        self.ttls[key] = ttl
 
     async def incr(self, key: str, ttl: int = 86_400) -> int:
         self.counters[key] = self.counters.get(key, 0) + 1

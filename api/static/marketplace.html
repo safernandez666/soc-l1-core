@@ -246,10 +246,16 @@ async function savePluginConfig(pluginId) {
     }
     if (spec.type === 'boolean') {
       payload[name] = el.checked;
-    } else if (spec.type === 'integer') {
-      payload[name] = el.value === '' ? null : parseInt(el.value, 10);
-    } else if (spec.type === 'number') {
-      payload[name] = el.value === '' ? null : parseFloat(el.value);
+    } else if (spec.type === 'integer' || spec.type === 'number') {
+      // Blank numeric field = keep the current value: omit it from the body
+      // entirely, exactly as a blank secret field is treated above. Sending
+      // an explicit null instead wrote null into the stored override, which
+      // then SHADOWED the manifest's own default on every later read (the
+      // backend merges defaults <- override, and null is a present key) --
+      // so clearing a port or a timeout field silently produced a null
+      // where a number was expected.
+      if (el.value === '') continue;
+      payload[name] = spec.type === 'integer' ? parseInt(el.value, 10) : parseFloat(el.value);
     } else {
       payload[name] = el.value;
     }

@@ -74,6 +74,17 @@ class RedisClient:
             key: The Redis key to store under.
             value: The string value to store.
             ttl: Time-to-live in seconds (default: 1 hour).
+
+        Raises:
+            Exception: Re-raised on write failure after logging.
+
+        A failed write used to be logged and then swallowed (finding I5),
+        which made it silent data loss: the agent's ``process`` returned
+        normally, ``BaseAgent._handle`` acked the message, and the incident
+        was gone -- while the pipeline reported success. Every other method
+        on this class re-raises, and ``BaseAgent._handle_failure`` already
+        turns an exception into a retry-with-backoff and then a DLQ park,
+        which is exactly the handling a lost write needs.
         """
         if self.client is None:
             raise RuntimeError("Redis client is not connected. Call connect() first.")
@@ -82,19 +93,28 @@ class RedisClient:
             logger.debug("redis_set", key=key, ttl=ttl)
         except Exception as e:
             logger.error("redis_set_failed", key=key, error=str(e))
+            raise
 
     async def incr(self, key: str, ttl: int = 86_400) -> int:
         """Atomically increment a counter, (re)setting its TTL on first bump.
-
-        Used for daily rate/quota counters. Fail-soft: returns 0 on any error so
-        a counting hiccup never breaks the caller's main path.
 
         Args:
             key: The Redis key to increment.
             ttl: Expiry (seconds) applied when the key is first created.
 
         Returns:
-            The counter's new value, or 0 if the increment failed.
+            The counter's new value.
+
+        Raises:
+            Exception: Re-raised on failure after logging.
+
+        This used to return ``0`` on failure (finding I5). Its one caller is
+        ``agents/triage_agent.py``'s ``_generate_incident_id``, which formats
+        the counter into ``INC-YYYYMMDD-0000`` -- so every incident created
+        while Redis was unhealthy got the SAME id and silently overwrote the
+        previous one's record. Raising lets ``BaseAgent``'s existing
+        retry/DLQ handling hold the alert until the counter works again,
+        which is the only outcome that doesn't lose incidents.
         """
         if self.client is None:
             raise RuntimeError("Redis client is not connected. Call connect() first.")
@@ -106,7 +126,6 @@ class RedisClient:
             return value
         except Exception as e:
             logger.error("redis_incr_failed", key=key, error=str(e))
-            return 0
             raise
 
     async def get_json(self, key: str) -> Optional[Dict[str, Any]]:
@@ -134,6 +153,9 @@ class RedisClient:
             key: The Redis key to store under.
             value: The dictionary to serialize and store.
             ttl: Time-to-live in seconds (default: 1 hour).
+
+        Raises:
+            Exception: Re-raised on write failure, via ``set`` (finding I5).
         """
         raw = json.dumps(value, default=str)
         await self.set(key, raw, ttl=ttl)

@@ -123,6 +123,35 @@ class ResponsePlanner:
     # a cryptic failure. Not planning it, and saying why in a manual step,
     # is the honest outcome.
 
+    def _notify_action(self, target: str) -> ResponseAction:
+        """A notification to *target*: never gated, always routed by registry.
+
+        ``provider_id`` is resolved here like every other action's (C1). No
+        plugin in this phase declares ``notify``, so it is normally ``None``
+        -- but a deployment that installs a notification plugin declaring
+        ``action_types: [notify]`` gets these routed to it with no change
+        here, which is the whole point of the registry-derived mapping.
+        """
+        return ResponseAction(
+            action_type=ActionType.NOTIFY,
+            target=target,
+            provider_id=self._provider_for(ActionType.NOTIFY),
+            parameters={"target": target},
+            automated=True,
+            approval_required=False,
+        )
+
+    def _ticket_action(self, target: str) -> ResponseAction:
+        """A ticket in the *target* system -- same registry routing as above."""
+        return ResponseAction(
+            action_type=ActionType.CREATE_TICKET,
+            target=target,
+            provider_id=self._provider_for(ActionType.CREATE_TICKET),
+            parameters={"target": target},
+            automated=True,
+            approval_required=False,
+        )
+
     def _block_ip_action(
         self, incident: Incident, *, automated: bool, approval_required: bool
     ) -> Optional[ResponseAction]:
@@ -236,14 +265,7 @@ class ResponsePlanner:
                 skipped_ip_block = True
 
         # Every incident starts with a SOC notification
-        actions.append(
-            ResponseAction(
-                action_type=ActionType.NOTIFY,
-                target=self.soc_email,
-                automated=True,
-                approval_required=False,
-            )
-        )
+        actions.append(self._notify_action(self.soc_email))
 
         # --------------------------------------------------------------
         # Category-specific branching
@@ -335,42 +357,18 @@ class ResponsePlanner:
 
         elif incident.category in (IncidentCategory.ANOMALY, IncidentCategory.SUSPICIOUS_ACTIVITY):
             if incident.priority in (Priority.HIGH, Priority.CRITICAL):
-                actions.append(
-                    ResponseAction(
-                        action_type=ActionType.NOTIFY,
-                        target=self.effective_security_leads_email,
-                        automated=True,
-                        approval_required=False,
-                    )
-                )
-                actions.append(
-                    ResponseAction(
-                        action_type=ActionType.CREATE_TICKET,
-                        target="jira",
-                        automated=True,
-                        approval_required=False,
-                    )
-                )
+                actions.append(self._notify_action(self.effective_security_leads_email))
+                actions.append(self._ticket_action("jira"))
             else:
                 manual_steps.append("Include in daily security digest for review")
             estimated_time = 20
 
         elif incident.category == IncidentCategory.POLICY_VIOLATION:
-            actions.append(
-                ResponseAction(
-                    action_type=ActionType.CREATE_TICKET,
-                    target="servicedesk",
-                    automated=True,
-                    approval_required=False,
-                )
-            )
+            actions.append(self._ticket_action("servicedesk"))
             if incident.user_context:
                 actions.append(
-                    ResponseAction(
-                        action_type=ActionType.NOTIFY,
-                        target=(incident.user_context.manager or incident.user_context.upn),
-                        automated=True,
-                        approval_required=False,
+                    self._notify_action(
+                        incident.user_context.manager or incident.user_context.upn
                     )
                 )
             estimated_time = 15
