@@ -1,0 +1,216 @@
+"""Async Redis client for the core runtime.
+
+Provides a thin wrapper around redis.asyncio for caching, state storage,
+and pipeline context management.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, Optional
+
+import redis.asyncio as redis
+import structlog
+
+logger = structlog.get_logger()
+
+
+class RedisClient:
+    """Async Redis client with JSON serialization support.
+
+    Manages connection lifecycle, key-value operations, and list
+    operations used throughout the pipeline.
+
+    Example:
+        >>> cache = RedisClient("redis://localhost:6379/0")
+        >>> await cache.connect()
+        >>> await cache.set_json("incident:123", {"status": "open"}, ttl=3600)
+        >>> data = await cache.get_json("incident:123")
+        >>> await cache.close()
+    """
+
+    def __init__(self, redis_url: str) -> None:
+        """Initialize the Redis client.
+
+        Args:
+            redis_url: Full Redis connection URL.
+        """
+        self.redis_url = redis_url
+        self.client: Optional[redis.Redis] = None
+
+    async def connect(self) -> None:
+        """Establish connection to Redis and verify with PING."""
+        try:
+            self.client = redis.from_url(self.redis_url, decode_responses=True)
+            await self.client.ping()
+            logger.info("redis_connected", url=self.redis_url)
+        except Exception as e:
+            logger.error("redis_connection_failed", url=self.redis_url, error=str(e))
+            raise
+
+    async def get(self, key: str) -> Optional[str]:
+        """Retrieve a string value by key.
+
+        Args:
+            key: The Redis key to look up.
+
+        Returns:
+            The stored string value, or None if the key does not exist.
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        try:
+            value = await self.client.get(key)
+            logger.debug("redis_get", key=key, hit=value is not None)
+            return value
+        except Exception as e:
+            logger.error("redis_get_failed", key=key, error=str(e))
+            raise
+
+    async def set(self, key: str, value: str, ttl: int = 3600) -> None:
+        """Store a string value with an optional TTL.
+
+        Args:
+            key: The Redis key to store under.
+            value: The string value to store.
+            ttl: Time-to-live in seconds (default: 1 hour).
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        try:
+            await self.client.setex(key, ttl, value)
+            logger.debug("redis_set", key=key, ttl=ttl)
+        except Exception as e:
+            logger.error("redis_set_failed", key=key, error=str(e))
+
+    async def incr(self, key: str, ttl: int = 86_400) -> int:
+        """Atomically increment a counter, (re)setting its TTL on first bump.
+
+        Used for daily rate/quota counters. Fail-soft: returns 0 on any error so
+        a counting hiccup never breaks the caller's main path.
+
+        Args:
+            key: The Redis key to increment.
+            ttl: Expiry (seconds) applied when the key is first created.
+
+        Returns:
+            The counter's new value, or 0 if the increment failed.
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        try:
+            value = await self.client.incr(key)
+            if value == 1:
+                # First increment of a fresh key — attach the rollover TTL.
+                await self.client.expire(key, ttl)
+            return value
+        except Exception as e:
+            logger.error("redis_incr_failed", key=key, error=str(e))
+            return 0
+            raise
+
+    async def get_json(self, key: str) -> Optional[Dict[str, Any]]:
+        """Retrieve and deserialize a JSON value by key.
+
+        Args:
+            key: The Redis key to look up.
+
+        Returns:
+            The deserialized dictionary, or None if the key does not exist.
+        """
+        raw = await self.get(key)
+        if raw is None:
+            return None
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as e:
+            logger.error("redis_json_decode_failed", key=key, error=str(e))
+            raise
+
+    async def set_json(self, key: str, value: Dict[str, Any], ttl: int = 3600) -> None:
+        """Serialize and store a dictionary as JSON with an optional TTL.
+
+        Args:
+            key: The Redis key to store under.
+            value: The dictionary to serialize and store.
+            ttl: Time-to-live in seconds (default: 1 hour).
+        """
+        raw = json.dumps(value, default=str)
+        await self.set(key, raw, ttl=ttl)
+
+    async def lpush(self, key: str, value: str) -> None:
+        """Push a value onto the left side of a list.
+
+        Args:
+            key: The Redis list key.
+            value: The value to push.
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        try:
+            await self.client.lpush(key, value)
+            logger.debug("redis_lpush", key=key)
+        except Exception as e:
+            logger.error("redis_lpush_failed", key=key, error=str(e))
+            raise
+
+    async def lrange(self, key: str, start: int, end: int) -> List[str]:
+        """Retrieve a range of elements from a list.
+
+        Args:
+            key: The Redis list key.
+            start: Zero-based start index (inclusive).
+            end: Zero-based end index (inclusive). Use -1 for all.
+
+        Returns:
+            List of string values in the specified range.
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        try:
+            result = await self.client.lrange(key, start, end)
+            logger.debug("redis_lrange", key=key, start=start, end=end, count=len(result))
+            return result
+        except Exception as e:
+            logger.error("redis_lrange_failed", key=key, error=str(e))
+            raise
+
+    async def delete(self, key: str) -> None:
+        """Delete a key from Redis.
+
+        Args:
+            key: The Redis key to delete.
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        try:
+            await self.client.delete(key)
+            logger.debug("redis_delete", key=key)
+        except Exception as e:
+            logger.error("redis_delete_failed", key=key, error=str(e))
+            raise
+
+    async def exists(self, key: str) -> bool:
+        """Check if a key exists in Redis.
+
+        Args:
+            key: The Redis key to check.
+
+        Returns:
+            True if the key exists, False otherwise.
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        try:
+            result = await self.client.exists(key)
+            return bool(result)
+        except Exception as e:
+            logger.error("redis_exists_failed", key=key, error=str(e))
+            raise
+
+    async def close(self) -> None:
+        """Close the Redis connection gracefully."""
+        if self.client:
+            await self.client.close()
+            logger.info("redis_disconnected")
+        self.client = None
