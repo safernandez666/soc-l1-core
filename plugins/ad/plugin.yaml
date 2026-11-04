@@ -1,0 +1,60 @@
+# AD/LDAP plugin manifest.
+#
+# No `connector` type: this plugin only enriches (search_user) and acts
+# (disable_user, force_password_change) against an on-prem AD/LDAP server --
+# it does not ingest events, so it has no connector.py.
+#
+# `mitre_techniques` names what disable_user/force_password_change's actual
+# effect maps to: T1098 (Account Manipulation) covers the UAC-disable and
+# pwdLastSet writes themselves, T1531 (Account Access Removal) covers the
+# disable_user action's intended SOC-response outcome (removing the
+# compromised account's access).
+#
+# `config_schema` mirrors ldap_client.LdapConfig's fields (host, port,
+# bind_dn, bind_password, base_dn, use_starttls, timeout). `bind_password`
+# is marked `secret: true` so the marketplace API never echoes it back.
+id: ad
+type:
+  - enricher
+  - action
+label: "Active Directory / LDAP"
+mitre_techniques:
+  - T1098  # Account Manipulation
+  - T1531  # Account Access Removal
+config_schema:
+  type: object
+  properties:
+    host:
+      type: string
+      description: "AD/LDAP server hostname or IP."
+      default: "192.0.2.10"
+    port:
+      type: integer
+      description: "LDAP port (389 plaintext/StartTLS, 636 LDAPS)."
+      default: 389
+    bind_dn:
+      type: string
+      description: "Distinguished name used to bind (service account)."
+      default: ""
+    bind_password:
+      type: string
+      description: "Bind password for bind_dn."
+      secret: true
+      default: ""
+    base_dn:
+      type: string
+      description: "Search base DN (e.g. DC=example,DC=local)."
+      default: "DC=example,DC=local"
+    use_starttls:
+      type: boolean
+      description: "Upgrade the connection with STARTTLS before binding."
+      default: true
+    timeout:
+      type: integer
+      description: "Connection/receive timeout in seconds."
+      default: 10
+  required:
+    - host
+    - bind_dn
+    - bind_password
+    - base_dn
