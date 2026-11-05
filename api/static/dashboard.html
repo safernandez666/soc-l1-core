@@ -103,6 +103,20 @@
 .activity-dot{width:8px;height:8px;border-radius:50%;background:var(--color-brand-400);margin-top:5px;flex-shrink:0}
 .activity-text{flex:1}
 .activity-time{display:block;font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
+
+/* "Ataques por país" / "Incidentes por equipo" -- lightweight horizontal
+   bar lists, same lightweight-list precedent as the KPI grid's "Por
+   prioridad" card rather than a full Chart.js chart (see api/dashboard.py's
+   /dashboard/attacks-by-country and /dashboard/incidents-by-agent). */
+.mini-bar-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-height:40px}
+.mini-bar-row{display:flex;align-items:center;gap:10px;font-size:12.5px}
+.mini-bar-label{flex:0 0 130px;color:var(--color-gray-600);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-theme="dark"] .mini-bar-label{color:var(--color-gray-300)}
+.mini-bar-track{flex:1;height:8px;border-radius:999px;background:var(--color-gray-100);overflow:hidden}
+[data-theme="dark"] .mini-bar-track{background:#ffffff12}
+.mini-bar-fill{display:block;height:100%;border-radius:999px}
+.mini-bar-count{flex:0 0 auto;font-weight:700;color:var(--color-gray-800);min-width:24px;text-align:right}
+[data-theme="dark"] .mini-bar-count{color:var(--color-white)}
 </style>
 </head>
 <body>
@@ -189,6 +203,24 @@
         </div>
         <div class="chart-card-total" id="sparkAutomationRateTotal">—</div>
         <div class="spark-canvas-wrap"><canvas id="sparkAutomationRateCanvas"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ataques por país + incidentes por equipo (mini list widgets) -->
+  <div class="section">
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Ataques por país (últimos 30 días)</span>
+        </div>
+        <ul class="mini-bar-list" id="attacksByCountryList"><li class="loading">Cargando...</li></ul>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Incidentes por equipo (últimos 7 días)</span>
+        </div>
+        <ul class="mini-bar-list" id="incidentsByAgentList"><li class="loading">Cargando...</li></ul>
       </div>
     </div>
   </div>
@@ -716,6 +748,70 @@ async function loadIncidentsByCategory() {
 }
 
 // ---------------------------------------------------------------------------
+// Ataques por país / incidentes por equipo (mini bar lists)
+// ---------------------------------------------------------------------------
+
+function renderMiniBarList(listEl, rows, labelOf, countOf, color, emptyText) {
+  if (!rows.length) {
+    listEl.innerHTML = `<li class="empty">${escapeHtml(emptyText)}</li>`;
+    return;
+  }
+  const max = Math.max(...rows.map(countOf), 1);
+  listEl.innerHTML = rows.map(row => {
+    const count = countOf(row);
+    const pct = Math.max(4, Math.round((count / max) * 100));
+    return `
+      <li class="mini-bar-row">
+        <span class="mini-bar-label" title="${escapeHtml(labelOf(row))}">${escapeHtml(labelOf(row))}</span>
+        <span class="mini-bar-track"><span class="mini-bar-fill" style="width:${pct}%;background:${color}"></span></span>
+        <span class="mini-bar-count">${escapeHtml(count)}</span>
+      </li>`;
+  }).join('');
+}
+
+async function loadAttacksByCountry() {
+  const list = document.getElementById('attacksByCountryList');
+  try {
+    const r = await fetch('/dashboard/attacks-by-country?days=30&limit=10');
+    if (!r.ok) {
+      list.innerHTML = `<li class="error">Error cargando /dashboard/attacks-by-country (HTTP ${r.status})</li>`;
+      return;
+    }
+    const data = await r.json();
+    const brand = cssVar('--color-brand-500') || '#465fff';
+    // Empty today on a live system is expected, not an error -- nothing in
+    // this codebase populates source_geo yet (see api/dashboard.py's "On
+    // source_geo" module-docstring section). It lights up automatically
+    // once a geo-IP enrichment plugin exists.
+    renderMiniBarList(
+      list, data.countries || [], row => row.country, row => row.count, brand,
+      'Sin datos de geolocalización todavía (ningún plugin la provee aún).'
+    );
+  } catch (e) {
+    list.innerHTML = `<li class="error">Error de conexión: ${escapeHtml(e.message)}</li>`;
+  }
+}
+
+async function loadIncidentsByAgent() {
+  const list = document.getElementById('incidentsByAgentList');
+  try {
+    const r = await fetch('/dashboard/incidents-by-agent?days=7&limit=10');
+    if (!r.ok) {
+      list.innerHTML = `<li class="error">Error cargando /dashboard/incidents-by-agent (HTTP ${r.status})</li>`;
+      return;
+    }
+    const data = await r.json();
+    const warning = cssVar('--color-warning-500') || '#f79009';
+    renderMiniBarList(
+      list, data.agents || [], row => row.agent_name, row => row.count, warning,
+      'No hay incidentes con equipo identificado en este período.'
+    );
+  } catch (e) {
+    list.innerHTML = `<li class="error">Error de conexión: ${escapeHtml(e.message)}</li>`;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Incidentes recientes
 // ---------------------------------------------------------------------------
 
@@ -797,6 +893,8 @@ function loadAll() {
   loadActionsBreakdown();
   loadIncidentsByPriority();
   loadIncidentsByCategory();
+  loadAttacksByCountry();
+  loadIncidentsByAgent();
   loadRecentIncidents();
   loadRecentActivity();
 }

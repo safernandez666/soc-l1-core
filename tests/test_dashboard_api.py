@@ -914,3 +914,210 @@ def test_incidents_by_category_respects_the_window(api_test_client, fake_cache):
     resp = api_test_client.get("/dashboard/incidents-by-category?days=7")
     assert resp.status_code == 200
     assert resp.json()["by_category"]["malware"] == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/attacks-by-country (Redis incidents' source_geo.country)
+# ---------------------------------------------------------------------------
+
+
+def test_attacks_by_country_with_no_source_geo_data_returns_an_empty_list_not_an_error(
+    api_test_client, fake_cache
+):
+    """As of this change nothing writes Incident.source_geo (see the module
+    docstring's "On source_geo" section) -- an incident with no source_geo
+    at all, exactly like a live deployment today, must degrade to an empty
+    list rather than crashing on a missing/None field."""
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-NO-GEO",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/attacks-by-country?days=30")
+    assert resp.status_code == 200
+    assert resp.json() == {"days": 30, "countries": []}
+
+
+def test_attacks_by_country_groups_and_sorts_descending_once_source_geo_is_populated(
+    api_test_client, fake_cache
+):
+    """Seeds source_geo directly -- this is what the endpoint will see the
+    moment a future geo-IP enrichment plugin starts populating it; the
+    aggregation logic itself doesn't care who wrote the field."""
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-AR-1",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "source_geo": {"country": "Argentina"},
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-AR-2",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "source_geo": {"country": "Argentina"},
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-RU-1",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "critical",
+            "source_geo": {"country": "Russia"},
+            "actions_executed": [],
+        },
+    )
+    # Outside the window -- must not count.
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-OLD-CN",
+            "created_at": _iso(now - timedelta(days=40)),
+            "status": "closed",
+            "priority": "low",
+            "source_geo": {"country": "China"},
+            "actions_executed": [],
+        },
+    )
+
+    resp = api_test_client.get("/dashboard/attacks-by-country?days=30")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["countries"] == [
+        {"country": "Argentina", "count": 2},
+        {"country": "Russia", "count": 1},
+    ]
+
+
+def test_attacks_by_country_respects_the_limit_param(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    for country in ("A", "B", "C"):
+        _seed(
+            fake_cache,
+            {
+                "id": f"INC-{country}",
+                "created_at": _iso(now),
+                "status": "open",
+                "priority": "low",
+                "source_geo": {"country": country},
+                "actions_executed": [],
+            },
+        )
+    resp = api_test_client.get("/dashboard/attacks-by-country?days=30&limit=2")
+    assert resp.status_code == 200
+    assert len(resp.json()["countries"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/incidents-by-agent (Redis incidents' agent_name)
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_by_agent_groups_by_agent_name_and_sorts_descending(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    for inc_id, agent_name in (
+        ("INC-WEB-1", "web-server-01"),
+        ("INC-WEB-2", "web-server-01"),
+        ("INC-DB-1", "db-server-02"),
+    ):
+        _seed(
+            fake_cache,
+            {
+                "id": inc_id,
+                "created_at": _iso(now),
+                "status": "open",
+                "priority": "medium",
+                "agent_name": agent_name,
+                "actions_executed": [],
+            },
+        )
+    resp = api_test_client.get("/dashboard/incidents-by-agent?days=7")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["agents"] == [
+        {"agent_name": "web-server-01", "count": 2},
+        {"agent_name": "db-server-02", "count": 1},
+    ]
+
+
+def test_incidents_by_agent_ignores_missing_and_unknown_placeholder_agent_names(
+    api_test_client, fake_cache
+):
+    """Mirrors plugins/wazuh/connector.py's literal "unknown" fallback when
+    the source alert has no agent block -- that placeholder must not be
+    counted as a real reporting host, and an incident with no agent_name
+    at all (e.g. an AD-sourced one) must not crash the aggregation."""
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-UNKNOWN-AGENT",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "low",
+            "agent_name": "unknown",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-NO-AGENT-FIELD",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/incidents-by-agent?days=7")
+    assert resp.status_code == 200
+    assert resp.json()["agents"] == []
+
+
+def test_incidents_by_agent_respects_the_window_and_limit_params(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-STALE-AGENT",
+            "created_at": _iso(now - timedelta(days=10)),
+            "status": "closed",
+            "priority": "low",
+            "agent_name": "stale-host",
+            "actions_executed": [],
+        },
+    )
+    for i in range(3):
+        _seed(
+            fake_cache,
+            {
+                "id": f"INC-RECENT-AGENT-{i}",
+                "created_at": _iso(now),
+                "status": "open",
+                "priority": "low",
+                "agent_name": f"host-{i}",
+                "actions_executed": [],
+            },
+        )
+    resp = api_test_client.get("/dashboard/incidents-by-agent?days=7&limit=2")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["agents"]) == 2
+    assert all(a["agent_name"] != "stale-host" for a in body["agents"])

@@ -210,6 +210,99 @@ never a crash, never a guess dressed up as ground truth. See
 ``tests/test_dashboard_api.py`` for coverage of the aggregation logic
 itself, seeded via a fake Postgres pool (``tests/conftest.py``'s
 ``fake_audit_pool``) since no writer exists to seed real rows from.
+
+On identity/asset fields and the 30-day TTL (``/dashboard/new-assets``)
+--------------------------------------------------------------------------
+``_IDENTITY_FIELDS`` names which ``Incident`` fields count as an "entity"
+for the new-assets sparkline -- verified against real, currently-running
+code (grepping ``core/models.py``'s ``Incident`` and the plugins that
+populate it), not just a naming-convention guess:
+
+* ``source_ip`` / ``destination_ip`` -- set directly from the ingested
+  alert by ``plugins/wazuh/connector.py``.
+* ``user`` -- the affected account login. ``plugins/ad/enricher.py``'s own
+  docstring says it in so many words: "an incident actually carries (see
+  ``core.models.Incident.user``)" IS this codebase's ``sam_account_name``
+  equivalent -- ``plugins/ad/ldap_client.py``'s ``_user_filter`` builds an
+  LDAP ``sAMAccountName=`` filter straight from it.
+* ``actor`` -- WHO performed the action (vs. ``user``, the affected
+  party) -- same directory-audit distinction ``Incident``'s own field
+  comments draw.
+* ``agent_id`` -- the Wazuh agent (monitored host) that generated the
+  alert -- also set directly by ``plugins/wazuh/connector.py``.
+
+``agent_name`` (the human-readable hostname) is deliberately left OUT: it
+is a 1:1 label for ``agent_id``, so counting both would double-count the
+same host as two "new assets". ``source_geo``/``threat_intel``/
+``user_context``/``actor_context`` are left out too -- those are
+enrichment-stage OPINIONS about an identity already captured above (e.g.
+"this IP geolocates to X"), not additional identities.
+
+A value of ``None``, ``""``, or the literal string ``"unknown"``
+(case-insensitive, see ``_IGNORED_IDENTITY_VALUES``) is ignored --
+``plugins/wazuh/connector.py`` itself fills ``agent_id``/``agent_name``
+with the literal string ``"unknown"`` when the source alert has no agent
+block, and treating that placeholder as a real, countable identity would
+manufacture one fake "new asset" per such alert.
+
+The big caveat: an entity's "first seen" day is the earliest ``created_at``
+across every incident Redis CURRENTLY holds, and Redis only retains ~30
+days of incidents (``core.constants.TTL_INCIDENT``). An entity that
+genuinely existed before that 30-day retention window -- say, a host that
+has been alerting for months -- looks "new" the very first time it is
+observed within the window, simply because nothing earlier is left to
+compare against. Concretely: the earliest days of a long ``?days=`` lookback
+(e.g. ``days=30``, right up against the TTL) will show an inflated/
+misleading burst of "new" entities that were never actually new. This is a
+known, documented limitation of sourcing "first seen" from a 30-day-TTL'd
+store with no longer-lived history behind it -- not a bug to fix here (the
+same category of gap as ``/dashboard/kpis``'s ``period=month`` trend
+caveat above).
+
+On source_geo (``/dashboard/attacks-by-country``)
+----------------------------------------------------
+``Incident.source_geo`` (``core.models.GeoData``, nested under
+``Incident``) is a real, typed field -- but as of this change NOTHING in
+this codebase writes to it. Grepping every plugin under ``plugins/`` (the
+only place enrichment happens, via ``agents/enrichment_agent.py``) for
+``source_geo``/geo-IP/``GeoData`` turns up zero writers: neither
+``plugins/wazuh/enricher.py`` nor ``plugins/ad/enricher.py`` populate it,
+and no AbuseIPDB/MaxMind-style geo-IP plugin exists yet in this repo. This
+is a real, confirmed gap -- the same class of issue as ``audit_events``
+having zero writers (see above), just on the Redis/incidents side instead
+of Postgres.
+
+Consequently, ``/dashboard/attacks-by-country`` degrades to an empty
+``countries: []`` on a live system TODAY, same as every other
+currently-unpopulated-source endpoint in this module: never a crash, never
+a fabricated country. The moment a future geo-IP enrichment plugin starts
+setting ``incident.source_geo.country`` (e.g. a future AbuseIPDB/MaxMind
+plugin registered against ``agents/enrichment_agent.py``), this widget
+lights up automatically with zero changes needed here -- the aggregation
+itself only reads ``source_geo.country`` off whatever is already on the
+incident dict. See ``tests/test_dashboard_api.py`` for coverage of the
+grouping/sorting/limit logic, seeded directly into ``fake_cache`` the same
+way every other Redis-incidents-sourced endpoint in this module is tested.
+
+On agent_name vs. a connector/channel breakdown (``/dashboard/incidents-by-agent``)
+----------------------------------------------------------------------------------------
+An earlier idea for this 4th widget was a breakdown by ingestion
+connector/channel. That was rejected: this codebase currently ships
+exactly ONE connector-type plugin (``plugins/wazuh`` -- ``plugin.yaml``
+declares ``type: [connector, enricher, action]``; ``plugins/ad/plugin.yaml``
+declares no ``connector`` type at all, by its own docstring, because it
+only enriches/acts and never ingests). A connector/channel breakdown on a
+single-connector deployment would always read "100% Wazuh" -- a chart with
+exactly one bar forever, carrying no real signal for an analyst to act on.
+
+``agent_name`` (``Incident.agent_name``, set directly by
+``plugins/wazuh/connector.py`` from the Wazuh agent block) is the genuinely
+useful alternative: it identifies WHICH of the user's own monitored
+hosts/machines is generating the most incidents, and -- unlike
+``source_geo`` above -- this data is real and populated today on every
+Wazuh-sourced incident. A future reader should not "fix" this back to a
+connector/channel split: with only one connector plugin installed, that
+breakdown is meaningless by construction, not merely incomplete.
 """
 
 from __future__ import annotations
@@ -862,3 +955,90 @@ async def dashboard_incidents_by_category(request: Request, days: int = 30) -> d
         counts[category] = counts.get(category, 0) + 1
 
     return {"days": days, "by_category": counts}
+
+
+# ---------------------------------------------------------------------------
+# "Ataques por país" / "Incidentes por equipo" -- see the module docstring's
+# "On source_geo" / "On agent_name vs. a connector/channel breakdown"
+# sections for the big caveats behind each of these two.
+# ---------------------------------------------------------------------------
+
+
+def _ranked_counts(counts: dict[str, int], limit: int) -> list[tuple[str, int]]:
+    """*counts* sorted by value descending, capped at *limit* rows. Ties
+    break on the key itself (alphabetical) so the result is deterministic
+    across calls/tests instead of depending on dict insertion order."""
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
+
+
+@router.get("/dashboard/attacks-by-country")
+async def dashboard_attacks_by_country(request: Request, days: int = 30, limit: int = 10) -> dict:
+    """Total incident counts by ``Incident.source_geo.country`` over the
+    last ``days`` days, sorted descending and capped at ``limit`` rows, for
+    the "Ataques por país" mini-widget. See the module docstring's "On
+    source_geo" section: nothing currently writes ``source_geo``, so this
+    reads back ``countries: []`` on a live system today -- never a crash,
+    never a fabricated country."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    limit = max(1, min(limit, _MAX_ACTIVITY_LIMIT))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    counts: dict[str, int] = {}
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None or created_at.date() < since_date:
+            continue
+        geo = incident.get("source_geo") or {}
+        country = geo.get("country") if isinstance(geo, dict) else None
+        if not country:
+            continue
+        counts[country] = counts.get(country, 0) + 1
+
+    ranked = _ranked_counts(counts, limit)
+    return {
+        "days": days,
+        "countries": [{"country": country, "count": count} for country, count in ranked],
+    }
+
+
+@router.get("/dashboard/incidents-by-agent")
+async def dashboard_incidents_by_agent(request: Request, days: int = 7, limit: int = 10) -> dict:
+    """Total incident counts by ``Incident.agent_name`` (the Wazuh
+    agent/host that reported the alert) over the last ``days`` days, sorted
+    descending and capped at ``limit`` rows, for the "Incidentes por
+    equipo" mini-widget. See the module docstring's "On agent_name vs. a
+    connector/channel breakdown" section for why this field and not a
+    connector/channel split -- this codebase has exactly one connector
+    plugin (Wazuh), so that split would always read 100% Wazuh. An
+    empty/missing ``agent_name``, or the literal placeholder ``"unknown"``
+    ``plugins/wazuh/connector.py`` fills in when the source alert has no
+    agent block (same convention as ``/dashboard/new-assets``'s
+    ``_IGNORED_IDENTITY_VALUES``), is skipped rather than counted as a
+    real reporting host."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    limit = max(1, min(limit, _MAX_ACTIVITY_LIMIT))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    counts: dict[str, int] = {}
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None or created_at.date() < since_date:
+            continue
+        agent_name = incident.get("agent_name")
+        if not agent_name or agent_name.lower() == "unknown":
+            continue
+        counts[agent_name] = counts.get(agent_name, 0) + 1
+
+    ranked = _ranked_counts(counts, limit)
+    return {
+        "days": days,
+        "agents": [{"agent_name": agent_name, "count": count} for agent_name, count in ranked],
+    }
