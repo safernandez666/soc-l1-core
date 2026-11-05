@@ -128,7 +128,12 @@ services:
       POSTGRES_DSN: ${POSTGRES_DSN:-postgresql://soc:change-me-lab-audit-password@postgres:5432/soc_audit}
       SOC_L1_API_KEY: ${SOC_L1_API_KEY:-}
     ports:
-      - "127.0.0.1:8100:8000"
+      # Bound to all interfaces -- this whole stack now runs inside the lab
+      # network (CT400), not on a developer's machine, specifically so a
+      # browser on the LAN can reach the UI (dashboard/incidents/marketplace
+      # pages). Gated by SOC_L1_API_KEY when that env var is set, same as
+      # every other instance of this stack.
+      - "8100:8000"
     depends_on:
       rabbitmq:
         condition: service_healthy
