@@ -47,6 +47,13 @@ inventing a new one.
 after the above) is mounted the same way and follows the same convention:
 no ``_check_api_key`` call, for the same reason documented in
 ``api/incidents.py``'s docstring.
+
+One guardrail rule is SEEDED on production startup (the privileged-account
+hard block -- "No tocar cuentas privilegiadas"), from
+``_build_production_app``'s ``_lifespan`` and deliberately NOT from
+``create_app``: ``create_app`` also builds the app the test suite drives
+(``tests/conftest.py``'s ``api_app``), which must keep starting from an
+empty rule list. See ``api/guardrails.ensure_default_guardrails``.
 """
 
 from __future__ import annotations
@@ -65,6 +72,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from api import dashboard, guardrails, incidents, marketplace, mitre
+from api.guardrails import ensure_default_guardrails
 from api.plugin_state import is_reserved_config_key
 from core.cache import RedisClient
 from core.config_service import ConfigService
@@ -422,6 +430,25 @@ def _build_production_app() -> FastAPI:
         await app.state.redis_client.connect()
         await app.state.broker_client.connect()
         await app.state.config_service.connect()
+        # Seed the one default guardrail rule (the privileged-account block)
+        # HERE rather than in create_app: create_app also builds the test app
+        # (tests/conftest.py's api_app fixture), and those tests must keep
+        # starting from zero rules. See
+        # api/guardrails.ensure_default_guardrails for the idempotency and
+        # delete-vs-recreate semantics.
+        #
+        # A failure here is logged and does NOT abort startup: the floor it
+        # restores is "an operator cannot approve their way past a krbtgt
+        # reset", while the pre-existing DESTRUCTIVE_ACTIONS floor (always
+        # require human approval) is hardcoded and unaffected. Refusing to
+        # boot the whole API over a transient config-store read would take
+        # the SOC's console down for strictly less safety.
+        try:
+            seeded = await ensure_default_guardrails(app.state.config_service)
+            if seeded is not None:
+                logger.info("default_guardrail_seeded", rule_id=seeded.get("id"))
+        except Exception as exc:  # noqa: BLE001 -- log, don't block startup
+            logger.error("default_guardrail_seed_failed", error=str(exc))
         logger.info("api_startup_complete")
         try:
             yield

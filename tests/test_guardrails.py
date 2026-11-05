@@ -21,6 +21,13 @@ their regression would do:
    this at length; the two tests at the bottom of this file assert it
    explicitly against a *wired but empty* config service, which is the
    production default before an operator creates a first rule).
+
+The account-scoped ``sam_account_names`` filter (added later) is covered on
+both axes: as a filter dimension of its own, and end-to-end through the one
+rule production seeds with it (``api.guardrails.ensure_default_guardrails``,
+whose idempotency is tested in ``tests/test_guardrails_api.py``) -- using
+the real seeded rule rather than a hand-rolled copy, so a drift between the
+default and what it is meant to stop fails a test here.
 """
 
 from __future__ import annotations
@@ -39,6 +46,7 @@ from agents.guardrails import (
     load_guardrails,
 )
 from agents.narrator_agent import NarratorAgent
+from api.guardrails import DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID, ensure_default_guardrails
 from api.plugin_state import set_plugin_enabled
 
 HEURISTIC_ONLY = {"llm_provider": "openai", "llm_openai_api_key": ""}
@@ -604,6 +612,142 @@ async def test_block_rule_stops_an_already_approved_action_from_reaching_the_plu
     # 3. The refusal is persisted, so the UI shows why nothing happened.
     stored = await fake_cache.get_json("incident:INC-BLOCK-1")
     assert stored["actions_executed"][0]["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_the_default_privileged_accounts_rule_blocks_an_approved_disable_user(
+    fake_broker, fake_cache, fake_config_service, make_loaded_plugin
+):
+    """End to end, against the REAL rule production seeds (not a hand-rolled
+    copy of it): ``api.guardrails.ensure_default_guardrails``.
+
+    ``sam_account_name`` is ``"Administrator"`` -- mixed case, deliberately,
+    since the seeded rule stores lowercase names -- and the entry carries
+    ``approved_by``, i.e. a human already clicked approve. The plugin's
+    ``execute()`` must still never be called: a hard block is a safety rail
+    an operator must not be able to override by approving anyway.
+    """
+    registry = {
+        "dirplug": make_loaded_plugin(
+            "dirplug", types=["action"], action_types=["disable_user", "reset_password"]
+        )
+    }
+    await set_plugin_enabled(fake_config_service, "dirplug", True)
+    seeded = await ensure_default_guardrails(fake_config_service)
+    assert seeded["id"] == DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID
+
+    agent = ExecutorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        dry_run=False,
+        config_service=fake_config_service,
+    )
+    incident = {
+        "id": "INC-PRIV-1",
+        "category": "unauthorized_access",
+        "priority": "critical",
+        "risk_score": 99,
+        "actions_executed": [
+            {
+                "action": {
+                    "action_type": "disable_user",
+                    "target": "Administrator@example.com",
+                    "provider_id": "dirplug",
+                    "parameters": {"sam_account_name": "Administrator"},
+                },
+                "status": "approved",
+                "approved_by": "operator",
+                "approved_at": "2026-11-05T12:00:00+00:00",
+            }
+        ],
+    }
+
+    result = await agent.process(incident)
+
+    assert registry["dirplug"].module.action.calls == []
+    entry = result["actions_executed"][0]
+    assert entry["status"] == "failed"
+    assert "blocked by guardrail" in entry["error"]
+    assert "No tocar cuentas privilegiadas" in entry["error"]
+    stored = await fake_cache.get_json("incident:INC-PRIV-1")
+    assert stored["actions_executed"][0]["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_the_default_privileged_accounts_rule_leaves_an_ordinary_account_alone(
+    fake_broker, fake_cache, fake_config_service, make_loaded_plugin
+):
+    """The counterpart of the test above: the seeded rule is account-SCOPED,
+    so a password reset on a normal user still dispatches (it is gated by
+    the DESTRUCTIVE_ACTIONS approval floor, not vetoed)."""
+    registry = {
+        "dirplug": make_loaded_plugin(
+            "dirplug", types=["action"], action_types=["disable_user", "reset_password"]
+        )
+    }
+    await set_plugin_enabled(fake_config_service, "dirplug", True)
+    await ensure_default_guardrails(fake_config_service)
+
+    agent = ExecutorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        dry_run=True,
+        config_service=fake_config_service,
+    )
+    result = await agent.process(
+        {
+            "id": "INC-PRIV-2",
+            "actions_executed": [
+                {
+                    "action": {
+                        "action_type": "reset_password",
+                        "provider_id": "dirplug",
+                        "parameters": {"sam_account_name": "jdoe"},
+                    },
+                    "status": "approved",
+                }
+            ],
+        }
+    )
+    assert len(registry["dirplug"].module.action.calls) == 1
+    assert result["actions_executed"][0]["status"] == "simulated"
+
+
+@pytest.mark.asyncio
+async def test_an_account_scoped_block_also_applies_to_the_single_action_payload_mode(
+    fake_broker, fake_cache, fake_config_service, make_loaded_plugin
+):
+    """The account comes off the ACTION spec, not the incident body, so --
+    unlike a category/priority/risk_score filter -- an account-scoped rule is
+    fully evaluable in single-action mode too (and the ``params`` spelling
+    works as well as ``parameters``, via ``_build_params``)."""
+    registry = {
+        "dirplug": make_loaded_plugin("dirplug", types=["action"], action_types=["reset_password"])
+    }
+    await set_plugin_enabled(fake_config_service, "dirplug", True)
+    await ensure_default_guardrails(fake_config_service)
+
+    agent = ExecutorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        dry_run=True,
+        config_service=fake_config_service,
+    )
+    result = await agent.process(
+        {
+            "action": {
+                "provider_id": "dirplug",
+                "type": "reset_password",
+                "params": {"sam_account_name": "KRBTGT"},
+            }
+        }
+    )
+    assert result["ok"] is False
+    assert "No tocar cuentas privilegiadas" in result["error"]
+    assert registry["dirplug"].module.action.calls == []
 
 
 @pytest.mark.asyncio

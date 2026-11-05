@@ -9,9 +9,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from agents.guardrails import GUARDRAILS_KEY
+from api.guardrails import (
+    DEFAULT_PRIVILEGED_ACCOUNTS_RULE,
+    DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID,
+    ensure_default_guardrails,
+)
 from api.main import create_app
 from plugins.registry import load_registry
 
@@ -264,6 +270,109 @@ def test_guardrails_routes_do_not_require_api_key_matching_the_other_routers(
     assert client.get("/guardrails").status_code == 200
     # Sanity check the contrast: /config DOES require it on the same app.
     assert client.get("/config").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# The one seeded default rule (production startup only)
+# ---------------------------------------------------------------------------
+
+
+def test_create_app_does_not_seed_any_rule(api_test_client: TestClient):
+    """The seed call lives in ``api/main.py``'s PRODUCTION lifespan, never in
+    ``create_app`` -- which is also what builds the app this suite drives
+    (``tests/conftest.py``'s ``api_app``). A test app must start from zero
+    rules, so no fixture or assertion anywhere inherits a surprise rule."""
+    assert api_test_client.get("/guardrails").json() == []
+
+
+@pytest.mark.asyncio
+async def test_ensure_default_guardrails_seeds_the_privileged_account_block(fake_config_service):
+    seeded = await ensure_default_guardrails(fake_config_service)
+    assert seeded is not None
+    assert seeded["id"] == DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID
+    assert seeded["name"] == "No tocar cuentas privilegiadas"
+    assert seeded["action_types"] == ["disable_user", "reset_password"]
+    assert seeded["sam_account_names"] == ["admin", "administrator", "krbtgt"]
+    assert seeded["effect"] == "block"
+    assert seeded["enabled"] is True
+    # Stored under the single key the evaluator reads live, in the same shape
+    # an operator-created rule has.
+    assert stored_rules(fake_config_service) == [seeded]
+
+
+@pytest.mark.asyncio
+async def test_a_second_ensure_default_guardrails_call_does_not_duplicate_the_rule(
+    fake_config_service,
+):
+    """Idempotent across restarts: the check is "does a rule with the stable
+    id exist?", which is exactly why the id is not a fresh uuid4."""
+    first = await ensure_default_guardrails(fake_config_service)
+    assert await ensure_default_guardrails(fake_config_service) is None
+    assert await ensure_default_guardrails(fake_config_service) is None
+    assert stored_rules(fake_config_service) == [first]
+
+
+@pytest.mark.asyncio
+async def test_ensure_default_guardrails_does_not_resurrect_an_operators_edits(
+    fake_config_service,
+):
+    """A later restart must respect what the operator did to the rule: a
+    disabled default stays disabled, a renamed/narrowed one keeps its edits.
+    The rule is still there under its id, and the seed never writes over an
+    existing one."""
+    await ensure_default_guardrails(fake_config_service)
+    rules = stored_rules(fake_config_service)
+    rules[0]["enabled"] = False
+    rules[0]["name"] = "Editada por el operador"
+    rules[0]["sam_account_names"] = ["krbtgt"]
+    await fake_config_service.set(GUARDRAILS_KEY, {"rules": rules})
+
+    assert await ensure_default_guardrails(fake_config_service) is None
+    after = stored_rules(fake_config_service)
+    assert len(after) == 1
+    assert after[0]["enabled"] is False
+    assert after[0]["name"] == "Editada por el operador"
+    assert after[0]["sam_account_names"] == ["krbtgt"]
+
+
+@pytest.mark.asyncio
+async def test_ensure_default_guardrails_recreates_the_rule_after_a_delete(fake_config_service):
+    """The documented delete-vs-recreate decision: DELETING the default does
+    bring it back on the next startup (a safety floor's asymmetric failure
+    modes -- one click to disable again vs. nobody noticing it is gone),
+    while DISABLING it is the durable, respected way to opt out. See
+    ``api.guardrails.ensure_default_guardrails``'s docstring."""
+    await ensure_default_guardrails(fake_config_service)
+    # What ``DELETE /guardrails/{rule_id}`` leaves behind (that route is
+    # covered by its own tests above; this one is about what the NEXT
+    # startup then does).
+    await fake_config_service.set(GUARDRAILS_KEY, {"rules": []})
+
+    recreated = await ensure_default_guardrails(fake_config_service)
+    assert recreated is not None
+    assert recreated["id"] == DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID
+    assert recreated["enabled"] is True
+
+
+def test_the_default_rules_accounts_are_a_free_text_list_the_api_accepts(
+    api_test_client: TestClient,
+):
+    """The seeded rule is not a privileged shape the CRUD API could not have
+    produced: posting the identical body through ``POST /guardrails`` works,
+    so the UI can edit/recreate it like any other rule."""
+    created = _create(
+        api_test_client,
+        name=DEFAULT_PRIVILEGED_ACCOUNTS_RULE["name"],
+        action_types=DEFAULT_PRIVILEGED_ACCOUNTS_RULE["action_types"],
+        categories=[],
+        sam_account_names=DEFAULT_PRIVILEGED_ACCOUNTS_RULE["sam_account_names"],
+        min_priority=None,
+        min_risk_score=None,
+        effect=DEFAULT_PRIVILEGED_ACCOUNTS_RULE["effect"],
+    )
+    assert {k: v for k, v in created.items() if k != "id"} == {
+        k: v for k, v in DEFAULT_PRIVILEGED_ACCOUNTS_RULE.items() if k != "id"
+    }
 
 
 # ---------------------------------------------------------------------------

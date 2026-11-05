@@ -21,6 +21,16 @@ module matches that existing convention rather than inventing a new one.
 ``tests/test_guardrails_api.py`` has a test asserting this (and, for
 contrast, that ``/config`` on the same app instance DOES still require the
 key).
+
+This module also owns the ONE rule the platform ships with rather than
+waiting for an operator to write it: ``ensure_default_guardrails`` seeds the
+privileged-account hard block (never ``disable_user``/``reset_password`` on
+``admin``/``administrator``/``krbtgt``) under a stable, well-known id. It
+lives here, next to the only other code that knows this storage layout,
+and is CALLED from ``api/main.py``'s production lifespan only -- see that
+function's docstring for its idempotency and delete-vs-recreate semantics,
+and ``api/main.py``'s for why the call site is the production lifespan and
+not ``create_app``.
 """
 
 from __future__ import annotations
@@ -31,7 +41,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
-from agents.guardrails import EFFECTS, GUARDRAILS_KEY, RULES_FIELD
+from agents.guardrails import EFFECT_BLOCK, EFFECTS, GUARDRAILS_KEY, RULES_FIELD
 from core.models import ActionType, IncidentCategory, Priority
 
 router = APIRouter()
@@ -49,6 +59,100 @@ async def _load_rules(config_service: Any) -> list[dict]:
 
 async def _save_rules(config_service: Any, rules: list[dict]) -> None:
     await config_service.set(GUARDRAILS_KEY, {RULES_FIELD: rules})
+
+
+# ---------------------------------------------------------------------------
+# The one seeded default rule (production startup only)
+# ---------------------------------------------------------------------------
+
+# STABLE, well-known id -- deliberately NOT a uuid4 like every
+# operator-created rule gets. The whole idempotency check is "is there
+# already a rule with this id?", so the id has to be the same string on
+# every startup, for the lifetime of the deployment. Never change it: a new
+# id would be read as "the default has never been seeded here" and would
+# re-create the rule next to the operator's (possibly disabled) copy of it.
+DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID = "default-privileged-accounts-block"
+
+# The built-in accounts an operator must not be able to disable/reset by
+# clicking approve. ``krbtgt`` is Kerberos' own service account -- resetting
+# its password twice in quick succession invalidates every ticket in the
+# domain -- and ``admin``/``administrator`` are the built-in local/domain
+# administrators. Lowercase here only as a convention; matching is
+# case-insensitive (``agents/guardrails.py``), so "Administrator" is covered.
+DEFAULT_PRIVILEGED_ACCOUNTS = ["admin", "administrator", "krbtgt"]
+
+DEFAULT_PRIVILEGED_ACCOUNTS_RULE: dict = {
+    "id": DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID,
+    "name": "No tocar cuentas privilegiadas",
+    "enabled": True,
+    "action_types": [ActionType.DISABLE_USER.value, ActionType.RESET_PASSWORD.value],
+    "categories": [],
+    "sam_account_names": list(DEFAULT_PRIVILEGED_ACCOUNTS),
+    "min_priority": None,
+    "min_risk_score": None,
+    "effect": EFFECT_BLOCK,
+}
+
+
+async def ensure_default_guardrails(config_service: Any) -> Optional[dict]:
+    """Seed the one default guardrail rule if it has never been seeded.
+
+    Called from ``api/main.py``'s PRODUCTION lifespan only (not from
+    ``create_app``, which ``tests/conftest.py``'s ``api_app`` fixture also
+    builds -- tests must keep starting from zero rules). Returns the rule it
+    created, or ``None`` when it did nothing.
+
+    Known scope limit, stated rather than implied: the API process is the
+    only one that seeds. The agent processes (narrator/executor) READ the
+    same ``ConfigService`` key live, so they enforce the rule as soon as it
+    exists -- but a deployment that runs the agents without ever starting
+    the API (``uvicorn api.main:app``; this repo's ``docker-compose.yml``
+    only brings up RabbitMQ/Redis/Postgres, the processes are started by
+    hand) would never get it written. The hardcoded ``DESTRUCTIVE_ACTIONS``
+    approval floor is unaffected either way, and an operator can create the
+    same rule from the guardrails UI.
+
+    **Idempotency and the delete-vs-recreate decision.** The ONLY condition
+    that creates the rule is "no rule with
+    ``DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID`` exists in the store". Anything
+    the operator did to the rule afterwards -- disabling it, renaming it,
+    narrowing its account list, changing its effect -- is left strictly
+    alone, because the rule is still there under its id and this function
+    never writes over an existing one. A restart therefore cannot resurrect
+    a disabled default or undo an edit.
+
+    DELETING it, however, DOES bring it back on the next startup, and that
+    is a deliberate choice rather than an oversight: this rule is a safety
+    floor, so the failure modes are asymmetric -- a re-appearing block rule
+    costs an operator one click to disable, while a silently-gone one lets
+    the next person approve a ``krbtgt`` password reset. Operators who want
+    it permanently out of the way have a durable, respected way to do that:
+    DISABLE it (or edit it) instead of deleting it, which is exactly what
+    the toggle in ``api/static/guardrails.html`` does. The trade-off is
+    documented here, in the UI's own copy, and in the module docstring
+    rather than left for someone to rediscover from a restart.
+    """
+    rules = await _load_rules(config_service)
+    already_seeded = any(
+        isinstance(r, dict) and r.get("id") == DEFAULT_PRIVILEGED_ACCOUNTS_RULE_ID for r in rules
+    )
+    if already_seeded:
+        return None
+
+    rule = dict(DEFAULT_PRIVILEGED_ACCOUNTS_RULE)
+    rule["action_types"] = list(DEFAULT_PRIVILEGED_ACCOUNTS_RULE["action_types"])
+    rule["sam_account_names"] = list(DEFAULT_PRIVILEGED_ACCOUNTS_RULE["sam_account_names"])
+    rule["categories"] = []
+    # Read-modify-write on the single guardrails key, exactly like every
+    # route in this module. Two API processes booting at the very same
+    # instant could in principle both see "absent" and both append it; the
+    # consequence is a duplicate copy of a BLOCK rule (over-blocking, the
+    # safe direction), and the whole CRUD surface already shares this
+    # last-writer-wins property. Not worth a lock at this scale -- noted
+    # rather than hidden.
+    rules.append(rule)
+    await _save_rules(config_service, rules)
+    return rule
 
 
 def _escalate_needs_target(effect: Optional[str], min_priority: Optional[str]) -> bool:
