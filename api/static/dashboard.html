@@ -637,7 +637,13 @@ function renderActionsBreakdown() {
     type: 'bar',
     data: {
       labels,
-      datasets: [{ label: ACTIONS_TAB_LABEL[_actionsTab], data: values, backgroundColor: color, borderRadius: 4 }],
+      datasets: [{
+        label: ACTIONS_TAB_LABEL[_actionsTab],
+        data: values,
+        backgroundColor: color,
+        borderRadius: 8,
+        borderSkipped: false,
+      }],
     },
     options: {
       responsive: true,
@@ -700,7 +706,7 @@ async function loadIncidentsByPriority() {
       label: PRIORITY_LABEL[p],
       data: byPriority[p] || labels.map(() => 0),
       backgroundColor: colors[p],
-      borderRadius: 3,
+      borderRadius: 6,
     }));
 
     const config = {
@@ -748,7 +754,7 @@ async function loadIncidentsByCategory() {
 
     const config = {
       type: 'bar',
-      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 3 }] },
+      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 8, borderSkipped: false }] },
       options: {
         indexAxis: 'y',
         responsive: true,
