@@ -5,12 +5,18 @@ against the static reference matrix in ``data/mitre_attack_matrix.json``.
 Never hardcodes a plugin id or technique: adding a new plugin with its own
 ``mitre_techniques`` list in its manifest changes this endpoint's output
 automatically, with zero changes to this file.
+
+The computation itself lives in ``compute_mitre_coverage`` below, factored
+out of the route so ``api/dashboard.py``'s "Cobertura MITRE" KPI can call
+the exact same logic (import + call) instead of duplicating it -- see that
+module's docstring.
 """
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Request
 
@@ -26,11 +32,8 @@ def _load_matrix() -> dict:
         return json.load(handle)
 
 
-@router.get("/mitre/coverage")
-async def mitre_coverage(request: Request) -> dict:
-    registry = request.app.state.plugin_registry
-    config_service = request.app.state.config_service
-
+async def compute_mitre_coverage(registry: dict, config_service: Any) -> dict:
+    """Shared computation behind ``GET /mitre/coverage`` -- see module docstring."""
     matrix = _load_matrix()
     total = matrix.get("technique_count", len(matrix.get("techniques", [])))
 
@@ -50,3 +53,8 @@ async def mitre_coverage(request: Request) -> dict:
         "covered_count": len(covered_list),
         "by_plugin": by_plugin,
     }
+
+
+@router.get("/mitre/coverage")
+async def mitre_coverage(request: Request) -> dict:
+    return await compute_mitre_coverage(request.app.state.plugin_registry, request.app.state.config_service)

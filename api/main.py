@@ -50,10 +50,10 @@ from typing import Any
 import asyncpg
 import structlog
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from api import marketplace, mitre
+from api import dashboard, marketplace, mitre
 from api.plugin_state import is_reserved_config_key
 from core.cache import RedisClient
 from core.config_service import ConfigService
@@ -109,9 +109,16 @@ def create_app(
 
     app.include_router(marketplace.router)
     app.include_router(mitre.router)
+    app.include_router(dashboard.router)
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/")
+    async def root() -> RedirectResponse:
+        """The KPI dashboard (``api/static/dashboard.html``) is this
+        platform's real landing page now -- redirect the bare root to it."""
+        return RedirectResponse(url="/static/dashboard.html")
 
     def _check_api_key(request: Request) -> None:
         """Shared shared-secret-header check -- see module docstring, point 2.

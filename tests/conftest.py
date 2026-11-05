@@ -84,6 +84,29 @@ class FakeBroker:
         return None
 
 
+class _FakeRedisConn:
+    """Minimal stand-in for the real ``redis.asyncio.Redis`` object that
+    ``core.cache.RedisClient.client`` holds once connected.
+
+    ``api/dashboard.py``'s ``GET /dashboard/kpis`` scans incidents via
+    ``RedisClient.client.keys("incident:*")`` -- the same idiom
+    ``tests/integration/test_lab_e2e.py``'s ``poll_until_incident_created``
+    uses against a real connection. ``FakeCache`` otherwise only mirrors
+    ``RedisClient``'s own get/set/incr surface, not the raw ``.client``
+    attribute, so this exposes just enough of it (``.keys()``, pattern
+    matching via ``fnmatch`` the way Redis' own ``KEYS`` glob does) for that
+    one call site to work against the fake.
+    """
+
+    def __init__(self, cache: FakeCache) -> None:
+        self._cache = cache
+
+    async def keys(self, pattern: str) -> list[str]:
+        import fnmatch
+
+        return [key for key in self._cache.store if fnmatch.fnmatch(key, pattern)]
+
+
 class FakeCache:
     """In-memory stand-in for RedisClient.
 
@@ -101,6 +124,11 @@ class FakeCache:
         # passed the right one (see finding I4 -- approve/reject silently
         # wrote incidents with RedisClient's 1-hour default).
         self.ttls: dict[str, int] = {}
+        # See _FakeRedisConn's docstring -- only ``.keys()`` is implemented,
+        # so ``app/main.py``'s health_check (``getattr(..., "client", None)``
+        # then ``.ping()``) still reports "unhealthy" against this fake, same
+        # as before this attribute existed (AttributeError is caught there).
+        self.client = _FakeRedisConn(self)
 
     async def connect(self) -> None:
         return None

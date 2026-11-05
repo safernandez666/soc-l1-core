@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Dashboard</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed')}catch(e){}</script>
+<style>
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.kpi-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);padding:18px;background:var(--color-white)}
+[data-theme="dark"] .kpi-card{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+.kpi-label{font-size:12px;color:var(--color-gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.kpi-value{font-size:30px;font-weight:700;color:var(--color-gray-800);margin-top:8px}
+[data-theme="dark"] .kpi-value{color:var(--color-white)}
+.kpi-sub{font-size:12.5px;color:var(--color-gray-500);margin-top:4px}
+.kpi-breakdown{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.kpi-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .kpi-tag{background:#ffffff12;color:var(--color-gray-300)}
+.kpi-tag.critical{background:var(--color-error-50);color:var(--color-error-700)}
+[data-theme="dark"] .kpi-tag.critical{background:#f0443826;color:#fda29b}
+.kpi-tag.high{background:#fef6ec;color:#b45309}
+[data-theme="dark"] .kpi-tag.high{background:#fdb02226;color:#fdb022}
+.kpi-tag.automated{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .kpi-tag.automated{background:#05603a33;color:#6ce9a6}
+.kpi-tag.approved{background:var(--color-brand-50);color:var(--color-brand-600)}
+[data-theme="dark"] .kpi-tag.approved{background:#465fff26;color:var(--color-brand-400)}
+.dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.dash-updated{font-size:12px;color:var(--color-gray-400)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <a href="/static/dashboard.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      Dashboard
+    </a>
+    <a href="/static/config.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Configuración
+    </a>
+    <a href="/static/marketplace.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Marketplace
+    </a>
+    <a href="/static/mitre.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+      MITRE ATT&amp;CK
+    </a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+
+  <div class="section">
+    <div class="dash-head">
+      <h2>Dashboard</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="dash-updated" id="dashUpdated"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="dashRefreshBtn" onclick="loadKpis()">Actualizar</button>
+      </div>
+    </div>
+    <p>
+      Panorama general de la plataforma (<code>GET /dashboard/kpis</code>). Esta
+      página no se actualiza sola -- usá "Actualizar" para traer los números
+      más recientes.
+    </p>
+    <div id="dashMsg"></div>
+    <div id="kpiGrid" class="kpi-grid"><div class="loading">Cargando...</div></div>
+  </div>
+
+</div><!-- /container -->
+</div><!-- /app-main -->
+</div><!-- /app-shell -->
+
+<script src="/static/sidebar.js"></script>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+function showMsg(text, isError) {
+  const el = document.getElementById('dashMsg');
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+function card(label, valueHtml, subHtml) {
+  return `<div class="kpi-card">
+    <div class="kpi-label">${escapeHtml(label)}</div>
+    <div class="kpi-value">${valueHtml}</div>
+    ${subHtml ? `<div class="kpi-sub">${subHtml}</div>` : ''}
+  </div>`;
+}
+
+async function loadKpis() {
+  const grid = document.getElementById('kpiGrid');
+  const btn = document.getElementById('dashRefreshBtn');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/dashboard/kpis');
+    if (!r.ok) {
+      grid.innerHTML = `<div class="error">Error cargando /dashboard/kpis (HTTP ${r.status})</div>`;
+      return;
+    }
+    const data = await r.json();
+
+    const byPriority = data.open_by_priority || {};
+    const priorityHtml = `<div class="kpi-breakdown">
+      <span class="kpi-tag critical">Crítica: ${byPriority.critical ?? 0}</span>
+      <span class="kpi-tag high">Alta: ${byPriority.high ?? 0}</span>
+      <span class="kpi-tag">Media: ${byPriority.medium ?? 0}</span>
+      <span class="kpi-tag">Baja: ${byPriority.low ?? 0}</span>
+    </div>`;
+
+    const actionsToday = data.actions_today || {total: 0, automated: 0, approved: 0};
+    const mitre = data.mitre_coverage || {covered_count: 0, total: 0};
+
+    let html = '';
+    html += card('Alertas hoy', escapeHtml(data.alerts_today ?? 0));
+    html += card('Incidentes abiertos', escapeHtml(data.incidents_open ?? 0));
+    html += card('Pendientes de tu aprobación', escapeHtml(data.pending_approval ?? 0));
+    html += card(
+      'Acciones ejecutadas hoy',
+      escapeHtml(actionsToday.total ?? 0),
+      `<div class="kpi-breakdown">
+        <span class="kpi-tag automated">${actionsToday.automated ?? 0} automáticas</span>
+        <span class="kpi-tag approved">${actionsToday.approved ?? 0} aprobadas</span>
+      </div>`
+    );
+    html += `<div class="kpi-card">
+      <div class="kpi-label">Por prioridad</div>
+      <div class="kpi-value" style="font-size:16px;">Incidentes abiertos</div>
+      ${priorityHtml}
+    </div>`;
+    html += card(
+      'Cobertura MITRE',
+      `${escapeHtml(mitre.covered_count ?? 0)} / ${escapeHtml(mitre.total ?? 0)}`,
+      '<a href="/static/mitre.html">Ver detalle</a>'
+    );
+    html += card(
+      'Conectores activos',
+      escapeHtml(data.connectors_active ?? 0),
+      '<a href="/static/marketplace.html">Ver marketplace</a>'
+    );
+
+    grid.innerHTML = html;
+
+    const updatedEl = document.getElementById('dashUpdated');
+    if (data.generated_at) {
+      const dt = new Date(data.generated_at);
+      updatedEl.textContent = `Actualizado: ${dt.toLocaleTimeString()}`;
+    }
+  } catch (e) {
+    grid.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+loadKpis();
+</script>
+</body>
+</html>
