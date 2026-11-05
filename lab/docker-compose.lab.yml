@@ -6,21 +6,13 @@
 # Every hostname/credential consumed here comes from env vars (see
 # ../lab/.env.lab.example) -- nothing in this file names a real host.
 #
-# *** This file was authored and reviewed statically in this session; it
-# has never been run (`docker compose up`) against this repo. See
-# task-8-report.md for the full disclosure. In particular:
-#
-#   - No Dockerfile exists anywhere in this repo yet, so `wazuh-connector`
-#     and `soar-api` below run from the plain `python:3.12-slim` image with
-#     the repo bind-mounted in and dependencies installed on container
-#     start. This is adequate for a lab/dev stack, not production.
-#   - The pipeline agent workers (TriageAgent / EnrichmentAgent /
-#     NarratorAgent / ExecutorAgent, agents/*.py) have no runnable
-#     `if __name__ == "__main__"` entrypoint anywhere in this repo, so this
-#     compose file does NOT run them as services. Without them, alerts
-#     ingested via wazuh-connector will sit in the alerts.raw queue and
-#     never become an incident. Adding that entrypoint (and a service here
-#     for it) is out of this task's scope -- see task-8-report.md.
+# *** Updated 2026-11-04 for a real connectivity run against the Proxmox
+# lab (CT290 wazuh, VM401 dc01): added the `agents` service, which runs
+# the four pipeline agents via `agents/runner.py` (the entrypoint that
+# closed Task 8's deferred Finding 5). No Dockerfile exists yet, so every
+# service below still runs from the plain `python:3.12-slim` image with the
+# repo bind-mounted in and dependencies installed on container start --
+# adequate for a lab/dev stack, not production.
 #
 # Run (from the repo root):
 #   cp lab/.env.lab.example lab/.env.lab   # then edit lab/.env.lab
@@ -106,7 +98,11 @@ services:
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://soc:change-me-lab-rabbitmq-password@rabbitmq:5672/soc-vhost}
       WAZUH_WEBHOOK_SECRET: ${WAZUH_WEBHOOK_SECRET:-change-me-lab-webhook-secret}
     ports:
-      - "127.0.0.1:8101:8001"
+      # Bound to all interfaces (not 127.0.0.1) so the real Wazuh manager,
+      # on a different LAN host, can reach the webhook -- it's still gated
+      # by the required HMAC signature (WAZUH_WEBHOOK_SECRET), not an open
+      # endpoint. Every other service in this file stays localhost-only.
+      - "8101:8001"
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -133,6 +129,51 @@ services:
       SOC_L1_API_KEY: ${SOC_L1_API_KEY:-}
     ports:
       - "127.0.0.1:8100:8000"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - soc-l1-lab-network
+    restart: unless-stopped
+
+  # Pipeline agents (triage/enrichment/narrator/executor), run via
+  # agents/runner.py -- the entrypoint added after Task 8 to close
+  # deferred Finding 5.
+  agents:
+    image: python:3.12-slim
+    container_name: soc-l1-lab-agents
+    working_dir: /app
+    volumes:
+      - ../:/app
+    command: >
+      sh -c "pip install --no-cache-dir -e '.[dev]' &&
+             python -m agents.runner"
+    environment:
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://soc:change-me-lab-rabbitmq-password@rabbitmq:5672/soc-vhost}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      POSTGRES_DSN: ${POSTGRES_DSN:-postgresql://soc:change-me-lab-audit-password@postgres:5432/soc_audit}
+      WAZUH_API_URL: ${WAZUH_API_URL:-}
+      WAZUH_API_USER: ${WAZUH_API_USER:-}
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+      WAZUH_API_VERIFY_SSL: ${WAZUH_API_VERIFY_SSL:-false}
+      WAZUH_AR_BLOCK_AGENTS: ${WAZUH_AR_BLOCK_AGENTS:-000}
+      WAZUH_INDEXER_URL: ${WAZUH_INDEXER_URL:-}
+      WAZUH_INDEXER_USER: ${WAZUH_INDEXER_USER:-}
+      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      WAZUH_INDEXER_VERIFY_SSL: ${WAZUH_INDEXER_VERIFY_SSL:-false}
+      LDAP_HOST: ${LDAP_HOST:-}
+      LDAP_PORT: ${LDAP_PORT:-389}
+      LDAP_BIND_DN: ${LDAP_BIND_DN:-}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+      LDAP_BASE_DN: ${LDAP_BASE_DN:-}
+      LDAP_USE_STARTTLS: ${LDAP_USE_STARTTLS:-true}
+      LDAP_VALIDATE_TLS: ${LDAP_VALIDATE_TLS:-true}
+      DRY_RUN: ${DRY_RUN:-true}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
     depends_on:
       rabbitmq:
         condition: service_healthy
