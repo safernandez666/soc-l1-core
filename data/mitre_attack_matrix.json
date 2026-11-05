@@ -24,140 +24,160 @@
       "name": "Data Obfuscation",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may obfuscate command and control traffic to make it more difficult to detect. Command and control (C2) communications are hidden (but not necessarily encrypted) in an attempt to make the content more difficult to discover or decipher and to make the communication less conspicuous and hide commands from being seen. This encompasses many methods, such as adding junk data to protocol traffic, using steganography, or impersonating legitimate protocols."
     },
     {
       "id": "T1003",
       "name": "OS Credential Dumping",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may attempt to dump credentials to obtain account login and credential material, normally in the form of a hash or a clear text password. Credentials can be obtained from OS caches, memory, or structures. Credentials can then be used to perform Lateral Movement and access restricted information. Several of the tools mentioned in associated sub-techniques may be used by both adversaries and professional security testers."
     },
     {
       "id": "T1005",
       "name": "Data from Local System",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may search local system sources, such as file systems, configuration files, local databases, virtual machine files, or process memory, to find files of interest and sensitive data prior to Exfiltration. Adversaries may do this using a Command and Scripting Interpreter, such as cmd as well as a Network Device CLI, which have functionality to interact with the file system to gather information. Adversaries may also use Automated Collection on the local system."
     },
     {
       "id": "T1006",
       "name": "Direct Volume Access",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may directly access a volume to bypass file access controls and file system monitoring. Windows allows programs to have direct access to logical volumes. Programs with direct access may read and write files directly from the drive by analyzing file system data structures. This technique may bypass Windows file access controls as well as file system monitoring tools. Utilities, such as `NinjaCopy`, exist to perform these actions in PowerShell."
     },
     {
       "id": "T1007",
       "name": "System Service Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may try to gather information about registered local system services. Adversaries may obtain information about services using tools as well as OS utility commands such as <code>sc query</code>, <code>tasklist /svc</code>, <code>systemctl --type=service</code>, and <code>net start</code>. Adversaries may also gather information about schedule tasks via commands such as `schtasks` on Windows or `crontab -l` on Linux and macOS."
     },
     {
       "id": "T1008",
       "name": "Fallback Channels",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may use fallback or alternate communication channels if the primary channel is compromised or inaccessible in order to maintain reliable command and control and to avoid data transfer thresholds."
     },
     {
       "id": "T1010",
       "name": "Application Window Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to get a listing of open application windows. Window listings could convey information about how the system is used. For example, information about application windows could be used to identify potential data to collect as well as identifying security tooling (Security Software Discovery) to evade. Adversaries typically abuse system features for this type of enumeration."
     },
     {
       "id": "T1011",
       "name": "Exfiltration Over Other Network Medium",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may attempt to exfiltrate data over a different network medium than the command and control channel. If the command and control network is a wired Internet connection, the exfiltration may occur, for example, over a WiFi connection, modem, cellular data connection, Bluetooth, or another radio frequency (RF) channel."
     },
     {
       "id": "T1012",
       "name": "Query Registry",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may interact with the Windows Registry to gather information about the system, configuration, and installed software. The Registry contains a significant amount of information about the operating system, configuration, software, and security. Information can easily be queried using the Reg utility, though other means to access the Registry exist. Some of the information may help adversaries to further their operation within a network."
     },
     {
       "id": "T1014",
       "name": "Rootkit",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may use rootkits to hide the presence of programs, files, network connections, services, drivers, and other system components. Rootkits are programs that hide the existence of malware by intercepting/hooking and modifying operating system API calls that supply system information. Rootkits or rootkit enabling functionality may reside at the user or kernel level in the operating system or lower, to include a hypervisor or System Firmware."
     },
     {
       "id": "T1016",
       "name": "System Network Configuration Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may look for details about the network configuration and settings, such as IP and/or MAC addresses, of systems they access or through information discovery of remote systems. Several operating system administration utilities exist that can be used to gather this information. Examples include Arp, ipconfig/ifconfig, nbtstat, and route."
     },
     {
       "id": "T1018",
       "name": "Remote System Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to get a listing of other systems by IP address, hostname, or other logical identifier on a network that may be used for Lateral Movement from the current system. Functionality could exist within remote access tools to enable this, but utilities available on the operating system could also be used such as Ping, <code>net view</code> using Net, or, on ESXi servers, `esxcli network diag ping`."
     },
     {
       "id": "T1020",
       "name": "Automated Exfiltration",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may exfiltrate data, such as sensitive documents, through the use of automated processing after being gathered during Collection. When automated exfiltration is used, other exfiltration techniques likely apply as well to transfer the information out of the network, such as Exfiltration Over C2 Channel and Exfiltration Over Alternative Protocol."
     },
     {
       "id": "T1021",
       "name": "Remote Services",
       "tactics": [
         "lateral-movement"
-      ]
+      ],
+      "description": "Adversaries may use Valid Accounts to log into a service that accepts remote connections, such as telnet, SSH, and VNC. The adversary may then perform actions as the logged-on user. In an enterprise environment, servers and workstations can be organized into domains. Domains provide centralized identity management, allowing users to log in using one set of credentials across the entire network."
     },
     {
       "id": "T1025",
       "name": "Data from Removable Media",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may search connected removable media on computers they have compromised to find files of interest. Sensitive data can be collected from any removable media (optical disk drive, USB memory, etc.) connected to the compromised system prior to Exfiltration. Interactive command shells may be in use, and common functionality within cmd may be used to gather information. Some adversaries may also use Automated Collection on removable media."
     },
     {
       "id": "T1027",
       "name": "Obfuscated Files or Information",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may attempt to make an executable or file difficult to discover or analyze by encrypting, encoding, or otherwise obfuscating its contents on the system or in transit. This is common behavior that can be used across different platforms and the network to evade defenses. Payloads may be compressed, archived, or encrypted in order to avoid detection. These payloads may be used during Initial Access or later to mitigate detection."
     },
     {
       "id": "T1029",
       "name": "Scheduled Transfer",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may schedule data exfiltration to be performed only at certain times of day or at certain intervals. This could be done to blend traffic patterns with normal activity or availability. When scheduled exfiltration is used, other exfiltration techniques likely apply as well to transfer the information out of the network, such as Exfiltration Over C2 Channel or Exfiltration Over Alternative Protocol."
     },
     {
       "id": "T1030",
       "name": "Data Transfer Size Limits",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "An adversary may exfiltrate data in fixed size chunks instead of whole files or limit packet sizes below certain thresholds. This approach may be used to avoid triggering network data transfer threshold alerts."
     },
     {
       "id": "T1033",
       "name": "System Owner/User Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to identify the primary user, currently logged in user, set of users that commonly uses a system, or whether a user is actively using the system. They may do this, for example, by retrieving account usernames or by using OS Credential Dumping."
     },
     {
       "id": "T1036",
       "name": "Masquerading",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may attempt to manipulate features of their artifacts to make them appear legitimate or benign to users and/or security tools. Masquerading occurs when the name or location of an object, legitimate or malicious, is manipulated or abused for the sake of evading defenses and observation. This may include manipulating file metadata, tricking users into misidentifying the file type, and giving legitimate task or service names."
     },
     {
       "id": "T1037",
@@ -165,63 +185,72 @@
       "tactics": [
         "persistence",
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may use scripts automatically executed at boot or logon initialization to establish persistence. Initialization scripts can be used to perform administrative functions, which may often execute other programs or send information to an internal logging server. These scripts can vary based on operating system and whether applied locally or remotely. Adversaries may use these scripts to maintain persistence on a single system."
     },
     {
       "id": "T1039",
       "name": "Data from Network Shared Drive",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may search network shares on computers they have compromised to find files of interest. Sensitive data can be collected from remote systems via shared network drives (host shared directory, network file server, etc.) that are accessible from the current system prior to Exfiltration. Interactive command shells may be in use, and common functionality within cmd may be used to gather information."
     },
     {
       "id": "T1040",
       "name": "Network Sniffing",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may passively sniff network traffic to capture information about an environment, including authentication material passed over the network. Network sniffing refers to using the network interface on a system to monitor or capture information sent over a wired or wireless connection. An adversary may place a network interface into promiscuous mode to passively access data in transit over the network, or use span ports to capture a larger amount of data."
     },
     {
       "id": "T1041",
       "name": "Exfiltration Over C2 Channel",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may steal data by exfiltrating it over an existing command and control channel. Stolen data is encoded into the normal communications channel using the same protocol as command and control communications."
     },
     {
       "id": "T1046",
       "name": "Network Service Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those that may be vulnerable to remote software exploitation. Common methods to acquire this information include port, vulnerability, and/or wordlist scans using tools that are brought onto a system. Within cloud environments, adversaries may attempt to discover services running on other cloud hosts."
     },
     {
       "id": "T1047",
       "name": "Windows Management Instrumentation",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "Adversaries may abuse Windows Management Instrumentation (WMI) to execute malicious commands and payloads. WMI is designed for programmers and is the infrastructure for management data and operations on Windows systems. WMI is an administration feature that provides a uniform environment to access Windows system components."
     },
     {
       "id": "T1048",
       "name": "Exfiltration Over Alternative Protocol",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may steal data by exfiltrating it over a different protocol than that of the existing command and control channel. The data may also be sent to an alternate network location from the main command and control server. Alternate protocols include FTP, SMTP, HTTP/S, DNS, SMB, or any other network protocol not being used as the main command and control channel. Adversaries may also opt to encrypt and/or obfuscate these alternate channels."
     },
     {
       "id": "T1049",
       "name": "System Network Connections Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to get a listing of network connections to or from the compromised system they are currently accessing or from remote systems by querying for information over the network. An adversary who gains access to a system that is part of a cloud-based environment may map out Virtual Private Clouds or Virtual Networks in order to determine what systems and services are connected."
     },
     {
       "id": "T1052",
       "name": "Exfiltration Over Physical Medium",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may attempt to exfiltrate data via a physical medium, such as a removable drive. In certain circumstances, such as an air-gapped network compromise, exfiltration could occur via a physical medium or device introduced by a user. Such media could be an external hard drive, USB drive, cellular phone, MP3 player, or other removable storage and processing device."
     },
     {
       "id": "T1053",
@@ -230,14 +259,16 @@
         "execution",
         "persistence",
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may abuse task scheduling functionality to facilitate initial or recurring execution of malicious code. Utilities exist within all major operating systems to schedule programs or scripts to be executed at a specified date and time. A task can also be scheduled on a remote system, provided the proper authentication is met (ex: RPC and file and printer sharing in Windows environments)."
     },
     {
       "id": "T1055",
       "name": "Process Injection",
       "tactics": [
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may inject code into processes in order to evade process-based defenses as well as possibly elevate privileges. Process injection is a method of executing arbitrary code in the address space of a separate live process. Running code in the context of another process may allow access to the process's memory, system/network resources, and possibly elevated privileges."
     },
     {
       "id": "T1056",
@@ -245,63 +276,72 @@
       "tactics": [
         "credential-access",
         "collection"
-      ]
+      ],
+      "description": "Adversaries may use methods of capturing user input to obtain credentials or collect information. During normal system usage, users often provide credentials to various different locations, such as login pages/portals or system dialog boxes. Input capture mechanisms may be transparent to the user (e.g. Credential API Hooking) or rely on deceiving the user into providing input into what they believe to be a genuine service (e.g. Web Portal Capture)."
     },
     {
       "id": "T1057",
       "name": "Process Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to get information about running processes on a system. Information obtained could be used to gain an understanding of common software/applications running on systems within the network. Administrator or otherwise elevated access may provide better process details."
     },
     {
       "id": "T1059",
       "name": "Command and Scripting Interpreter",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "Adversaries may abuse command and script interpreters to execute commands, scripts, or binaries. These interfaces and languages provide ways of interacting with computer systems and are a common feature across many different platforms. Most systems come with some built-in command-line interface and scripting capabilities, for example, macOS and Linux distributions include some flavor of Unix Shell while Windows installations include the Windows Command Shell and PowerShell."
     },
     {
       "id": "T1068",
       "name": "Exploitation for Privilege Escalation",
       "tactics": [
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may exploit software vulnerabilities in an attempt to elevate privileges. Exploitation of a software vulnerability occurs when an adversary takes advantage of a programming error in a program, service, or within the operating system software or kernel itself to execute adversary-controlled code."
     },
     {
       "id": "T1069",
       "name": "Permission Groups Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to discover group and permission settings. This information can help adversaries determine which user accounts and groups are available, the membership of users in particular groups, and which users and groups have elevated permissions. Adversaries may attempt to discover group permission settings in many different ways."
     },
     {
       "id": "T1070",
       "name": "Indicator Removal",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may selectively delete or modify artifacts generated to reduce indications of their presence and blend in with legitimate activity. Rather than broadly removing evidence, adversaries may target specific artifacts that appear anomalous or are likely to draw scrutiny, while leaving sufficient data intact to maintain the appearance of normal system behavior."
     },
     {
       "id": "T1071",
       "name": "Application Layer Protocol",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may communicate using OSI application layer protocols to avoid detection/network filtering by blending in with existing traffic. Commands to the remote system, and often the results of those commands, will be embedded within the protocol traffic between the client and server. Adversaries may utilize many different protocols, including those used for web browsing, transferring files, electronic mail, DNS, or publishing/subscribing."
     },
     {
       "id": "T1072",
       "name": "Software Deployment Tools",
       "tactics": [
         "lateral-movement"
-      ]
+      ],
+      "description": "Adversaries may gain access to and use centralized software suites installed within an enterprise to execute commands and move laterally through the network. Configuration management and software deployment applications may be used in an enterprise network or cloud environment for routine administration purposes. These systems may also be integrated into CI/CD pipelines."
     },
     {
       "id": "T1074",
       "name": "Data Staged",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may stage collected data in a central location or directory prior to Exfiltration. Data may be kept in separate files or combined into one file through techniques such as Archive Collected Data. Interactive command shells may be used, and common functionality within cmd and bash may be used to copy data into a staging location. In cloud environments, adversaries may stage data within a particular instance or virtual machine before exfiltration."
     },
     {
       "id": "T1078",
@@ -311,42 +351,48 @@
         "persistence",
         "privilege-escalation",
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may obtain and abuse credentials of existing accounts as a means of gaining Initial Access, Persistence, Privilege Escalation, or Defense Evasion. Compromised credentials may be used to bypass access controls placed on various resources on systems within the network and may even be used for persistent access to remote systems and externally available services, such as VPNs, Outlook Web Access, network devices, and remote desktop."
     },
     {
       "id": "T1080",
       "name": "Taint Shared Content",
       "tactics": [
         "lateral-movement"
-      ]
+      ],
+      "description": "Adversaries may deliver payloads to remote systems by adding content to shared storage locations, such as network drives or internal code repositories. Content stored on network drives or in other shared locations may be tainted by adding malicious programs, scripts, or exploit code to otherwise valid files. Once a user opens the shared tainted content, the malicious portion can be executed to run the adversary's code on a remote system."
     },
     {
       "id": "T1082",
       "name": "System Information Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "An adversary may attempt to get detailed information about the operating system and hardware, including version, patches, hotfixes, service packs, and architecture. Adversaries may use this information to shape follow-on behaviors, including whether or not the adversary fully infects the target and/or attempts specific actions. This behavior is distinct from Local Storage Discovery which is an adversary's discovery of local drive, disks and/or volumes."
     },
     {
       "id": "T1083",
       "name": "File and Directory Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may enumerate files and directories or may search in specific locations of a host or network share for certain information within a file system. Adversaries may use the information from File and Directory Discovery during automated discovery to shape follow-on behaviors, including whether or not the adversary fully infects the target and/or attempts specific actions. Many command shell utilities can be used to obtain this information."
     },
     {
       "id": "T1087",
       "name": "Account Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to get a listing of valid accounts, usernames, or email addresses on a system or within a compromised environment. This information can help adversaries determine which accounts exist, which can aid in follow-on behavior such as brute-forcing, spear-phishing attacks, or account takeovers (e.g., Valid Accounts)."
     },
     {
       "id": "T1090",
       "name": "Proxy",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may use a connection proxy to direct network traffic between systems or act as an intermediary for network communications to a command and control server to avoid direct connections to their infrastructure. Many tools exist that enable traffic redirection through proxies or port redirection, including HTRAN, ZXProxy, and ZXPortMap."
     },
     {
       "id": "T1091",
@@ -354,140 +400,160 @@
       "tactics": [
         "initial-access",
         "lateral-movement"
-      ]
+      ],
+      "description": "Adversaries may move onto systems, possibly those on disconnected or air-gapped networks, by copying malware to removable media and taking advantage of Autorun features when the media is inserted into a system and executes. In the case of Lateral Movement, this may occur through modification of executable files stored on removable media or by copying malware and renaming it to look like a legitimate file to trick users into executing it on a separate system."
     },
     {
       "id": "T1092",
       "name": "Communication Through Removable Media",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries can perform command and control between compromised hosts on potentially disconnected networks using removable media to transfer commands from system to system. Both systems would need to be compromised, with the likelihood that an Internet-connected system was compromised first and the second through lateral movement by Replication Through Removable Media."
     },
     {
       "id": "T1095",
       "name": "Non-Application Layer Protocol",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may use an OSI non-application layer protocol for communication between host and C2 server or among infected hosts within a network. The list of possible protocols is extensive."
     },
     {
       "id": "T1098",
       "name": "Account Manipulation",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may manipulate accounts to maintain and/or elevate access to victim systems. Account manipulation may consist of any action that preserves or modifies adversary access to a compromised account, such as modifying credentials or permission groups. These actions could also include account activity designed to subvert security policies, such as performing iterative password updates to bypass password duration policies and preserve the life of compromised credentials."
     },
     {
       "id": "T1102",
       "name": "Web Service",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may use an existing, legitimate external Web service as a means for relaying data to/from a compromised system. Popular websites, cloud services, and social media acting as a mechanism for C2 may give a significant amount of cover due to the likelihood that hosts within a network are already communicating with them prior to a compromise."
     },
     {
       "id": "T1104",
       "name": "Multi-Stage Channels",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may create multiple stages for command and control that are employed under different conditions or for certain functions. Use of multiple stages may obfuscate the command and control channel to make detection more difficult. Remote access tools will call back to the first-stage command and control server for instructions. The first stage may have automated capabilities to collect basic host information, update tools, and upload additional files."
     },
     {
       "id": "T1105",
       "name": "Ingress Tool Transfer",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may transfer tools or other files from an external system into a compromised environment. Tools or files may be copied from an external adversary-controlled system to the victim network through the command and control channel or through alternate protocols such as ftp. Once present, adversaries may also transfer/spread tools between victim devices within a compromised environment (i.e. Lateral Tool Transfer)."
     },
     {
       "id": "T1106",
       "name": "Native API",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "Adversaries may interact with the native OS application programming interface (API) to execute behaviors. Native APIs provide a controlled means of calling low-level OS services within the kernel, such as those involving hardware/devices, memory, and processes. These native APIs are leveraged by the OS during system boot (when other system components are not yet initialized) as well as carrying out tasks and requests during routine operations."
     },
     {
       "id": "T1110",
       "name": "Brute Force",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may use brute force techniques to gain access to accounts when passwords are unknown or when password hashes are obtained. Without knowledge of the password for an account or set of accounts, an adversary may systematically guess the password using a repetitive or iterative mechanism."
     },
     {
       "id": "T1111",
       "name": "Multi-Factor Authentication Interception",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may target multi-factor authentication (MFA) mechanisms, (i.e., smart cards, token generators, etc.) to gain access to credentials that can be used to access systems, services, and network resources. Use of MFA is recommended and provides a higher level of security than usernames and passwords alone, but organizations should be aware of techniques that could be used to intercept and bypass these security mechanisms."
     },
     {
       "id": "T1112",
       "name": "Modify Registry",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may interact with the Windows Registry as part of a variety of other techniques to aid in defense evasion, persistence, and execution. Access to specific areas of the Registry depends on account permissions, with some keys requiring administrator-level access. The built-in Windows command-line utility Reg may be used for local or remote Registry modification."
     },
     {
       "id": "T1114",
       "name": "Email Collection",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may target user email to collect sensitive information. Emails may contain sensitive data, including trade secrets or personal information, that can prove valuable to adversaries. Emails may also contain details of ongoing incident response operations, which may allow adversaries to adjust their techniques in order to maintain persistence or evade defenses. Adversaries can collect or forward email from mail servers or clients."
     },
     {
       "id": "T1115",
       "name": "Clipboard Data",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may collect data stored in the clipboard from users copying information within or between applications. For example, on Windows adversaries can access clipboard data by using <code>clip.exe</code> or <code>Get-Clipboard</code>. Additionally, adversaries may monitor then replace users’ clipboard with their data (e.g., Transmitted Data Manipulation). macOS and Linux also have commands, such as <code>pbpaste</code>, to grab clipboard contents."
     },
     {
       "id": "T1119",
       "name": "Automated Collection",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Once established within a system or network, an adversary may use automated techniques for collecting internal data. Methods for performing this technique could include use of a Command and Scripting Interpreter to search for and copy information fitting set criteria such as file type, location, or name at specific time intervals."
     },
     {
       "id": "T1120",
       "name": "Peripheral Device Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to gather information about attached peripheral devices and components connected to a computer system. Peripheral devices could include auxiliary resources that support a variety of functionalities such as keyboards, printers, cameras, smart card readers, or removable storage. The information may be used to enhance their awareness of the system and network environment or may be used for further actions."
     },
     {
       "id": "T1123",
       "name": "Audio Capture",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "An adversary can leverage a computer's peripheral devices (e.g., microphones and webcams) or applications (e.g., voice and video call services) to capture audio recordings for the purpose of listening into sensitive conversations to gather information. Malware or scripts may be used to interact with the devices through an available API provided by the operating system or an application to capture audio. Audio files may be written to disk and exfiltrated later."
     },
     {
       "id": "T1124",
       "name": "System Time Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "An adversary may gather the system time and/or time zone settings from a local or remote system. The system time is set and stored by services, such as the Windows Time Service on Windows or <code>systemsetup</code> on macOS. These time settings may also be synchronized between systems and services in an enterprise network, typically accomplished with a network time server within a domain."
     },
     {
       "id": "T1125",
       "name": "Video Capture",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "An adversary can leverage a computer's peripheral devices (e.g., integrated cameras or webcams) or applications (e.g., video call services) to capture video recordings for the purpose of gathering information. Images may also be captured from devices or applications, potentially in specified intervals, in lieu of video files."
     },
     {
       "id": "T1129",
       "name": "Shared Modules",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "Adversaries may execute malicious payloads via loading shared modules. Shared modules are executable files that are loaded into processes to provide access to reusable code, such as specific custom functions or invoking OS API functions (i.e., Native API). Adversaries may use this functionality as a way to execute arbitrary payloads on a victim system."
     },
     {
       "id": "T1132",
       "name": "Data Encoding",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may encode data to make the content of command and control traffic more difficult to detect. Command and control (C2) information can be encoded using a standard data encoding system. Use of data encoding may adhere to existing protocol specifications and includes use of ASCII, Unicode, Base64, MIME, or other binary-to-text and character encoding systems. Some data encoding systems may also result in data compression, such as gzip."
     },
     {
       "id": "T1133",
@@ -495,7 +561,8 @@
       "tactics": [
         "initial-access",
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may leverage external-facing remote services to initially access and/or persist within a network. Remote services such as VPNs, Citrix, and other access mechanisms allow users to connect to internal enterprise network resources from external locations. There are often remote service gateways that manage connections and credential authentication for these services. Services such as Windows Remote Management and VNC can also be used externally."
     },
     {
       "id": "T1134",
@@ -503,126 +570,144 @@
       "tactics": [
         "privilege-escalation",
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may modify access tokens to operate under a different user or system security context to perform actions and bypass access controls. Windows uses access tokens to determine the ownership of a running process. A user can manipulate access tokens to make a running process appear as though it is the child of a different process or belongs to someone other than the user that started the process."
     },
     {
       "id": "T1135",
       "name": "Network Share Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may look for folders and drives shared on remote systems as a means of identifying sources of information to gather as a precursor for Collection and to identify potential systems of interest for Lateral Movement. Networks often contain shared network drives and folders that enable users to access file directories on various systems across a network. File sharing over a Windows network occurs over the SMB protocol."
     },
     {
       "id": "T1136",
       "name": "Create Account",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may create an account to maintain access to victim systems. With a sufficient level of access, creating such accounts may be used to establish secondary credentialed access that does not require persistent remote access tools to be deployed on the system. Accounts may be created on the local system or within a domain or cloud tenant."
     },
     {
       "id": "T1137",
       "name": "Office Application Startup",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may leverage Microsoft Office-based applications for persistence between startups. Microsoft Office is a fairly common application suite on Windows-based operating systems within an enterprise network. There are multiple mechanisms that can be used with Office for persistence when an Office-based application is started; this can include the use of Office Template Macros and add-ins."
     },
     {
       "id": "T1140",
       "name": "Deobfuscate/Decode Files or Information",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may use Obfuscated Files or Information to hide artifacts of an intrusion from analysis. They may require separate mechanisms to decode or deobfuscate that information depending on how they intend to use it. Methods for doing that include built-in functionality of malware or by using utilities present on the system. One such example is the use of certutil to decode a remote access tool portable executable file that has been hidden inside a certificate file."
     },
     {
       "id": "T1176",
       "name": "Browser Extensions",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may abuse software extensions to establish persistent access to victim systems. Software extensions are modular components that enhance or customize the functionality of software applications, including web browsers, Integrated Development Environments (IDEs), and other platforms. Extensions are typically installed via official marketplaces, app stores, or manually loaded by users, and they often inherit the permissions and access levels of the host application."
     },
     {
       "id": "T1185",
       "name": "Browser Session Hijacking",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may take advantage of security vulnerabilities and inherent functionality in browser software to change content, modify user-behaviors, and intercept information as part of various browser session hijacking techniques. A specific example is when an adversary injects software into a browser that allows them to inherit cookies, HTTP sessions, and SSL client certificates of a user then use the browser as a way to pivot into an authenticated intranet."
     },
     {
       "id": "T1187",
       "name": "Forced Authentication",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may gather credential material by invoking or forcing a user to automatically provide authentication information through a mechanism in which they can intercept that information. The Server Message Block (SMB) protocol is commonly used in Windows networks for authentication and communication between systems for access to resources and file sharing."
     },
     {
       "id": "T1189",
       "name": "Drive-by Compromise",
       "tactics": [
         "initial-access"
-      ]
+      ],
+      "description": "Adversaries may gain access to a system through a user visiting a website over the normal course of browsing."
     },
     {
       "id": "T1190",
       "name": "Exploit Public-Facing Application",
       "tactics": [
         "initial-access"
-      ]
+      ],
+      "description": "Adversaries may attempt to exploit a weakness in an Internet-facing host or system to initially access a network. The weakness in the system can be a software bug, a temporary glitch, or a misconfiguration."
     },
     {
       "id": "T1195",
       "name": "Supply Chain Compromise",
       "tactics": [
         "initial-access"
-      ]
+      ],
+      "description": "Adversaries may manipulate products or product delivery mechanisms prior to receipt by a final consumer for the purpose of data or system compromise."
     },
     {
       "id": "T1197",
       "name": "BITS Jobs",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may abuse BITS jobs to persistently execute code and perform various background tasks. Windows Background Intelligent Transfer Service (BITS) is a low-bandwidth, asynchronous file transfer mechanism exposed through Component Object Model (COM). BITS is commonly used by updaters, messengers, and other applications preferred to operate in the background (using available idle bandwidth) without interrupting other networked applications."
     },
     {
       "id": "T1199",
       "name": "Trusted Relationship",
       "tactics": [
         "initial-access"
-      ]
+      ],
+      "description": "Adversaries may breach or otherwise leverage organizations who have access to intended victims. Access through trusted third party relationship abuses an existing connection that may not be protected or receives less scrutiny than standard mechanisms of gaining access to a network. Organizations often grant elevated access to second or third-party external providers in order to allow them to manage internal systems as well as cloud-based environments."
     },
     {
       "id": "T1200",
       "name": "Hardware Additions",
       "tactics": [
         "initial-access"
-      ]
+      ],
+      "description": "Adversaries may physically introduce computer accessories, networking hardware, or other computing devices into a system or network that can be used as a vector to gain access. Rather than just connecting and distributing payloads via removable storage (i.e. Replication Through Removable Media), more robust hardware additions can be used to introduce new functionalities and/or features into a system that can then be abused."
     },
     {
       "id": "T1201",
       "name": "Password Policy Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to access detailed information about the password policy used within an enterprise network or cloud environment. Password policies are a way to enforce complex passwords that are difficult to guess or crack through Brute Force. This information may help the adversary to create a list of common passwords and launch dictionary and/or brute force attacks which adhere to the policy (e.g."
     },
     {
       "id": "T1202",
       "name": "Indirect Command Execution",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may abuse utilities that allow for command execution to bypass security restrictions that limit the use of command-line interpreters. Various Windows utilities may be used to execute commands, possibly without invoking cmd."
     },
     {
       "id": "T1203",
       "name": "Exploitation for Client Execution",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "Adversaries may exploit software vulnerabilities in client applications to execute code. Vulnerabilities can exist in software due to unsecure coding practices that can lead to unanticipated behavior. Adversaries can take advantage of certain vulnerabilities through targeted exploitation for the purpose of arbitrary code execution."
     },
     {
       "id": "T1204",
       "name": "User Execution",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "An adversary may rely upon specific actions by a user in order to gain execution. Users may be subjected to social engineering to get them to execute malicious code by, for example, opening a malicious document file or link. These user actions will typically be observed as follow-on behavior from forms of Phishing."
     },
     {
       "id": "T1205",
@@ -630,98 +715,112 @@
       "tactics": [
         "persistence",
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may use traffic signaling to hide open ports or other malicious functionality used for persistence or command and control. Traffic signaling involves the use of a magic value or sequence that must be sent to a system to trigger a special response, such as opening a closed port or executing a malicious task."
     },
     {
       "id": "T1207",
       "name": "Rogue Domain Controller",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may register a rogue Domain Controller to enable manipulation of Active Directory data. DCShadow may be used to create a rogue Domain Controller (DC). DCShadow is a method of manipulating Active Directory (AD) data, including objects and schemas, by registering (or reusing an inactive registration) and simulating the behavior of a DC."
     },
     {
       "id": "T1210",
       "name": "Exploitation of Remote Services",
       "tactics": [
         "lateral-movement"
-      ]
+      ],
+      "description": "Adversaries may exploit remote services to gain unauthorized access to internal systems once inside of a network. Exploitation of a software vulnerability occurs when an adversary takes advantage of a programming error in a program, service, or within the operating system software or kernel itself to execute adversary-controlled code. A common goal for post-compromise exploitation of remote services is for lateral movement to enable access to a remote system."
     },
     {
       "id": "T1211",
       "name": "Exploitation for Defense Evasion",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may exploit vulnerabilities to evade detection by hiding activity, suppressing logging, or operating within trusted or unmonitored components. Adversaries may exploit a system or application vulnerability to avoid detection while maintaining access within an environment. Exploitation occurs when an adversary leverages a programming flaw to execute code in a manner that minimizes visibility or blends in with legitimate activity."
     },
     {
       "id": "T1212",
       "name": "Exploitation for Credential Access",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may exploit software vulnerabilities in an attempt to collect credentials. Exploitation of a software vulnerability occurs when an adversary takes advantage of a programming error in a program, service, or within the operating system software or kernel itself to execute adversary-controlled code."
     },
     {
       "id": "T1213",
       "name": "Data from Information Repositories",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may leverage information repositories to mine valuable information. Information repositories are tools that allow for storage of information, typically to facilitate collaboration or information sharing between users, and can store a wide variety of data that may aid adversaries in further objectives, such as Credential Access, Lateral Movement, or Defense Evasion, or direct access to the target information."
     },
     {
       "id": "T1216",
       "name": "System Script Proxy Execution",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may use trusted scripts, often signed with certificates, to proxy the execution of malicious files. Several Microsoft signed scripts that have been downloaded from Microsoft or are default on Windows installations can be used to proxy execution of other files. This behavior may be abused by adversaries to execute malicious files that could bypass application control and signature validation on systems."
     },
     {
       "id": "T1217",
       "name": "Browser Information Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may enumerate information about browsers to learn more about compromised environments. Data saved by browsers (such as bookmarks, accounts, and browsing history) may reveal a variety of personal information about users (e.g., banking sites, relationships/interests, social media, etc.) as well as details about internal network resources such as servers, tools/dashboards, or other related infrastructure."
     },
     {
       "id": "T1218",
       "name": "System Binary Proxy Execution",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may bypass process and/or signature-based defenses by proxying execution of malicious content with signed, or otherwise trusted, binaries. Binaries used in this technique are often Microsoft-signed files, indicating that they have been either downloaded from Microsoft or are already native in the operating system. Binaries signed with trusted digital certificates can typically execute on Windows systems protected by digital signature validation."
     },
     {
       "id": "T1219",
       "name": "Remote Access Software",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "An adversary may use legitimate remote access tools to establish an interactive command and control channel within a network. Remote access tools create a session between two trusted hosts through a graphical interface, a command line interaction, a protocol tunnel via development or management software, or hardware-level access such as KVM (Keyboard, Video, Mouse) over IP solutions."
     },
     {
       "id": "T1221",
       "name": "Template Injection",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may create or modify references in user document templates to conceal malicious code or force authentication attempts. For example, Microsoft’s Office Open XML (OOXML) specification defines an XML-based format for Office documents (.docx, xlsx, .pptx) to replace older binary formats (.doc, .xls, .ppt)."
     },
     {
       "id": "T1222",
       "name": "File and Directory Permissions Modification",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) and access protected files. File and directory permissions are commonly managed by ACLs configured by the file or directory owner, or users with the appropriate permissions. File and directory ACL implementations vary by platform, but generally explicitly designate which users or groups can perform which actions (read, write, execute, etc.)."
     },
     {
       "id": "T1480",
       "name": "Execution Guardrails",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may use execution guardrails to constrain execution or actions based on adversary supplied and environment specific conditions that are expected to be present on the target. Guardrails ensure that a payload only executes against an intended target and reduces collateral damage from an adversary’s campaign."
     },
     {
       "id": "T1482",
       "name": "Domain Trust Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to gather information on domain trust relationships that may be used to identify lateral movement opportunities in Windows multi-domain/forest environments. Domain trusts provide a mechanism for a domain to allow access to resources based on the authentication procedures of another domain. Domain trusts allow the users of the trusted domain to access resources in the trusting domain."
     },
     {
       "id": "T1484",
@@ -729,56 +828,64 @@
       "tactics": [
         "privilege-escalation",
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may modify the configuration settings of a domain or identity tenant to evade defenses and/or escalate privileges in centrally managed environments. Such services provide a centralized means of managing identity resources such as devices and accounts, and often include configuration settings that may apply between domains or tenants such as trust relationships, identity syncing, or identity federation."
     },
     {
       "id": "T1485",
       "name": "Data Destruction",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may destroy data and files on specific systems or in large numbers on a network to interrupt availability to systems, services, and network resources. Data destruction is likely to render stored data irrecoverable by forensic techniques through overwriting files or data on local and remote drives."
     },
     {
       "id": "T1486",
       "name": "Data Encrypted for Impact",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may encrypt data on target systems or on large numbers of systems in a network to interrupt availability to system and network resources. They can attempt to render stored data inaccessible by encrypting files or data on local and remote drives and withholding access to a decryption key."
     },
     {
       "id": "T1489",
       "name": "Service Stop",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may stop or disable services on a system to render those services unavailable to legitimate users. Stopping critical services or processes can inhibit or stop response to an incident or aid in the adversary's overall objectives to cause damage to the environment. Adversaries may accomplish this by disabling individual services of high importance to an organization, such as <code>MSExchangeIS</code>, which will make Exchange content inaccessible."
     },
     {
       "id": "T1490",
       "name": "Inhibit System Recovery",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may delete or remove built-in data and turn off services designed to aid in the recovery of a corrupted system to prevent recovery. This may deny access to available backups and recovery options. Operating systems may contain features that can help fix corrupted systems, such as a backup catalog, volume shadow copies, and automatic repair features."
     },
     {
       "id": "T1491",
       "name": "Defacement",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may modify visual content available internally or externally to an enterprise network, thus affecting the integrity of the original content. Reasons for Defacement include delivering messaging, intimidation, or claiming (possibly false) credit for an intrusion. Disturbing or offensive images may be used as a part of Defacement in order to cause user discomfort, or to pressure compliance with accompanying messages."
     },
     {
       "id": "T1495",
       "name": "Firmware Corruption",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may overwrite or corrupt the flash memory contents of system BIOS or other firmware in devices attached to a system in order to render them inoperable or unable to boot, thus denying the availability to use the devices and/or the system. Firmware is software that is loaded and executed from non-volatile memory on hardware devices in order to initialize and manage device functionality. These devices may include the motherboard, hard drive, or video cards."
     },
     {
       "id": "T1496",
       "name": "Resource Hijacking",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may leverage the resources of co-opted systems to complete resource-intensive tasks, which may impact system and/or hosted service availability. Resource hijacking may take a number of different forms."
     },
     {
       "id": "T1497",
@@ -786,119 +893,136 @@
       "tactics": [
         "defense-evasion",
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may employ various means to detect and avoid virtualization and analysis environments. This may include changing behaviors based on the results of checks for the presence of artifacts indicative of a virtual machine environment (VME) or sandbox. If the adversary detects a VME, they may alter their malware to disengage from the victim or conceal the core functions of the implant."
     },
     {
       "id": "T1498",
       "name": "Network Denial of Service",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may perform Network Denial of Service (DoS) attacks to degrade or block the availability of targeted resources to users. Network DoS can be performed by exhausting the network bandwidth services rely on. Example resources include specific websites, email services, DNS, and web-based applications."
     },
     {
       "id": "T1499",
       "name": "Endpoint Denial of Service",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may perform Endpoint Denial of Service (DoS) attacks to degrade or block the availability of services to users. Endpoint DoS can be performed by exhausting the system resources those services are hosted on or exploiting the system to cause a persistent crash condition. Example services include websites, email services, DNS, and web-based applications."
     },
     {
       "id": "T1505",
       "name": "Server Software Component",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may abuse legitimate extensible development features of servers to establish persistent access to systems. Enterprise server applications may include features that allow developers to write and install software or scripts to extend the functionality of the main application. Adversaries may install malicious components to extend and abuse server applications."
     },
     {
       "id": "T1518",
       "name": "Software Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to get a listing of software and software versions that are installed on a system or in a cloud environment. Adversaries may use the information from Software Discovery during automated discovery to shape follow-on behaviors, including whether or not the adversary fully infects the target and/or attempts specific actions."
     },
     {
       "id": "T1525",
       "name": "Implant Internal Image",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may implant cloud or container images with malicious code to establish persistence after gaining access to an environment. Amazon Web Services (AWS) Amazon Machine Images (AMIs), Google Cloud Platform (GCP) Images, and Azure Images as well as popular container runtimes such as Docker can be implanted or backdoored. Unlike Upload Malware, this technique focuses on adversaries implanting an image in a registry within a victim’s environment."
     },
     {
       "id": "T1526",
       "name": "Cloud Service Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "An adversary may attempt to enumerate the cloud services running on a system after gaining access. These methods can differ from platform-as-a-service (PaaS), to infrastructure-as-a-service (IaaS), or software-as-a-service (SaaS). Many services exist throughout the various cloud providers and can include Continuous Integration and Continuous Delivery (CI/CD), Lambda Functions, Entra ID, etc."
     },
     {
       "id": "T1528",
       "name": "Steal Application Access Token",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries can steal application access tokens as a means of acquiring credentials to access remote systems and resources. Application access tokens are used to make authorized API requests on behalf of a user or service and are commonly used as a way to access resources in cloud and container-based applications and software-as-a-service (SaaS)."
     },
     {
       "id": "T1529",
       "name": "System Shutdown/Reboot",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may shut down/reboot systems to interrupt access to, or aid in the destruction of, those systems. Operating systems may contain commands to initiate a shutdown/reboot of a machine or network device. In some cases, these commands may also be used to initiate a shutdown/reboot of a remote computer or network device via Network Device CLI (e.g. <code>reload</code>)."
     },
     {
       "id": "T1530",
       "name": "Data from Cloud Storage",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may access data from cloud storage. Many IaaS providers offer solutions for online data object storage such as Amazon S3, Azure Storage, and Google Cloud Storage."
     },
     {
       "id": "T1531",
       "name": "Account Access Removal",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may interrupt availability of system and network resources by inhibiting access to accounts utilized by legitimate users. Accounts may be deleted, locked, or manipulated (ex: changed credentials, revoked permissions for SaaS platforms such as Sharepoint) to remove access to accounts. Adversaries may also subsequently log off and/or perform a System Shutdown/Reboot to set malicious changes into place."
     },
     {
       "id": "T1534",
       "name": "Internal Spearphishing",
       "tactics": [
         "lateral-movement"
-      ]
+      ],
+      "description": "After they already have access to accounts or systems within the environment, adversaries may use internal spearphishing to gain access to additional information or compromise other users within the same organization. Internal spearphishing is multi-staged campaign where a legitimate account is initially compromised either by controlling the user's device or by compromising the account credentials of the user."
     },
     {
       "id": "T1535",
       "name": "Unused/Unsupported Cloud Regions",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may create cloud instances in unused geographic service regions in order to evade detection. Access is usually obtained through compromising accounts used to manage cloud infrastructure. Cloud service providers often provide infrastructure throughout the world in order to improve performance, provide redundancy, and allow customers to meet compliance requirements."
     },
     {
       "id": "T1537",
       "name": "Transfer Data to Cloud Account",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may exfiltrate data by transferring the data, including through sharing/syncing and creating backups of cloud environments, to another cloud account they control on the same service. A defender who is monitoring for large transfers to outside the cloud environment through normal file transfers or over command and control channels may not be watching for data transfers to another account within the same cloud provider."
     },
     {
       "id": "T1538",
       "name": "Cloud Service Dashboard",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "An adversary may use a cloud service dashboard GUI with stolen credentials to gain useful information from an operational cloud environment, such as specific services, resources, and features. For example, the GCP Command Center can be used to view all assets, review findings of potential security risks, and run additional queries, such as finding public IP addresses and open ports."
     },
     {
       "id": "T1539",
       "name": "Steal Web Session Cookie",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "An adversary may steal web application or service session cookies and use them to gain access to web applications or Internet services as an authenticated user without needing credentials. Web applications and services often use session cookies as an authentication token after a user has authenticated to a website. Cookies are often valid for an extended period of time, even if the web application is not actively used."
     },
     {
       "id": "T1542",
       "name": "Pre-OS Boot",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may abuse Pre-OS Boot mechanisms as a way to establish persistence on a system. During the booting process of a computer, firmware and various startup services are loaded before the operating system. These programs control flow of execution before the operating system takes control."
     },
     {
       "id": "T1543",
@@ -906,7 +1030,8 @@
       "tactics": [
         "persistence",
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may create or modify system-level processes to repeatedly execute malicious payloads as part of persistence. When operating systems boot up, they can start processes that perform background system functions. On Windows and Linux, these system processes are referred to as services. On macOS, launchd processes known as Launch Daemon and Launch Agent are run to finish system initialization and load user specific parameters."
     },
     {
       "id": "T1546",
@@ -914,7 +1039,8 @@
       "tactics": [
         "persistence",
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may establish persistence and/or elevate privileges using system mechanisms that trigger execution based on specific events. Various operating systems have means to monitor and subscribe to events such as logons or other user activity such as running specific applications/binaries. Cloud environments may also support various functions and services that monitor and can be invoked in response to specific cloud events."
     },
     {
       "id": "T1547",
@@ -922,7 +1048,8 @@
       "tactics": [
         "persistence",
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may configure system settings to automatically execute a program during system boot or logon to maintain persistence or gain higher-level privileges on compromised systems. Operating systems may have mechanisms for automatically running a program on system boot or account logon."
     },
     {
       "id": "T1548",
@@ -930,7 +1057,8 @@
       "tactics": [
         "privilege-escalation",
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may circumvent mechanisms designed to control privilege elevation to gain higher-level permissions. Most modern systems contain native elevation control mechanisms that are intended to limit privileges that a user can perform on a machine. Authorization has to be granted to specific users in order to perform tasks that can be considered of higher risk."
     },
     {
       "id": "T1550",
@@ -939,28 +1067,32 @@
         "defense-evasion",
         "lateral-movement",
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may use alternate authentication material, such as password hashes, Kerberos tickets, and application access tokens, in order to move laterally within an environment and bypass normal system access controls. Authentication processes generally require a valid identity (e.g., username) along with one or more authentication factors (e.g., password, pin, physical smart card, token generator, etc.)."
     },
     {
       "id": "T1552",
       "name": "Unsecured Credentials",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may search compromised systems to find and obtain insecurely stored credentials. These credentials can be stored and/or misplaced in many locations on a system, including plaintext files (e.g. Shell History), operating system or application-specific repositories (e.g. Credentials in Registry), or other specialized files/artifacts (e.g. Private Keys)."
     },
     {
       "id": "T1554",
       "name": "Compromise Client Software Binary",
       "tactics": [
         "persistence"
-      ]
+      ],
+      "description": "Adversaries may modify host software binaries to establish persistent access to systems. Software binaries/executables provide a wide range of system commands or services, programs, and libraries. Common software binaries are SSH clients, FTP clients, email clients, web browsers, and many other user or server applications. Adversaries may establish persistence through modifications to host software binaries."
     },
     {
       "id": "T1555",
       "name": "Credentials from Password Stores",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may search for common password storage locations to obtain user credentials. Passwords are stored in several places on a system, depending on the operating system or application holding the credentials. There are also specific applications and services that store passwords to make them easier for users to manage and maintain, such as password managers and cloud secrets vaults."
     },
     {
       "id": "T1556",
@@ -969,7 +1101,8 @@
         "persistence",
         "defense-evasion",
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may modify authentication mechanisms and processes to access user credentials or enable otherwise unwarranted access to accounts."
     },
     {
       "id": "T1557",
@@ -977,119 +1110,136 @@
       "tactics": [
         "credential-access",
         "collection"
-      ]
+      ],
+      "description": "Adversaries may attempt to position themselves between two or more networked devices using an adversary-in-the-middle (AiTM) technique to support follow-on behaviors such as Network Sniffing, Transmitted Data Manipulation, or replay attacks (Exploitation for Credential Access). By abusing features of common networking protocols that can determine the flow of network traffic (e.g."
     },
     {
       "id": "T1558",
       "name": "Steal or Forge Kerberos Tickets",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may attempt to subvert Kerberos authentication by stealing or forging Kerberos tickets to enable Pass the Ticket. Kerberos is an authentication protocol widely used in modern Windows domain environments. In Kerberos environments, referred to as “realms”, there are three basic participants: client, service, and Key Distribution Center (KDC)."
     },
     {
       "id": "T1559",
       "name": "Inter-Process Communication",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "Adversaries may abuse inter-process communication (IPC) mechanisms for local code or command execution. IPC is typically used by processes to share data, communicate with each other, or synchronize execution. IPC is also commonly used to avoid situations such as deadlocks, which occur when processes are stuck in a cyclic waiting pattern. Adversaries may abuse IPC to execute arbitrary code or commands."
     },
     {
       "id": "T1560",
       "name": "Archive Collected Data",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "An adversary may compress and/or encrypt data that is collected prior to exfiltration. Compressing the data can help to obfuscate the collected data and minimize the amount of data sent over the network. Encryption can be used to hide information that is being exfiltrated from detection or make exfiltration less conspicuous upon inspection by a defender."
     },
     {
       "id": "T1561",
       "name": "Disk Wipe",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may wipe or corrupt raw disk data on specific systems or in large numbers in a network to interrupt availability to system and network resources. With direct write access to a disk, adversaries may attempt to overwrite portions of disk data. Adversaries may opt to wipe arbitrary portions of disk data and/or wipe disk structures like the master boot record (MBR). A complete wipe of all disk sectors may be attempted."
     },
     {
       "id": "T1562",
       "name": "Impair Defenses",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may maliciously modify components of a victim environment in order to hinder or disable defensive mechanisms. This not only involves impairing preventative defenses, such as firewalls and anti-virus, but also detection capabilities that defenders can use to audit activity and identify malicious behavior. This may also span both native defenses as well as supplemental capabilities installed by users and administrators."
     },
     {
       "id": "T1563",
       "name": "Remote Service Session Hijacking",
       "tactics": [
         "lateral-movement"
-      ]
+      ],
+      "description": "Adversaries may take control of preexisting sessions with remote services to move laterally in an environment. Users may use valid credentials to log into a service specifically designed to accept remote connections, such as telnet, SSH, and RDP. When a user logs into a service, a session will be established that will allow them to maintain a continuous interaction with that service. Adversaries may commandeer these sessions to carry out actions on remote systems."
     },
     {
       "id": "T1564",
       "name": "Hide Artifacts",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may attempt to hide artifacts associated with their behaviors to evade detection. Operating systems may have features to hide various artifacts, such as important system files and administrative task execution, to avoid disrupting user work environments and prevent users from changing files or features on the system. Adversaries may abuse these features to hide artifacts such as files, directories, user accounts, or other system activity to evade detection."
     },
     {
       "id": "T1565",
       "name": "Data Manipulation",
       "tactics": [
         "impact"
-      ]
+      ],
+      "description": "Adversaries may insert, delete, or manipulate data in order to influence external outcomes or hide activity, thus threatening the integrity of the data. By manipulating data, adversaries may attempt to affect a business process, organizational understanding, or decision making. The type of modification and the impact it will have depends on the target application and process as well as the goals and objectives of the adversary."
     },
     {
       "id": "T1566",
       "name": "Phishing",
       "tactics": [
         "initial-access"
-      ]
+      ],
+      "description": "Adversaries may send phishing messages to gain access to victim systems. All forms of phishing are electronically delivered social engineering. Phishing can be targeted, known as spearphishing. In spearphishing, a specific individual, company, or industry will be targeted by the adversary. More generally, adversaries can conduct non-targeted phishing, such as in mass malware spam campaigns."
     },
     {
       "id": "T1567",
       "name": "Exfiltration Over Web Service",
       "tactics": [
         "exfiltration"
-      ]
+      ],
+      "description": "Adversaries may use an existing, legitimate external Web service to exfiltrate data rather than their primary command and control channel. Popular Web services acting as an exfiltration mechanism may give a significant amount of cover due to the likelihood that hosts within a network are already communicating with them prior to compromise. Firewall rules may also already exist to permit traffic to these services."
     },
     {
       "id": "T1568",
       "name": "Dynamic Resolution",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may dynamically establish connections to command and control infrastructure to evade common detections and remediations. This may be achieved by using malware that shares a common algorithm with the infrastructure the adversary uses to receive the malware's communications. These calculations can be used to dynamically adjust parameters such as the domain name, IP address, or port number the malware uses for command and control."
     },
     {
       "id": "T1569",
       "name": "System Services",
       "tactics": [
         "execution"
-      ]
+      ],
+      "description": "Adversaries may abuse system services or daemons to execute commands or programs. Adversaries can execute malicious content by interacting with or creating services either locally or remotely. Many services are set to run at boot, which can aid in achieving persistence (Create or Modify System Process), but adversaries can also abuse services for one-time or temporary execution."
     },
     {
       "id": "T1570",
       "name": "Lateral Tool Transfer",
       "tactics": [
         "lateral-movement"
-      ]
+      ],
+      "description": "Adversaries may transfer tools or other files between systems in a compromised environment. Once brought into the victim environment (i.e., Ingress Tool Transfer) files may then be copied from one system to another to stage adversary tools or other files over the course of an operation."
     },
     {
       "id": "T1571",
       "name": "Non-Standard Port",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may communicate using a protocol and port pairing that are typically not associated (for example, HTTPS over port 8088 or port 587 as opposed to the traditional port 443). Adversaries may make changes to the standard port used by a protocol to bypass filtering or muddle analysis/parsing of network data. Adversaries may also make changes to victim systems to abuse non-standard ports."
     },
     {
       "id": "T1572",
       "name": "Protocol Tunneling",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may tunnel network communications to and from a victim system within a separate protocol to avoid detection/network filtering and/or enable access to otherwise unreachable systems. Tunneling involves explicitly encapsulating a protocol within another. This behavior may conceal malicious traffic by blending in with existing traffic and/or provide an outer layer of encryption (similar to a VPN)."
     },
     {
       "id": "T1573",
       "name": "Encrypted Channel",
       "tactics": [
         "command-and-control"
-      ]
+      ],
+      "description": "Adversaries may employ an encryption algorithm to conceal command and control traffic rather than relying on any inherent protections provided by a communication protocol. Despite the use of a secure algorithm, these implementations may be vulnerable to reverse engineering if secret keys are encoded and/or generated within malware samples/configuration files."
     },
     {
       "id": "T1574",
@@ -1098,217 +1248,248 @@
         "persistence",
         "privilege-escalation",
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may execute their own malicious payloads by hijacking the way operating systems run programs. Hijacking execution flow can be for the purposes of persistence, since this hijacked execution may reoccur over time. Adversaries may also use these mechanisms to elevate privileges or evade defenses, such as application control or other restrictions on execution."
     },
     {
       "id": "T1578",
       "name": "Modify Cloud Compute Infrastructure",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "An adversary may attempt to modify a cloud account's compute service infrastructure to evade defenses. A modification to the compute service infrastructure can include the creation, deletion, or modification of one or more components such as compute instances, virtual machines, and snapshots. Permissions gained from the modification of infrastructure components may bypass restrictions that prevent access to existing infrastructure."
     },
     {
       "id": "T1580",
       "name": "Cloud Infrastructure Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "An adversary may attempt to discover infrastructure and resources that are available within an infrastructure-as-a-service (IaaS) environment. This includes compute service resources such as instances, virtual machines, and snapshots as well as resources of other services including the storage and database services. Cloud providers offer methods such as APIs and commands issued through CLIs to serve information about infrastructure."
     },
     {
       "id": "T1583",
       "name": "Acquire Infrastructure",
       "tactics": [
         "resource-development"
-      ]
+      ],
+      "description": "Adversaries may buy, lease, rent, or obtain infrastructure that can be used during targeting. A wide variety of infrastructure exists for hosting and orchestrating adversary operations. Infrastructure solutions include physical or cloud servers, domains, and third-party web services. Some infrastructure providers offer free trial periods, enabling infrastructure acquisition at limited to no cost. Additionally, botnets are available for rent or purchase."
     },
     {
       "id": "T1584",
       "name": "Compromise Infrastructure",
       "tactics": [
         "resource-development"
-      ]
+      ],
+      "description": "Adversaries may compromise third-party infrastructure that can be used during targeting. Infrastructure solutions include physical or cloud servers, domains, network devices, and third-party web and DNS services. Instead of buying, leasing, or renting infrastructure an adversary may compromise infrastructure and use it during other phases of the adversary lifecycle. Additionally, adversaries may compromise numerous machines to form a botnet they can leverage."
     },
     {
       "id": "T1585",
       "name": "Establish Accounts",
       "tactics": [
         "resource-development"
-      ]
+      ],
+      "description": "Adversaries may create and cultivate accounts with services that can be used during targeting. Adversaries can create accounts that can be used to build a persona to further operations. Persona development consists of the development of public information, presence, history and appropriate affiliations."
     },
     {
       "id": "T1586",
       "name": "Compromise Accounts",
       "tactics": [
         "resource-development"
-      ]
+      ],
+      "description": "Adversaries may compromise accounts with services that can be used during targeting. For operations incorporating social engineering, the utilization of an online persona may be important. Rather than creating and cultivating accounts (i.e. Establish Accounts), adversaries may compromise existing accounts. Utilizing an existing persona may engender a level of trust in a potential victim if they have a relationship, or knowledge of, the compromised persona."
     },
     {
       "id": "T1587",
       "name": "Develop Capabilities",
       "tactics": [
         "resource-development"
-      ]
+      ],
+      "description": "Adversaries may build capabilities that can be used during targeting. Rather than purchasing, freely downloading, or stealing capabilities, adversaries may develop their own capabilities in-house. This is the process of identifying development requirements and building solutions such as malware, exploits, and self-signed certificates. Adversaries may develop capabilities to support their operations throughout numerous phases of the adversary lifecycle."
     },
     {
       "id": "T1588",
       "name": "Obtain Capabilities",
       "tactics": [
         "resource-development"
-      ]
+      ],
+      "description": "Adversaries may buy and/or steal capabilities that can be used during targeting. Rather than developing their own capabilities in-house, adversaries may purchase, freely download, or steal them. Activities may include the acquisition of malware, software (including licenses), exploits, certificates, and information relating to vulnerabilities. Adversaries may obtain capabilities to support their operations throughout numerous phases of the adversary lifecycle."
     },
     {
       "id": "T1589",
       "name": "Gather Victim Identity Information",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may gather information about the victim's identity that can be used during targeting. Information about identities may include a variety of details, including personal data (ex: employee names, email addresses, security question responses, etc.) as well as sensitive details such as credentials or multi-factor authentication (MFA) configurations. Adversaries may gather this information in various ways, such as direct elicitation via Phishing for Information."
     },
     {
       "id": "T1590",
       "name": "Gather Victim Network Information",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may gather information about the victim's networks that can be used during targeting. Information about networks may include a variety of details, including administrative data (ex: IP ranges, domain names, etc.) as well as specifics regarding its topology and operations. Adversaries may gather this information in various ways, such as direct collection actions via Active Scanning or Phishing for Information."
     },
     {
       "id": "T1591",
       "name": "Gather Victim Org Information",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may gather information about the victim's organization that can be used during targeting. Information about an organization may include a variety of details, including the names of divisions/departments, specifics of business operations, as well as the roles and responsibilities of key employees. Adversaries may gather this information in various ways, such as direct elicitation via Phishing for Information."
     },
     {
       "id": "T1592",
       "name": "Gather Victim Host Information",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may gather information about the victim's hosts that can be used during targeting. Information about hosts may include a variety of details, including administrative data (ex: name, assigned IP, functionality, etc.) as well as specifics regarding its configuration (ex: operating system, language, etc.). Adversaries may gather this information in various ways, such as direct collection actions via Active Scanning or Phishing for Information."
     },
     {
       "id": "T1593",
       "name": "Search Open Websites/Domains",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may search freely available websites and/or domains for information about victims that can be used during targeting. Information about victims may be available in various online sites, such as social media, news sites, or those hosting information about business operations such as hiring or requested/rewarded contracts. Adversaries may search in different online sites depending on what information they seek to gather."
     },
     {
       "id": "T1594",
       "name": "Search Victim-Owned Websites",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may search websites owned by the victim for information that can be used during targeting. Victim-owned websites may contain a variety of details, including names of departments/divisions, physical locations, and data about key employees such as names, roles, and contact info (ex: Email Addresses). These sites may also have details highlighting business operations and relationships. Adversaries may search victim-owned websites to gather actionable information."
     },
     {
       "id": "T1595",
       "name": "Active Scanning",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may execute active reconnaissance scans to gather information that can be used during targeting. Active scans are those where the adversary probes victim infrastructure via network traffic, as opposed to other forms of reconnaissance that do not involve direct interaction. Adversaries may perform different forms of active scanning depending on what information they seek to gather."
     },
     {
       "id": "T1596",
       "name": "Search Open Technical Databases",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may search freely available technical databases for information about victims that can be used during targeting. Information about victims may be available in online databases and repositories, such as registrations of domains/certificates as well as public collections of network data/artifacts gathered from traffic and/or scans. Adversaries may search in different open databases depending on what information they seek to gather."
     },
     {
       "id": "T1597",
       "name": "Search Closed Sources",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may search and gather information about victims from closed (e.g., paid, private, or otherwise not freely available) sources that can be used during targeting. Information about victims may be available for purchase from reputable private sources and databases, such as paid subscriptions to feeds of technical/threat intelligence data. Adversaries may also purchase information from less-reputable sources such as dark web or cybercrime blackmarkets."
     },
     {
       "id": "T1598",
       "name": "Phishing for Information",
       "tactics": [
         "reconnaissance"
-      ]
+      ],
+      "description": "Adversaries may send phishing messages to elicit sensitive information that can be used during targeting. Phishing for information is an attempt to trick targets into divulging information, frequently credentials or other actionable information. Phishing for information is different from Phishing in that the objective is gathering data from the victim rather than executing malicious code. All forms of phishing are electronically delivered social engineering."
     },
     {
       "id": "T1599",
       "name": "Network Boundary Bridging",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may bridge network boundaries by compromising perimeter network devices or internal devices responsible for network segmentation. Breaching these devices may enable an adversary to bypass restrictions on traffic routing that otherwise separate trusted and untrusted networks. Devices such as routers and firewalls can be used to create boundaries between trusted and untrusted networks."
     },
     {
       "id": "T1601",
       "name": "Modify System Image",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may make changes to the operating system of embedded network devices to weaken defenses and provide new capabilities for themselves. On such devices, the operating systems are typically monolithic and most of the device functionality and capabilities are contained within a single file. To change the operating system, the adversary typically only needs to affect this one file, replacing or modifying it."
     },
     {
       "id": "T1602",
       "name": "Data from Configuration Repository",
       "tactics": [
         "collection"
-      ]
+      ],
+      "description": "Adversaries may collect data related to managed devices from configuration repositories. Configuration repositories are used by management systems in order to configure, manage, and control data on remote systems. Configuration repositories may also facilitate remote access and administration of devices. Adversaries may target these repositories in order to collect large quantities of sensitive system administration data."
     },
     {
       "id": "T1606",
       "name": "Forge Web Credentials",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may forge credential materials that can be used to gain access to web applications or Internet services. Web applications and services (hosted in cloud SaaS environments or on-premise servers) often use session cookies, tokens, or other materials to authenticate and authorize user access. Adversaries may generate these credential materials in order to gain access to web resources."
     },
     {
       "id": "T1608",
       "name": "Stage Capabilities",
       "tactics": [
         "resource-development"
-      ]
+      ],
+      "description": "Adversaries may upload, install, or otherwise set up capabilities that can be used during targeting. To support their operations, an adversary may need to take capabilities they developed (Develop Capabilities) or obtained (Obtain Capabilities) and stage them on infrastructure under their control."
     },
     {
       "id": "T1611",
       "name": "Escape to Host",
       "tactics": [
         "privilege-escalation"
-      ]
+      ],
+      "description": "Adversaries may break out of a container or virtualized environment to gain access to the underlying host. This can allow an adversary access to other containerized or virtualized resources from the host level or to the host itself. In principle, containerized / virtualized resources should provide a clear separation of application functionality and be isolated from the host environment. There are multiple ways an adversary may escape from a container to a host environment."
     },
     {
       "id": "T1612",
       "name": "Build Image on Host",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may build a container image directly on a host to bypass defenses that monitor for the retrieval of malicious images from a public registry. A remote <code>build</code> request may be sent to the Docker API that includes a Dockerfile that pulls a vanilla base image, such as alpine, from a public or local registry and then builds a custom image upon it."
     },
     {
       "id": "T1613",
       "name": "Container and Resource Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may attempt to discover containers and other resources that are available within a containers environment. Other resources may include images, deployments, pods, nodes, and other information such as the status of a cluster. These resources can be viewed within web applications such as the Kubernetes dashboard or can be queried via the Docker and Kubernetes APIs."
     },
     {
       "id": "T1614",
       "name": "System Location Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may gather information in an attempt to calculate the geographical location of a victim host. Adversaries may use the information from System Location Discovery during automated discovery to shape follow-on behaviors, including whether or not the adversary fully infects the target and/or attempts specific actions. Adversaries may attempt to infer the location of a system using various system checks, such as time zone, keyboard layout, and/or language settings."
     },
     {
       "id": "T1619",
       "name": "Cloud Storage Object Discovery",
       "tactics": [
         "discovery"
-      ]
+      ],
+      "description": "Adversaries may enumerate objects in cloud storage infrastructure. Adversaries may use this information during automated discovery to shape follow-on behaviors, including requesting all or specific objects from cloud storage. Similar to File and Directory Discovery on a local host, after identifying available storage services (i.e. Cloud Infrastructure Discovery) adversaries may access the contents/objects stored in cloud infrastructure."
     },
     {
       "id": "T1621",
       "name": "Multi-Factor Authentication Request Generation",
       "tactics": [
         "credential-access"
-      ]
+      ],
+      "description": "Adversaries may attempt to bypass multi-factor authentication (MFA) mechanisms and gain access to accounts by generating MFA requests sent to users. Adversaries in possession of credentials to Valid Accounts may be unable to complete the login process if they lack access to the 2FA or MFA mechanisms required as an additional credential and security control."
     },
     {
       "id": "T1622",
       "name": "Debugger Evasion",
       "tactics": [
         "defense-evasion"
-      ]
+      ],
+      "description": "Adversaries may employ various means to detect and avoid debuggers. Debuggers are typically used by defenders to trace and/or analyze the execution of potential malware payloads. Debugger evasion may include changing behaviors based on the results of the checks for the presence of artifacts indicative of a debugged environment."
     }
   ]
 }

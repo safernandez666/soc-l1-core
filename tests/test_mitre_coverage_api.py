@@ -61,3 +61,22 @@ def test_matrix_endpoint_serves_the_static_reference_file_as_is(api_test_client)
     by_id = {t["id"]: t for t in body["techniques"]}
     assert by_id["T1110"]["name"] == "Brute Force"
     assert by_id["T1110"]["tactics"] == ["credential-access"]
+
+
+def test_matrix_techniques_carry_a_real_mitre_description(api_test_client):
+    """Techniques now carry a short synopsis sourced from MITRE's own public
+    STIX data (see data/mitre_attack_matrix.json), used by the Kanban/matrix
+    technique detail panel in mitre.html. Not fabricated, not a citation/
+    markdown leftover."""
+    resp = api_test_client.get("/mitre/matrix")
+    body = resp.json()
+    techniques = body["techniques"]
+
+    with_description = [t for t in techniques if t.get("description")]
+    # All 181 known techniques matched MITRE's dataset at enrichment time.
+    assert len(with_description) == len(techniques)
+
+    sample = next(t for t in techniques if t["id"] == "T1110")
+    assert "(Citation:" not in sample["description"]
+    assert "](http" not in sample["description"]
+    assert len(sample["description"]) > 20
