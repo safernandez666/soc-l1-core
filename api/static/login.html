@@ -7,34 +7,40 @@
 <title>SOC L1 — Ingresar</title>
 <meta name="theme-color" content="#0a0a0a">
 <link rel="stylesheet" href="/static/tailwind.css">
+<script>try{if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
 <style>
-  /* Página sin sidebar: el único layout propio de esta pantalla. Va como CSS
-     plano (igual que los bloques <style> del resto de las páginas) para no
-     depender de recompilar tailwind.css por una sola vista. Los colores salen
-     de los MISMOS tokens que usa el panel (--color-brand/gray/error), así el
-     login no se va de la paleta cuando la paleta cambie. */
-  body { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-  .login-card {
-    width: 100%; max-width: 400px;
-    background: var(--color-white);
-    border: 1px solid var(--color-gray-200);
-    border-radius: 16px;
-    padding: 32px 28px;
-    box-shadow: 0 12px 32px rgba(16, 24, 40, .08);
+  /* Layout split-screen (panel de login a la izquierda, marca a la derecha),
+     inspirado en la referencia pedida por el usuario -- pero sin "Sign in
+     with Google/X" (no existe ese SSO acá) ni "Sign Up" (modo básico es un
+     único operador, no hay auto-registro) ni "Forgot password" (no hay flujo
+     de reset todavía, es un pendiente aparte). Va como CSS plano (igual que
+     el resto de las páginas) para no depender de recompilar tailwind.css por
+     una sola vista. Los colores salen de los MISMOS tokens que usa el panel. */
+  body { min-height: 100dvh; display: flex; }
+  .login-split { display: flex; width: 100%; min-height: 100dvh; }
+  .login-form-side {
+    flex: 1 1 480px; display: flex; align-items: center; justify-content: center;
+    padding: 24px; min-width: 0;
   }
-  [data-theme="dark"] .login-card {
-    background: var(--color-gray-dark);
-    border-color: var(--color-gray-800);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
-  }
-  .login-brand { display: flex; justify-content: center; margin-bottom: 18px; }
-  .login-brand .brand-platform { font-size: 20px; }
-  .login-title { text-align: center; font-size: 15px; font-weight: 600; color: var(--color-gray-800); }
+  .login-card { width: 100%; max-width: 380px; }
+  .login-brand { display: flex; justify-content: flex-start; margin-bottom: 28px; }
+  .login-brand .brand-platform { font-size: 18px; }
+  .login-title { font-size: 22px; font-weight: 700; color: var(--color-gray-800); }
   [data-theme="dark"] .login-title { color: var(--color-white); }
-  .login-sub { margin: 4px 0 22px; text-align: center; font-size: 13px; color: var(--color-gray-500); }
+  .login-sub { margin: 6px 0 26px; font-size: 13.5px; color: var(--color-gray-500); }
   /* El .form-row del panel es horizontal (campos uno al lado del otro); acá
      los campos van apilados y a todo el ancho. */
-  .login-card .form-row { display: block; margin-bottom: 14px; }
+  .login-card .form-row { display: block; margin-bottom: 16px; }
+  .login-card .form-row label { font-size: 13px; font-weight: 500; color: var(--color-gray-700); display: block; margin-bottom: 6px; }
+  [data-theme="dark"] .login-card .form-row label { color: var(--color-gray-200); }
+  .login-password-wrap { position: relative; }
+  .login-password-wrap input { width: 100%; padding-right: 40px; }
+  .login-eye {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; cursor: pointer; color: var(--color-gray-400);
+    display: flex; padding: 4px;
+  }
+  .login-eye:hover { color: var(--color-gray-600); }
   .login-card .btn { width: 100%; padding-block: 11px; font-size: 14px; }
   .login-mode { margin-top: 20px; text-align: center; font-size: 11.5px; color: var(--color-gray-400); }
   .spinner {
@@ -43,9 +49,33 @@
     border-radius: 9999px; animation: login-spin .6s linear infinite;
   }
   @keyframes login-spin { to { transform: rotate(360deg); } }
+
+  /* Panel de marca: el mismo verde-lima/negro que ya es la identidad de este
+     producto en dark mode (api/tailwind/input.css), no el índigo de la
+     referencia -- un login no debería tener una paleta propia distinta del
+     resto del producto. */
+  .login-brand-side {
+    flex: 1 1 480px; display: none; position: relative; overflow: hidden;
+    background: var(--color-gray-900); color: var(--color-white);
+    align-items: center; justify-content: center; text-align: center;
+  }
+  .login-brand-side::before {
+    content: ""; position: absolute; inset: 0;
+    background-image: linear-gradient(var(--color-gray-800) 1px, transparent 1px),
+      linear-gradient(90deg, var(--color-gray-800) 1px, transparent 1px);
+    background-size: 56px 56px; opacity: .5;
+    mask-image: radial-gradient(circle at center, black 0%, transparent 75%);
+  }
+  .login-brand-side .inner { position: relative; z-index: 1; padding: 32px; }
+  .login-brand-side .shield { width: 40px; height: 40px; }
+  .login-brand-side .brand-name { font-size: 26px; font-weight: 700; margin-top: 14px; }
+  .login-brand-side .brand-tag { margin-top: 10px; font-size: 14px; color: var(--color-gray-300); max-width: 320px; }
+  @media (min-width: 900px) { .login-brand-side { display: flex; } }
 </style>
 </head>
 <body>
+<div class="login-split">
+<div class="login-form-side">
 <main class="login-card">
   <div class="login-brand">
     <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
@@ -65,8 +95,13 @@
     </div>
     <div class="form-row">
       <label for="password">Contraseña</label>
-      <input type="password" id="password" name="password" required
-             autocomplete="current-password" placeholder="••••••••">
+      <div class="login-password-wrap">
+        <input type="password" id="password" name="password" required
+               autocomplete="current-password" placeholder="••••••••">
+        <button type="button" class="login-eye" id="togglePw" onclick="togglePassword()" aria-label="Mostrar contraseña" title="Mostrar contraseña">
+          <svg id="eyeIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
     </div>
     <button type="submit" id="btn" class="btn btn-primary">Ingresar</button>
   </form>
@@ -78,8 +113,30 @@
   <div class="error" id="error" role="alert" aria-live="assertive" hidden></div>
   <p class="login-mode" id="authMode"></p>
 </main>
+</div>
+<div class="login-brand-side" aria-hidden="true">
+  <div class="inner">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div class="brand-name">SOC <b>L1</b></div>
+    <p class="brand-tag">Triaje, enriquecimiento y respuesta a incidentes, con un humano en el medio de cada acción destructiva.</p>
+  </div>
+</div>
+</div>
 
 <script>
+var EYE_OPEN = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+var EYE_OFF = '<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
+function togglePassword() {
+  var input = document.getElementById('password');
+  var icon = document.getElementById('eyeIcon');
+  var btn = document.getElementById('togglePw');
+  var toText = input.type === 'password';
+  input.type = toText ? 'text' : 'password';
+  icon.innerHTML = toText ? EYE_OFF : EYE_OPEN;
+  var label = toText ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('title', label);
+}
 var loginUrl = '/auth/login';
 var HOME = '/static/dashboard.html';
 

@@ -44,6 +44,39 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
   var BELL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+  var SUN_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+  var MOON_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+  /* Tema claro/oscuro, mismo patrón de persistencia que nav-collapsed: el
+     <head> de cada página (y de login.html) ya restaura `soc.theme` antes del
+     primer paint -- acá sólo el botón que lo cambia y vuelve a guardar. */
+  var THEME_KEY = "soc.theme";
+
+  function isDark() {
+    return document.documentElement.getAttribute("data-theme") === "dark";
+  }
+
+  function applyThemeButton(btn) {
+    btn.innerHTML = isDark() ? SUN_ICON : MOON_ICON;
+    var label = isDark() ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+  }
+
+  function toggleTheme(btn) {
+    var dark = !isDark();
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    try {
+      localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+    } catch (e) {
+      /* localStorage no disponible: el toggle sigue funcionando en memoria,
+         simplemente no sobrevive a la próxima página. */
+    }
+    if (btn) applyThemeButton(btn);
+  }
+  window.toggleTheme = toggleTheme;
 
   function init() {
     var sidebar = document.querySelector(".sidebar");
@@ -151,6 +184,12 @@
     var actions = document.createElement("div");
     actions.className = "topbar-actions";
 
+    var themeBtn = document.createElement("button");
+    themeBtn.type = "button";
+    themeBtn.className = "topbar-theme-btn";
+    applyThemeButton(themeBtn);
+    themeBtn.addEventListener("click", function () { toggleTheme(themeBtn); });
+
     var bell = document.createElement("a");
     bell.className = "topbar-bell";
     bell.href = "/static/incidents.html";
@@ -161,6 +200,7 @@
     var userSlot = document.createElement("div");
     userSlot.className = "topbar-user";
 
+    actions.appendChild(themeBtn);
     actions.appendChild(bell);
     actions.appendChild(userSlot);
     bar.appendChild(search);
@@ -230,13 +270,18 @@
         // ejecutan de verdad, la sesión no puede ser anónima para el que la
         // usa: el nombre de arriba es el que va a quedar en la auditoría.
         var meta = ROLES[rol] || { texto: rol, ayuda: "" };
-        var caja = document.createElement("div");
-        caja.id = "userBox";
-        caja.className = "user-box";
-
         var nombre = (u.name || "").trim();
         var cuenta = (u.username || "").trim();
         var inicial = (nombre || cuenta || "?").trim().charAt(0).toUpperCase();
+
+        // El trigger es un <button>, no un <div>: abre/cierra el menú, así
+        // que necesita ser enfocable y anunciarse como tal.
+        var caja = document.createElement("button");
+        caja.type = "button";
+        caja.id = "userBox";
+        caja.className = "user-box";
+        caja.setAttribute("aria-haspopup", "true");
+        caja.setAttribute("aria-expanded", "false");
 
         var av = document.createElement("span");
         av.className = "user-avatar";
@@ -262,11 +307,73 @@
         datos.appendChild(b);
         caja.appendChild(av);
         caja.appendChild(datos);
+
+        var menu = buildUserMenu(nombre || cuenta, cuenta, meta.texto);
+        caja.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var abierto = menu.classList.toggle("open");
+          caja.setAttribute("aria-expanded", abierto ? "true" : "false");
+        });
+        document.addEventListener("click", function () {
+          menu.classList.remove("open");
+          caja.setAttribute("aria-expanded", "false");
+        });
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") {
+            menu.classList.remove("open");
+            caja.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        var wrap = document.createElement("div");
+        wrap.className = "user-menu-wrap";
+        wrap.appendChild(caja);
+        wrap.appendChild(menu);
         // Va en la topbar (ver buildTopbar()), no en el sidebar: así no se
         // duplica la identidad en dos lugares de la pantalla.
-        slot.appendChild(caja);
+        slot.appendChild(wrap);
       })
       .catch(function () { /* el panel funciona igual sin esto */ });
+  }
+
+  var MENU_ICONS = {
+    perfil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+    config: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    idioma: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+    salir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+  };
+
+  /* Menú del usuario. Cada ítem es real o está explícitamente marcado como lo
+     que es -- nada que parezca funcionar y no haga nada:
+     - "Editar perfil": enlace a profile.html, una vista de sólo lectura (no
+       hay edición de cuenta en modo básico -- un único operador compartido).
+     - "Configuración de la cuenta": reusa config.html, que ya existe.
+     - "Idioma": informativo, no un selector -- el panel sólo existe en
+       español hoy; fingir que cambia algo sería peor que no tenerlo.
+     - "Soporte" NO se incluye: no hay canal de soporte real todavía.
+     - "Cerrar sesión": pega contra /auth/logout (Fase 1, ya portado). */
+  function buildUserMenu(nombre, cuenta, rolTexto) {
+    var menu = document.createElement("div");
+    menu.className = "user-menu";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML =
+      '<div class="user-menu-head">' +
+        '<div class="user-menu-name">' + escapeHtml(nombre) + '</div>' +
+        '<div class="user-menu-sub">' + escapeHtml(cuenta) + ' · ' + escapeHtml(rolTexto) + '</div>' +
+      '</div>' +
+      '<a class="user-menu-item" href="/static/profile.html" role="menuitem">' + MENU_ICONS.perfil + '<span>Editar perfil</span></a>' +
+      '<a class="user-menu-item" href="/static/config.html" role="menuitem">' + MENU_ICONS.config + '<span>Configuración de la cuenta</span></a>' +
+      '<div class="user-menu-item user-menu-static" role="menuitem" aria-disabled="true" title="El panel sólo está disponible en español por ahora.">' +
+        MENU_ICONS.idioma + '<span>Idioma</span><span class="user-menu-value">Español</span>' +
+      '</div>' +
+      '<a class="user-menu-item user-menu-danger" href="/auth/logout" role="menuitem">' + MENU_ICONS.salir + '<span>Cerrar sesión</span></a>';
+    return menu;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
   }
 
   function initAll() {

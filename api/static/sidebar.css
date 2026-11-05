@@ -365,8 +365,94 @@ html.role-readonly [data-requires-admin] { display: none !important; }
 }
 .topbar-bell-badge[hidden] { display: none; }
 
+/* Mismo tamaño/forma que .topbar-bell -- un <button>, no un <a>, pero debe
+   leerse como el mismo tipo de control en la fila de acciones. */
+.topbar-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg, 8px);
+  background: none;
+  color: var(--color-gray-500);
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
+}
+.topbar-theme-btn:hover { color: var(--color-brand-500); border-color: var(--color-brand-500); }
+.topbar-theme-btn svg { width: 18px; height: 18px; }
+[data-theme="dark"] .topbar-theme-btn { border-color: var(--color-gray-800); color: var(--color-gray-400); }
+
 /* La identidad reusa .user-box/.user-avatar/.user-name/.rol-badge tal cual
    (ver marcarPerfil() en sidebar.js); sólo se anula el padding vertical que
    tenía sentido arriba del pie del sidebar, no en una fila de topbar. */
 .topbar-user .user-box { padding: 0; }
 .topbar-user .user-name { max-width: 160px; }
+
+/* .user-box ahora es un <button> (abre/cierra el menú) -- se le saca todo
+   el estilo nativo de botón para que siga viéndose igual que antes. */
+.user-box {
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-lg, 8px);
+}
+.topbar-user .user-box:hover { background: var(--color-gray-50); }
+[data-theme="dark"] .topbar-user .user-box:hover { background: #ffffff0d; }
+
+.user-menu-wrap { position: relative; }
+
+.user-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 260px;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-xl, 12px);
+  box-shadow: 0 12px 32px rgba(16, 24, 40, .12);
+  padding: 6px;
+  z-index: 1100;
+}
+.user-menu.open { display: block; }
+[data-theme="dark"] .user-menu {
+  background: var(--color-gray-dark);
+  border-color: var(--color-gray-800);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+}
+
+.user-menu-head { padding: 10px 12px 12px; border-bottom: 1px solid var(--color-gray-100); margin-bottom: 4px; }
+[data-theme="dark"] .user-menu-head { border-bottom-color: var(--color-gray-800); }
+.user-menu-name { font-size: 13.5px; font-weight: 600; color: var(--color-gray-800); }
+[data-theme="dark"] .user-menu-name { color: var(--color-white); }
+.user-menu-sub { font-size: 12px; color: var(--color-gray-500); margin-top: 2px; }
+
+.user-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-lg, 8px);
+  font-size: 13px;
+  color: var(--color-gray-700);
+  text-decoration: none;
+}
+.user-menu-item svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--color-gray-400); }
+a.user-menu-item:hover { background: var(--color-gray-50); }
+[data-theme="dark"] .user-menu-item { color: var(--color-gray-200); }
+[data-theme="dark"] a.user-menu-item:hover { background: #ffffff0d; }
+
+/* "Idioma": informativo, no interactivo -- ver el comentario en
+   buildUserMenu() sobre por qué no es un selector funcional todavía. */
+.user-menu-static { cursor: default; }
+.user-menu-value { margin-left: auto; font-size: 12px; color: var(--color-gray-400); }
+
+.user-menu-danger { color: var(--color-error-600, #d92d20); }
+.user-menu-danger svg { color: var(--color-error-500, #f04438); }
+a.user-menu-danger:hover { background: var(--color-error-50, #fef3f2); }
+[data-theme="dark"] a.user-menu-danger:hover { background: #f0443826; }

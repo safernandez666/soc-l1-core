@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Perfil</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
+<style>
+.profile-card{display:flex;align-items:center;gap:18px;padding:22px;border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);background:var(--color-white);margin-bottom:18px}
+[data-theme="dark"] .profile-card{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+.profile-avatar{flex:0 0 auto;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:700;
+  background:var(--color-gray-100);border:1px solid var(--color-gray-200);color:var(--color-gray-600)}
+[data-theme="dark"] .profile-avatar{background:var(--color-gray-800);border-color:var(--color-gray-700);color:var(--color-gray-300)}
+.profile-name{font-size:18px;font-weight:700;color:var(--color-gray-800)}
+[data-theme="dark"] .profile-name{color:var(--color-white)}
+.profile-sub{font-size:13px;color:var(--color-gray-500);margin-top:2px}
+.profile-field{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--color-gray-100)}
+[data-theme="dark"] .profile-field{border-bottom-color:var(--color-gray-800)}
+.profile-field:last-child{border-bottom:none}
+.profile-field-label{font-size:13px;color:var(--color-gray-500)}
+.profile-field-value{font-size:13.5px;font-weight:600;color:var(--color-gray-800);text-align:right}
+[data-theme="dark"] .profile-field-value{color:var(--color-white)}
+.profile-note{font-size:12.5px;color:var(--color-gray-400);margin-top:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <a href="/static/dashboard.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      Dashboard
+    </a>
+    <a href="/static/incidents.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      Incidentes
+    </a>
+    <a href="/static/guardrails.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5.5v5.5c0 5 3.3 8.6 8 10.5 4.7-1.9 8-5.5 8-10.5V5.5L12 2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
+      Guardrails
+    </a>
+    <a href="/static/marketplace.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Marketplace
+    </a>
+    <a href="/static/mitre.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+      MITRE ATT&amp;CK
+    </a>
+    <a href="/static/config.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Configuración
+    </a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+
+  <div class="section">
+    <h2>Perfil</h2>
+    <p>Quién sos para este panel, según la sesión actual (<code>GET /auth/me</code>).</p>
+    <div id="profileMsg"></div>
+
+    <div class="profile-card" id="profileCard" hidden>
+      <span class="profile-avatar" id="pfAvatar"></span>
+      <div>
+        <div class="profile-name" id="pfName"></div>
+        <div class="profile-sub" id="pfSub"></div>
+      </div>
+    </div>
+
+    <div class="section" id="profileDetail" hidden>
+      <div class="profile-field">
+        <span class="profile-field-label">Usuario</span>
+        <span class="profile-field-value" id="pfUsername"></span>
+      </div>
+      <div class="profile-field">
+        <span class="profile-field-label">Perfil</span>
+        <span class="profile-field-value" id="pfRole"></span>
+      </div>
+      <div class="profile-field">
+        <span class="profile-field-label">Método de autenticación</span>
+        <span class="profile-field-value" id="pfAuthMode"></span>
+      </div>
+      <p class="profile-note" id="pfNote"></p>
+    </div>
+  </div>
+
+</div><!-- /container -->
+</div><!-- /app-main -->
+</div><!-- /app-shell -->
+
+<script src="/static/sidebar.js"></script>
+<script>
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+var ROLE_LABEL = { admin: 'Administrador — podés aprobar acciones y cambiar la configuración', readonly: 'Solo lectura — podés ver todo el panel, no ejecutar ni configurar nada' };
+var MODE_LABEL = { basic: 'Básica (usuario y contraseña)', oidc: 'SSO (OpenID Connect)' };
+
+async function loadProfile() {
+  var msg = document.getElementById('profileMsg');
+  try {
+    var [meR, cfgR] = await Promise.all([
+      fetch('/auth/me', { credentials: 'same-origin' }),
+      fetch('/auth/config', { credentials: 'same-origin' }),
+    ]);
+    if (!meR.ok) {
+      msg.innerHTML = '<div class="error">No se pudo cargar tu perfil (HTTP ' + meR.status + ').</div>';
+      return;
+    }
+    var me = (await meR.json()).user || {};
+    var cfg = cfgR.ok ? await cfgR.json() : {};
+
+    var nombre = (me.name || '').trim();
+    var cuenta = (me.username || '').trim();
+    var inicial = (nombre || cuenta || '?').trim().charAt(0).toUpperCase();
+
+    document.getElementById('pfAvatar').textContent = inicial;
+    document.getElementById('pfName').textContent = nombre || cuenta || '—';
+    document.getElementById('pfSub').textContent = cuenta;
+    document.getElementById('pfUsername').textContent = cuenta || '—';
+    document.getElementById('pfRole').textContent = ROLE_LABEL[me.role] || me.role || '—';
+    document.getElementById('pfAuthMode').textContent = MODE_LABEL[cfg.mode] || cfg.mode || '—';
+
+    document.getElementById('pfNote').textContent = cfg.mode === 'oidc'
+      ? 'Tu nombre y tu perfil (admin/solo lectura) los resuelve el proveedor de identidad configurado -- no se editan desde acá.'
+      : 'Este despliegue usa un único usuario compartido (modo básico): no hay cuentas individuales todavía, así que no hay nada que editar en esta vista.';
+
+    document.getElementById('profileCard').hidden = false;
+    document.getElementById('profileDetail').hidden = false;
+  } catch (e) {
+    msg.innerHTML = '<div class="error">Error de conexión: ' + escapeHtml(e.message) + '</div>';
+  }
+}
+
+loadProfile();
+</script>
+</body>
+</html>
