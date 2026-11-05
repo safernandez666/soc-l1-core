@@ -59,6 +59,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from agents.guardrails import (
+    EFFECT_BLOCK,
+    blocked_message,
+    evaluate_guardrails,
+    rule_label,
+)
 from agents.plugin_lookup import resolve_action_plugin
 from core.base_agent import BaseAgent
 from core.cache import RedisClient
@@ -123,9 +129,14 @@ class ExecutorAgent(BaseAgent):
         "<action type>", "target": "...", "params": {...}}}``. ``type`` may
         also be given as ``action_type``; ``params``/``parameters``/
         ``target`` are reconciled by ``_build_params``.
+
+        The whole *payload* is passed on as the guardrail incident context:
+        this shape carries no incident body, but a caller that happens to
+        include ``category``/``priority``/``risk_score`` alongside
+        ``action`` gets them evaluated (see ``_dispatch_action_spec``).
         """
         action_spec = payload.get("action") or {}
-        return await self._dispatch_action_spec(action_spec)
+        return await self._dispatch_action_spec(action_spec, payload)
 
     # ------------------------------------------------------------------
     # Mode 2: whole incident, re-queued by api/main.py's approve_action
@@ -162,7 +173,10 @@ class ExecutorAgent(BaseAgent):
                 continue
 
             action_spec = entry.get("action") or {}
-            result = await self._dispatch_action_spec(action_spec)
+            # ``incident`` is the FRESHLY-READ body (I3), so the guardrail
+            # context (category/priority/risk_score) is the current one, not
+            # whatever the queued payload happened to carry.
+            result = await self._dispatch_action_spec(action_spec, incident)
 
             entry["status"] = self._entry_status(result)
             entry["result_message"] = result.get("result_message") or result.get("message")
@@ -288,15 +302,63 @@ class ExecutorAgent(BaseAgent):
             return str(result["error"])
         return f"{action_type} dispatched to '{provider_id}'"
 
-    async def _dispatch_action_spec(self, action_spec: dict) -> dict:
+    async def _dispatch_action_spec(
+        self, action_spec: dict, incident: Optional[dict] = None
+    ) -> dict:
         """Look up the plugin by ``provider_id`` and execute *action_spec*.
 
         Shared by both payload modes so the plugin-lookup-and-execute logic
         and the param-naming reconciliation (``_build_params``) are not
-        duplicated between them.
+        duplicated between them -- and, since this is the single point at
+        which an action is actually handed to a plugin, the one place a
+        ``"block"`` guardrail can be enforced with no way around it.
+
+        *incident* is the incident context used to evaluate guardrails: the
+        freshly-read incident dict in whole-incident mode, or the raw payload
+        in single-action mode (which normally carries no incident fields --
+        see ``agents/guardrails.py``'s note on absent context). ``None``
+        behaves the same as an empty context.
         """
         provider_id = action_spec.get("provider_id")
         action_type = action_spec.get("type") or action_spec.get("action_type")
+
+        # Configurable "block" guardrails are an ABSOLUTE veto, checked
+        # FIRST -- before the plugin is even resolved, let alone called.
+        #
+        # This deliberately applies to an action a human has ALREADY
+        # approved (whole-incident mode only ever dispatches entries whose
+        # status is "approved"): a hard block is a safety rail an operator
+        # must not be able to override by clicking approve anyway. The only
+        # ways past it are disabling or editing the rule itself, in the
+        # guardrails UI. Same refuse-before-any-network-call discipline
+        # ``plugins/wazuh/action.py`` / ``plugins/ad/action.py`` already
+        # apply to a missing required parameter: the plugin's ``execute()``
+        # is never reached, so nothing can leave this process.
+        context = incident or {}
+        blocking = await evaluate_guardrails(
+            self.config_service,
+            action_type=action_type,
+            category=context.get("category"),
+            priority=context.get("priority"),
+            risk_score=context.get("risk_score"),
+            effects=(EFFECT_BLOCK,),
+        )
+        if blocking:
+            message = blocked_message(blocking)
+            self.logger.warning(
+                "executor_action_blocked_by_guardrail",
+                incident_id=context.get("id"),
+                provider_id=provider_id,
+                action_type=action_type,
+                rules=[rule_label(rule) for rule in blocking],
+            )
+            return {
+                "ok": False,
+                "dry_run": self.dry_run,
+                "status": "failed",
+                "error": message,
+                "result_message": message,
+            }
 
         # Live resolution on every dispatch (C2): a plugin disabled in the
         # marketplace after this agent started must not be dispatched to,

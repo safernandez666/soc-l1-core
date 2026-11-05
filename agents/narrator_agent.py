@@ -40,13 +40,23 @@ Final-review fixes applied here:
   ``_initial_status`` now applies the same rule to the heuristic planner's
   output (see its docstring for why that path needed it only once I7 made
   ``approval_required`` live).
+
+Configurable guardrails (added later, see ``agents/guardrails.py``): this
+agent now also evaluates the operator-configured guardrail rules for every
+planned action, live from the ``config_service`` it already received, and
+enforces two of the three effects -- ``"require_approval"`` (in
+``_initial_status``) and ``"escalate_priority"`` (in ``_apply_escalation``,
+incident-level, before the incident is persisted). The third, ``"block"``,
+belongs to ``agents/executor_agent.py``. The hardcoded
+``DESTRUCTIVE_ACTIONS`` backstop described above is a permanent safety floor
+and is untouched by any rule: guardrails are purely additive.
 """
 
 from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Optional, Tuple
+from typing import Optional, Sequence, Tuple
 
 from core.cache import RedisClient
 from core.constants import QUEUE_EXECUTION, QUEUE_NARRATION, TTL_INCIDENT
@@ -58,16 +68,24 @@ from core.models import (
     ExecutedAction,
     Incident,
     IncidentStatus,
+    Priority,
     ResponseAction,
     ResponsePlan,
 )
 
 from core.base_agent import BaseAgent
+from agents.guardrails import (
+    EFFECT_ESCALATE_PRIORITY,
+    EFFECT_REQUIRE_APPROVAL,
+    escalation_target,
+    evaluate_guardrails,
+    rule_label,
+)
 from agents.narrator_planner import ResponsePlanner
 from agents.plugin_lookup import build_action_provider_map
 
 
-def _initial_status(action: ResponseAction) -> str:
+def _initial_status(action: ResponseAction, guardrail_rules: Sequence[dict] = ()) -> str:
     """Initial ``ExecutedAction.status`` for a freshly planned *action* (I7).
 
     An action the plan declares both ``automated`` and not
@@ -93,7 +111,20 @@ def _initial_status(action: ResponseAction) -> str:
     ``BLOCK_IP``/``ISOLATE_HOST`` (and, in the INTRUSION branch,
     ``approval_required=False`` unconditionally), so a CRITICAL incident
     would have had its network block executed with nobody in the loop.
+
+    *guardrail_rules* are the configurable guardrail rules that matched this
+    action + its incident (see ``agents/guardrails.py``), already filtered to
+    the ENABLED ones by ``evaluate_guardrails``. A matching
+    ``"require_approval"`` rule forces ``"pending_approval"`` here -- the
+    generalization of the destructive-action check above to any action type,
+    layered ON TOP of it: the hardcoded floor is evaluated regardless of
+    whether any rule exists, so a guardrail can only ever make an action
+    MORE gated, never less. With no rules configured (the default) this
+    function behaves exactly as it did before guardrails existed.
     """
+    for rule in guardrail_rules:
+        if rule.get("effect") == EFFECT_REQUIRE_APPROVAL:
+            return "pending_approval"
     if (
         action.approval_required is False
         and action.automated is True
@@ -121,10 +152,14 @@ class NarratorAgent(BaseAgent):
         super().__init__(broker, cache, config)
         cfg = self.config
         self.registry = registry or {}
-        # Kept for symmetry with EnrichmentAgent/ExecutorAgent (C2) and for
-        # a future runtime-config hot reload of the LLM settings; this agent
-        # dispatches to no plugin itself, so it does no enabled-state
-        # filtering of its own.
+        # Originally kept for symmetry with EnrichmentAgent/ExecutorAgent
+        # (C2) and for a future runtime-config hot reload of the LLM
+        # settings. It is now a live dependency: ``process`` reads the
+        # configurable guardrail rules through it on every incident (see
+        # ``agents/guardrails.py``). This agent still dispatches to no
+        # plugin itself, so it does no plugin enabled-state filtering.
+        # ``None`` (dev/tests) simply means no guardrails are configurable
+        # in this process.
         self.config_service = config_service
         # ActionType value -> plugin id, from the live registry (C1).
         self.action_providers = build_action_provider_map(self.registry)
@@ -186,11 +221,36 @@ class NarratorAgent(BaseAgent):
         # approve" -- nothing upstream of this agent ever populates it.
         # The initial status honours the plan's own automated /
         # approval_required flags (I7) instead of gating everything.
+        # Configurable guardrails (agents/guardrails.py) are evaluated per
+        # planned action, live from ConfigService -- a rule an operator
+        # created a second ago applies here with no restart. They layer ON
+        # TOP of the hardcoded DESTRUCTIVE_ACTIONS floor inside
+        # _initial_status, which is evaluated whether or not any rule exists.
         if response_plan is not None:
-            incident.actions_executed = [
-                ExecutedAction(action=action, status=_initial_status(action))
-                for action in response_plan.actions
-            ]
+            entries: list[ExecutedAction] = []
+            escalate_rules: list[dict] = []
+            for action in response_plan.actions:
+                matched = await evaluate_guardrails(
+                    self.config_service,
+                    action_type=action.action_type,
+                    category=incident.category,
+                    priority=incident.priority,
+                    risk_score=incident.risk_score,
+                )
+                entries.append(
+                    ExecutedAction(action=action, status=_initial_status(action, matched))
+                )
+                escalate_rules.extend(matched)
+            incident.actions_executed = entries
+
+            # "escalate_priority" is an INCIDENT-level effect, so it is
+            # applied once here from every matching rule across all of the
+            # plan's actions (highest target wins, never a downgrade) rather
+            # than per action. Deliberately NOT fed back into the evaluation
+            # above: every rule on this incident is judged against the
+            # priority it was planned with, so the outcome cannot depend on
+            # action order or on how many passes a cascade would take.
+            self._apply_escalation(incident, escalate_rules)
 
         incident.status = IncidentStatus.IN_PROGRESS
         incident.updated_at = datetime.utcnow()
@@ -212,6 +272,33 @@ class NarratorAgent(BaseAgent):
         )
 
         return incident.model_dump(mode="json")
+
+    def _apply_escalation(self, incident: Incident, matched_rules: list[dict]) -> None:
+        """Raise *incident*'s priority per any matching ``escalate_priority``
+        rule, BEFORE the incident is persisted/returned.
+
+        No-op when no escalate rule matched, when the rule's target is not
+        above the current priority (an escalate rule never downgrades), or
+        when such a rule carries no target priority at all (meaningless --
+        skipped and logged by ``agents.guardrails.escalation_target``; the
+        API refuses to create one).
+        """
+        target = escalation_target(matched_rules, incident.priority)
+        if target is None:
+            return
+        previous = incident.priority
+        incident.priority = Priority(target)
+        self.logger.info(
+            "guardrail_escalated_priority",
+            incident_id=incident.id,
+            previous_priority=getattr(previous, "value", previous),
+            new_priority=target,
+            rules=[
+                rule_label(r)
+                for r in matched_rules
+                if r.get("effect") == EFFECT_ESCALATE_PRIORITY
+            ],
+        )
 
     # ------------------------------------------------------------------
     # LLM generation
