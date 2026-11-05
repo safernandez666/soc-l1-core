@@ -42,6 +42,11 @@ above) is mounted the same way as ``api/marketplace.py``/``api/mitre.py``
 and, like those two, does NOT call ``_check_api_key`` below -- see that
 module's docstring for why this matches existing convention rather than
 inventing a new one.
+
+``api/guardrails.py`` (the configurable guardrail-rules CRUD API, added
+after the above) is mounted the same way and follows the same convention:
+no ``_check_api_key`` call, for the same reason documented in
+``api/incidents.py``'s docstring.
 """
 
 from __future__ import annotations
@@ -59,7 +64,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from api import dashboard, incidents, marketplace, mitre
+from api import dashboard, guardrails, incidents, marketplace, mitre
 from api.plugin_state import is_reserved_config_key
 from core.cache import RedisClient
 from core.config_service import ConfigService
@@ -117,6 +122,7 @@ def create_app(
     app.include_router(mitre.router)
     app.include_router(dashboard.router)
     app.include_router(incidents.router)
+    app.include_router(guardrails.router)
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

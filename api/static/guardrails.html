@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Guardrails</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed')}catch(e){}</script>
+<style>
+.gr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.gr-updated{font-size:12px;color:var(--color-gray-400)}
+.gr-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);padding:16px;margin-bottom:12px;background:var(--color-white)}
+[data-theme="dark"] .gr-card{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+.gr-card.disabled{opacity:.6}
+.gr-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.gr-card-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gr-card-title strong{font-size:14.5px;color:var(--color-gray-800)}
+[data-theme="dark"] .gr-card-title strong{color:var(--color-white)}
+.gr-card-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gr-effect-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .gr-effect-tag{background:#ffffff12;color:var(--color-gray-300)}
+.gr-effect-tag.block{background:var(--color-error-50);color:var(--color-error-700)}
+[data-theme="dark"] .gr-effect-tag.block{background:#f0443826;color:#fda29b}
+.gr-effect-tag.require_approval{background:#fef6ec;color:#b45309}
+[data-theme="dark"] .gr-effect-tag.require_approval{background:#fdb02226;color:var(--color-warning-400)}
+.gr-effect-tag.escalate_priority{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .gr-effect-tag.escalate_priority{background:#05603a33;color:#6ce9a6}
+.gr-summary{margin-top:10px;font-size:12.5px;color:var(--color-gray-500);line-height:1.6}
+[data-theme="dark"] .gr-summary{color:var(--color-gray-400)}
+.gr-check-grid{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:4px}
+.gr-check-grid label{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:400;color:var(--color-gray-700);margin-bottom:0}
+[data-theme="dark"] .gr-check-grid label{color:var(--color-gray-200)}
+.gr-check-grid input{width:auto}
+.gr-form-section{margin-top:6px}
+.gr-form-section > label{display:block;margin-bottom:6px;font-size:12px;font-weight:500;color:var(--color-gray-500)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <a href="/static/dashboard.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      Dashboard
+    </a>
+    <a href="/static/incidents.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      Incidentes
+    </a>
+    <a href="/static/guardrails.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5.5v5.5c0 5 3.3 8.6 8 10.5 4.7-1.9 8-5.5 8-10.5V5.5L12 2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
+      Guardrails
+    </a>
+    <a href="/static/marketplace.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Marketplace
+    </a>
+    <a href="/static/mitre.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+      MITRE ATT&amp;CK
+    </a>
+    <a href="/static/config.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Configuración
+    </a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+
+  <div class="section">
+    <div class="gr-head">
+      <h2>Guardrails</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="gr-updated" id="grUpdated"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="grRefreshBtn" onclick="loadGuardrails()">Actualizar</button>
+      </div>
+    </div>
+    <p>
+      Reglas adicionales, por encima del piso de seguridad fijo (las acciones
+      destructivas nunca se auto-aprueban): pueden bloquear una acción
+      incluso ya aprobada, exigir aprobación humana, o escalar la prioridad
+      del incidente (<code>GET /guardrails</code>). Se aplican en caliente, a
+      la próxima acción planificada o despachada -- sin reiniciar. Esta
+      página no se actualiza sola -- usá "Actualizar".
+    </p>
+    <div id="grMsg"></div>
+    <div id="guardrailList"><div class="loading">Cargando...</div></div>
+  </div>
+
+  <div class="section">
+    <h2>Nueva regla</h2>
+    <p>Una regla vacía (sin tipos de acción ni categorías) coincide con cualquier acción.</p>
+    <form id="grCreateForm" onsubmit="createGuardrail(event)">
+      <div class="form-row">
+        <div style="flex:1;min-width:260px;">
+          <label>Nombre</label>
+          <input type="text" id="grName" placeholder="Nunca deshabilitar cuentas privilegiadas" required>
+        </div>
+      </div>
+
+      <div class="gr-form-section">
+        <label>Tipos de acción (vacío = cualquiera)</label>
+        <div class="gr-check-grid" id="grActionTypes"></div>
+      </div>
+
+      <div class="gr-form-section">
+        <label>Categorías de incidente (vacío = cualquiera)</label>
+        <div class="gr-check-grid" id="grCategories"></div>
+      </div>
+
+      <div class="form-row" style="margin-top:14px;">
+        <div>
+          <label>Prioridad mínima</label>
+          <select id="grMinPriority">
+            <option value="">Cualquiera</option>
+            <option value="critical">Crítica</option>
+            <option value="high">Alta</option>
+            <option value="medium">Media</option>
+            <option value="low">Baja</option>
+          </select>
+        </div>
+        <div>
+          <label>Risk score mínimo</label>
+          <input type="number" id="grMinRiskScore" min="0" max="100" placeholder="opcional">
+        </div>
+        <div>
+          <label>Efecto</label>
+          <select id="grEffect" onchange="onEffectChange()">
+            <option value="block">Bloquear</option>
+            <option value="require_approval">Requerir aprobación</option>
+            <option value="escalate_priority">Escalar prioridad</option>
+          </select>
+        </div>
+        <div id="grEscalateTargetWrap" hidden>
+          <label>Escalar a</label>
+          <select id="grEscalateTarget">
+            <option value="critical">Crítica</option>
+            <option value="high">Alta</option>
+            <option value="medium">Media</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Crear regla</button>
+    </form>
+  </div>
+
+</div><!-- /container -->
+</div><!-- /app-main -->
+</div><!-- /app-shell -->
+
+<script src="/static/sidebar.js"></script>
+<script>
+// core/models.py's real enum values -- never a parallel list maintained
+// server-side vs client-side by accident: these mirror ActionType /
+// IncidentCategory exactly (see the server's 422 on an unknown value).
+const ACTION_TYPES = {
+  isolate_host: 'Aislar host', block_ip: 'Bloquear IP', disable_user: 'Deshabilitar usuario',
+  reset_password: 'Resetear contraseña', notify: 'Notificar', quarantine_file: 'Cuarentena de archivo',
+  create_ticket: 'Crear ticket', escalate: 'Escalar',
+};
+const CATEGORIES = {
+  malware: 'Malware', intrusion: 'Intrusión', policy_violation: 'Violación de política',
+  anomaly: 'Anomalía', unauthorized_access: 'Acceso no autorizado', data_exfiltration: 'Exfiltración de datos',
+  brute_force: 'Fuerza bruta', suspicious_activity: 'Actividad sospechosa',
+};
+const PRIORITY_LABEL = { critical: 'Crítica', high: 'Alta', medium: 'Media', low: 'Baja' };
+const EFFECT_LABEL = { block: 'Bloquear', require_approval: 'Requerir aprobación', escalate_priority: 'Escalar prioridad' };
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+function showMsg(text, isError) {
+  const el = document.getElementById('grMsg');
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+function initCheckGrid(containerId, options, namePrefix) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = Object.entries(options).map(([value, label]) => `
+    <label><input type="checkbox" value="${escapeHtml(value)}" data-group="${namePrefix}"> ${escapeHtml(label)}</label>
+  `).join('');
+}
+
+function checkedValues(containerId) {
+  return Array.from(document.querySelectorAll(`#${containerId} input[type=checkbox]:checked`)).map(i => i.value);
+}
+
+function onEffectChange() {
+  const effect = document.getElementById('grEffect').value;
+  document.getElementById('grEscalateTargetWrap').hidden = effect !== 'escalate_priority';
+}
+
+// ---------------------------------------------------------------------------
+// List / toggle / delete
+// ---------------------------------------------------------------------------
+
+let _rules = [];
+
+function summarize(rule) {
+  const parts = [];
+  const types = (rule.action_types || []).map(t => ACTION_TYPES[t] || t);
+  parts.push(types.length ? `Tipos: ${types.join(', ')}` : 'Tipos: cualquiera');
+  const cats = (rule.categories || []).map(c => CATEGORIES[c] || c);
+  parts.push(cats.length ? `Categorías: ${cats.join(', ')}` : 'Categorías: cualquiera');
+  if (rule.min_priority) {
+    const label = rule.effect === 'escalate_priority' ? 'Escala a' : 'Prioridad mínima';
+    parts.push(`${label}: ${PRIORITY_LABEL[rule.min_priority] || rule.min_priority}`);
+  }
+  if (rule.min_risk_score !== null && rule.min_risk_score !== undefined) {
+    parts.push(`Risk score mínimo: ${rule.min_risk_score}`);
+  }
+  return parts.join(' · ');
+}
+
+async function loadGuardrails() {
+  const wrap = document.getElementById('guardrailList');
+  const btn = document.getElementById('grRefreshBtn');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/guardrails');
+    if (!r.ok) {
+      wrap.innerHTML = `<div class="error">Error cargando /guardrails (HTTP ${r.status})</div>`;
+      return;
+    }
+    _rules = await r.json();
+    if (!_rules.length) {
+      wrap.innerHTML = '<div class="empty">No hay reglas de guardrail configuradas.</div>';
+    } else {
+      wrap.innerHTML = _rules.map(rule => `
+        <div class="gr-card ${rule.enabled ? '' : 'disabled'}" id="gr-${escapeHtml(rule.id)}">
+          <div class="gr-card-head">
+            <div class="gr-card-title">
+              <strong>${escapeHtml(rule.name)}</strong>
+              <span class="gr-effect-tag ${escapeHtml(rule.effect)}">${escapeHtml(EFFECT_LABEL[rule.effect] || rule.effect)}</span>
+            </div>
+            <div class="gr-card-actions">
+              <label class="toggle-switch">
+                <input type="checkbox" ${rule.enabled ? 'checked' : ''} onchange="toggleEnabled('${escapeHtml(rule.id)}', this)">
+                <span class="slider"></span>
+              </label>
+              <button type="button" class="btn btn-danger btn-sm" onclick="deleteGuardrail('${escapeHtml(rule.id)}')">Eliminar</button>
+            </div>
+          </div>
+          <div class="gr-summary">${escapeHtml(summarize(rule))}</div>
+        </div>
+      `).join('');
+    }
+    document.getElementById('grUpdated').textContent = `Actualizado: ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    wrap.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function toggleEnabled(ruleId, checkbox) {
+  const wantEnabled = checkbox.checked;
+  try {
+    const r = await fetch(`/guardrails/${encodeURIComponent(ruleId)}`, {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({enabled: wantEnabled}),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      showMsg(`Regla "${data.name}" ${wantEnabled ? 'habilitada' : 'deshabilitada'}`, false);
+      loadGuardrails();
+      return;
+    }
+    checkbox.checked = !wantEnabled;
+    showMsg(data.detail || `Error actualizando la regla (HTTP ${r.status})`, true);
+  } catch (e) {
+    checkbox.checked = !wantEnabled;
+    showMsg(`Error de conexión: ${e.message}`, true);
+  }
+}
+
+async function deleteGuardrail(ruleId) {
+  if (!confirm('¿Eliminar esta regla de guardrail? Esta acción no se puede deshacer.')) return;
+  try {
+    const r = await fetch(`/guardrails/${encodeURIComponent(ruleId)}`, {method: 'DELETE'});
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      showMsg('Regla eliminada', false);
+      loadGuardrails();
+    } else {
+      showMsg(data.detail || `Error eliminando la regla (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    showMsg(`Error de conexión: ${e.message}`, true);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Create
+// ---------------------------------------------------------------------------
+
+async function createGuardrail(evt) {
+  evt.preventDefault();
+  const name = document.getElementById('grName').value.trim();
+  if (!name) {
+    showMsg('El nombre no puede estar vacío', true);
+    return;
+  }
+  const effect = document.getElementById('grEffect').value;
+  const minPriorityField = document.getElementById('grMinPriority').value;
+  const minRiskScoreRaw = document.getElementById('grMinRiskScore').value;
+
+  const payload = {
+    name,
+    action_types: checkedValues('grActionTypes'),
+    categories: checkedValues('grCategories'),
+    effect,
+    min_priority: effect === 'escalate_priority'
+      ? document.getElementById('grEscalateTarget').value
+      : (minPriorityField || null),
+    min_risk_score: minRiskScoreRaw === '' ? null : parseInt(minRiskScoreRaw, 10),
+  };
+
+  try {
+    const r = await fetch('/guardrails', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      showMsg(`Regla "${data.name}" creada`, false);
+      document.getElementById('grCreateForm').reset();
+      onEffectChange();
+      loadGuardrails();
+    } else {
+      const detail = data.detail || (data.detail === undefined && JSON.stringify(data)) || `Error creando la regla (HTTP ${r.status})`;
+      showMsg(typeof detail === 'string' ? detail : `Error creando la regla (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    showMsg(`Error de conexión: ${e.message}`, true);
+  }
+}
+
+initCheckGrid('grActionTypes', ACTION_TYPES, 'action_types');
+initCheckGrid('grCategories', CATEGORIES, 'categories');
+loadGuardrails();
+</script>
+</body>
+</html>
