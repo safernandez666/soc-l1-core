@@ -58,6 +58,42 @@ def test_config_set_rejects_non_object_body(api_test_client):
     assert resp.status_code == 400
 
 
+def test_config_get_is_unauthenticated_even_when_api_key_is_set(
+    fake_broker, fake_cache, fake_config_service
+):
+    """Fix (UX audit finding 3): GET /config must work with no API key
+    header even when SOC_L1_API_KEY is configured -- api/static/config.html
+    has no way to supply that header, so requiring it broke the page
+    entirely. POST /config/{key} must still require the key unchanged."""
+    registry = load_registry(Path(__file__).resolve().parent.parent / "plugins")
+    app = create_app(
+        redis_client=fake_cache,
+        broker_client=fake_broker,
+        config_service=fake_config_service,
+        plugin_registry=registry,
+        api_key="s3cret-key",
+    )
+    client = TestClient(app)
+
+    resp = client.get("/config")
+    assert resp.status_code == 200
+    assert resp.json() == {}
+
+    resp = client.post("/config/branding", json={"name": "Acme SOC"})
+    assert resp.status_code == 401
+
+    resp = client.post(
+        "/config/branding",
+        json={"name": "Acme SOC"},
+        headers={"X-SOC-L1-API-KEY": "s3cret-key"},
+    )
+    assert resp.status_code == 200
+
+    resp = client.get("/config")
+    assert resp.status_code == 200
+    assert resp.json() == {"branding": {"name": "Acme SOC"}}
+
+
 def test_config_cannot_bypass_the_disable_last_connector_guard(api_test_client, enable_plugin):
     """Fix round 1 (reviewer finding 1): POST /config/{key} must not be able
     to flip a plugin's enabled state -- that would let a caller route

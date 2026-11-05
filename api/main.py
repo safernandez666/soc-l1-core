@@ -204,7 +204,7 @@ def create_app(
     # -----------------------------------------------------------------
 
     @app.get("/config")
-    async def get_config(request: Request) -> dict:
+    async def get_config() -> dict:
         """The full current runtime config, as persisted in ``runtime_config``.
 
         Excludes plugin-state keys (``plugin_enabled:*``/``plugin_config:*``)
@@ -213,8 +213,19 @@ def create_app(
         secret redaction and because echoing them back here would be a
         distinction without a difference from exposing them unredacted (see
         ``api/plugin_state.py``'s ``is_reserved_config_key`` docstring).
+
+        INTENTIONALLY UNAUTHENTICATED (read-only): unlike ``POST
+        /config/{key}`` below (which still calls ``_check_api_key``), this
+        route does NOT check the API key. Reading config here carries no
+        secret-bearing risk once plugin-state keys are excluded as above --
+        there is nothing left in this namespace that ``_check_api_key``
+        would meaningfully protect. ``api/static/config.html`` has no way
+        to supply the ``X-SOC-L1-API-KEY`` header, so requiring it here
+        would make the config page permanently unusable whenever
+        ``SOC_L1_API_KEY`` is set. Do NOT add ``_check_api_key`` back to
+        this route -- if you need to lock down reads, the mutation path
+        (``POST /config/{key}``) is already covered.
         """
-        _check_api_key(request)
         all_config = await app.state.config_service.get_all()
         return {key: value for key, value in all_config.items() if not is_reserved_config_key(key)}
 
