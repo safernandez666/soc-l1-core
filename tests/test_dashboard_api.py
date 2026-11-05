@@ -494,12 +494,12 @@ def test_timeseries_days_param_is_clamped_to_a_sane_range(api_test_client):
     assert resp.json()["days"] == 1
 
 
-def test_timeseries_with_no_audit_pool_and_no_dsn_degrades_gracefully(api_app):
+def test_timeseries_with_no_audit_pool_and_no_dsn_degrades_gracefully(api_app, auth_headers):
     """Mirrors a real deployment with no Postgres DSN configured at all --
     must return zero-filled data, never 500."""
     api_app.state.audit_pool = None
     api_app.state.postgres_dsn = None
-    client = TestClient(api_app)
+    client = TestClient(api_app, headers=auth_headers)
     resp = client.get("/dashboard/timeseries?days=2")
     assert resp.status_code == 200
     body = resp.json()

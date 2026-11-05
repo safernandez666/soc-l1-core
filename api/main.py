@@ -16,21 +16,22 @@ progress.md`` (search "Ruling (pre-Task-6"):
    fork's real business-logic state machine (pending/approved/rejected
    transitions on the Redis-stored incident JSON, the three call shapes,
    re-queueing to the executor on approve) AS-IS. What is explicitly NOT
-   ported, per a direct user decision: the magic-link/session/Entra ID
-   auth layer (``api/auth.py``, ``config/settings.py``,
-   ``shared/action_token.py``) and the ``AuditLogger`` dependency
-   (``shared/audit_logger.py``) -- none of those four files are used here.
+   ported, per a direct user decision: the magic-link token layer
+   (``shared/action_token.py``) and the ``AuditLogger`` dependency
+   (``shared/audit_logger.py``).
 
-   *** KNOWN, INTENTIONAL GAP (deferred to a future task): these two
-   endpoints ship in this phase with NO real authentication and NO audit
-   logging. *** ``_authorize_incident_action`` below is a trivial,
-   explicitly-documented placeholder: an optional shared-secret header
-   (``X-SOC-L1-API-KEY``), enforced only when the ``SOC_L1_API_KEY``
-   environment variable is set; if it is unset (the default), every
-   request is allowed through unconditionally. This is acceptable ONLY
-   because phase 1 is pre-production/lab-scoped (no production migration
-   happens in phase 1 per the plan's Global Constraints) and because the
-   gap is disclosed here and in task-6-report.md, not silently dropped.
+   The fork's session/identity-provider auth layer, by contrast, IS ported
+   now (``core/auth.py``, generalized from the fork's Entra-specific
+   ``api/auth.py``), and ``require_authentication`` below gates every route
+   on it -- closing the "no real authentication" gap this docstring used to
+   disclose. ``_check_api_key``/``_authorize_incident_action`` remain,
+   unchanged, as the narrower shared-secret mechanism for machine callers
+   on ``/config`` writes and approve/reject; they are NOT the session auth
+   and neither one replaces the other.
+
+   *** STILL A KNOWN GAP (deferred): no audit logging. *** An approved
+   action is now attributed to a real authenticated operator in the
+   incident JSON, but nothing writes an ``audit_events`` row yet.
 
 3. ``/health`` is ported as-is from the fork (Redis/RabbitMQ/Postgres
    checks), adapted to call Task 1's ``RedisClient``/``BrokerClient`` and a
@@ -59,21 +60,30 @@ empty rule list. See ``api/guardrails.ensure_default_guardrails``.
 from __future__ import annotations
 
 import os
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import asyncpg
 import structlog
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from api import dashboard, guardrails, incidents, marketplace, mitre
 from api.guardrails import ensure_default_guardrails
 from api.plugin_state import is_reserved_config_key
+from core.auth import (
+    MODE_BASIC,
+    MODE_OIDC,
+    OAUTH_STATE_COOKIE,
+    ROLE_ADMIN,
+    SESSION_COOKIE,
+    AuthManager,
+)
 from core.cache import RedisClient
 from core.config_service import ConfigService
 from core.constants import QUEUE_EXECUTION, TTL_INCIDENT
@@ -90,8 +100,63 @@ PLUGINS_DIR = Path(__file__).resolve().parent.parent / "plugins"
 # mount is added now, as a minimal, in-scope addition.
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-# Placeholder-auth header name -- see module docstring, point 2.
+# Shared-secret header for machine callers -- see module docstring, point 2.
+# NOT the session auth; `require_authentication` below is.
 API_KEY_HEADER = "X-SOC-L1-API-KEY"
+
+# The only static HTML page served without a session: the login page itself.
+# Everything else under /static/*.html is gated. CSS/JS/images stay public so
+# the login page can render.
+PUBLIC_STATIC_PAGES = frozenset({"login.html"})
+
+# Paths that must answer without a session, and why:
+# - /auth/*   the login flow itself, which by definition has no session yet.
+# - /health   liveness/readiness for docker/compose/monitoring, which have no
+#             credentials. It exposes only "healthy"/"degraded" per backing
+#             service -- the same choice the source fork makes.
+PUBLIC_PATHS = frozenset({"/health"})
+
+HTTP_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+# Where the browser lands after a successful login (this app's landing page --
+# see the `root` route below).
+LOGIN_PAGE = "/static/login.html"
+HOME_PAGE = "/static/dashboard.html"
+
+
+def auth_config_from_env() -> dict:
+    """Build ``core.auth.AuthManager``'s config dict from the environment.
+
+    The single place that names the auth environment variables, so a
+    deployment's checklist is this function. ``AUTH_MODE`` defaults to
+    ``basic``: a lab only has to set ``UI_AUTH_USERNAME``/``UI_AUTH_PASSWORD``.
+
+    With nothing set, the resulting manager is NOT enabled, and that is not a
+    silent fallback to open access -- every request is denied with a 503 that
+    names these variables (see ``AuthManager.authenticate``).
+    """
+    return {
+        "auth_mode": os.environ.get("AUTH_MODE", "basic"),
+        # basic mode
+        "ui_auth_username": os.environ.get("UI_AUTH_USERNAME", ""),
+        "ui_auth_password": os.environ.get("UI_AUTH_PASSWORD", ""),
+        # oidc mode (any OpenID Connect provider -- see core/auth.py's
+        # docstring for the Entra ID / Keycloak / Okta configurations)
+        "oidc_authorize_url": os.environ.get("OIDC_AUTHORIZE_URL", ""),
+        "oidc_token_url": os.environ.get("OIDC_TOKEN_URL", ""),
+        "oidc_tenant_id": os.environ.get("OIDC_TENANT_ID", ""),
+        "oidc_client_id": os.environ.get("OIDC_CLIENT_ID", ""),
+        "oidc_client_secret": os.environ.get("OIDC_CLIENT_SECRET", ""),
+        "oidc_redirect_uri": os.environ.get("OIDC_REDIRECT_URI", ""),
+        "oidc_scopes": os.environ.get("OIDC_SCOPES", ""),
+        "oidc_groups_claim": os.environ.get("OIDC_GROUPS_CLAIM", ""),
+        "oidc_group_admins": os.environ.get("OIDC_GROUP_ADMINS", ""),
+        "oidc_group_readonly": os.environ.get("OIDC_GROUP_READONLY", ""),
+        # session cookie
+        "session_secret": os.environ.get("SESSION_SECRET", ""),
+        "session_ttl_minutes": os.environ.get("SESSION_TTL_MINUTES", "") or 480,
+        "api_public_url": os.environ.get("API_PUBLIC_URL", ""),
+    }
 
 
 def create_app(
@@ -102,6 +167,7 @@ def create_app(
     plugin_registry: dict | None = None,
     postgres_dsn: str | None = None,
     api_key: str | None = None,
+    auth_config: dict | None = None,
 ) -> FastAPI:
     """Build the FastAPI app wired to the given core clients.
 
@@ -125,6 +191,11 @@ def create_app(
     )
     app.state.postgres_dsn = postgres_dsn
     app.state.api_key = api_key
+    # Session authentication (core/auth.py). An empty config is NOT open
+    # access: an unconfigured manager denies every request with a 503 that
+    # names the missing settings. See `require_authentication` below.
+    auth_manager = AuthManager(auth_config or {})
+    app.state.auth_manager = auth_manager
 
     app.include_router(marketplace.router)
     app.include_router(mitre.router)
@@ -139,7 +210,208 @@ def create_app(
     async def root() -> RedirectResponse:
         """The KPI dashboard (``api/static/dashboard.html``) is this
         platform's real landing page now -- redirect the bare root to it."""
-        return RedirectResponse(url="/static/dashboard.html")
+        return RedirectResponse(url=HOME_PAGE)
+
+    # -----------------------------------------------------------------
+    # Authentication gate (core/auth.py)
+    # -----------------------------------------------------------------
+
+    def _is_public(path: str) -> bool:
+        """Whether *path* answers without a session.
+
+        Deliberately a tiny allowlist, so a route added anywhere (including a
+        router this module does not own) is born gated. See PUBLIC_PATHS /
+        PUBLIC_STATIC_PAGES for what is on it and why.
+        """
+        if path.startswith("/auth/") or path in PUBLIC_PATHS:
+            return True
+        if path.startswith("/static/"):
+            # HTML shells are gated (defense in depth: the JSON they fetch is
+            # gated too); assets are not, or the login page cannot render.
+            if path.endswith(".html"):
+                return path.rsplit("/", 1)[-1] in PUBLIC_STATIC_PAGES
+            return True
+        return False
+
+    def _auth_failure(request: Request, exc: HTTPException) -> Response:
+        """Turn an auth failure into the response that actually helps.
+
+        - 503 (nothing configured): answer with the detail message, which
+          names the missing env vars. A blank page or a bare 401 here sends an
+          operator looking for a wrong password that does not exist.
+        - oidc + a browser navigation: redirect to the login page, which
+          starts the flow.
+        - basic: 401 with `WWW-Authenticate: Basic` so the browser prompts.
+        """
+        if exc.status_code == 503:
+            return JSONResponse({"detail": exc.detail}, status_code=503)
+        wants_html = "text/html" in request.headers.get("accept", "")
+        if auth_manager.mode == MODE_OIDC and wants_html:
+            return RedirectResponse(url=LOGIN_PAGE, status_code=302)
+        headers = dict(exc.headers or {})
+        if auth_manager.mode == MODE_BASIC and exc.status_code == 401:
+            headers.setdefault("WWW-Authenticate", "Basic")
+        return JSONResponse(
+            {"detail": exc.detail or "Authentication required"},
+            status_code=exc.status_code,
+            headers=headers,
+        )
+
+    @app.middleware("http")
+    async def require_authentication(request: Request, call_next):
+        """Require an authenticated session on every route but the allowlist,
+        and keep a read-only profile from mutating anything.
+
+        A middleware rather than a ``Depends`` on each route, for the reason
+        the source fork gives: the route list is long and spread across five
+        routers (two of which this task must not edit), so a per-route
+        dependency only protects what nobody forgot. Gating centrally means a
+        new route is protected the moment it exists.
+
+        The write gate is by HTTP METHOD for the same reason. Its exception is
+        ``/auth/*``, which the allowlist already covers (the login flow has no
+        session yet, so it cannot have a profile either).
+        """
+        if _is_public(request.url.path):
+            return await call_next(request)
+        try:
+            user = await auth_manager.authenticate(request)
+        except HTTPException as exc:
+            return _auth_failure(request, exc)
+        request.state.user = user
+        if request.method in HTTP_WRITE_METHODS and user.get("role") != ROLE_ADMIN:
+            logger.warning(
+                "write_denied_readonly",
+                user=user.get("username"),
+                method=request.method,
+                path=request.url.path,
+            )
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "detail": (
+                        "Your profile is read-only: you can see the whole console, "
+                        "but not execute actions or change configuration."
+                    )
+                },
+            )
+        return await call_next(request)
+
+    async def get_current_user(request: Request) -> dict:
+        """Dependency: the authenticated user for this request.
+
+        ``require_authentication`` already ran for every gated route and left
+        the user on ``request.state``; this re-authenticates only for the
+        ``/auth/*`` routes, which the middleware skips.
+        """
+        user = getattr(request.state, "user", None)
+        if user is not None:
+            return user
+        return await auth_manager.authenticate(request)
+
+    def _set_session_cookie(response: Response, token: str) -> None:
+        response.set_cookie(
+            SESSION_COOKIE,
+            token,
+            max_age=auth_manager.session_ttl,
+            httponly=True,
+            samesite="lax",
+            secure=auth_manager.cookie_secure,
+        )
+
+    @app.get("/auth/me")
+    async def auth_me(
+        response: Response,
+        user: Annotated[dict, Depends(get_current_user)],
+    ) -> dict:
+        """The current authenticated user (what ``api/static/sidebar.js``'s
+        ``marcarPerfil()`` reads to show who is operating and in what profile).
+
+        In basic mode this also issues/refreshes the signed session cookie:
+        the login page authenticates with an ``Authorization`` header, but the
+        browser does NOT replay that header on the following navigation to a
+        gated page -- the cookie is what carries the session across it.
+        """
+        if auth_manager.mode == MODE_BASIC:
+            _set_session_cookie(
+                response, auth_manager.make_basic_session_token(user.get("username") or "")
+            )
+        return {"authenticated": True, "user": user}
+
+    @app.get("/auth/config")
+    async def auth_config_route() -> dict:
+        """The auth mode this deployment runs, so the login page knows what to
+        draw. Safe to call unauthenticated -- no secrets, by construction."""
+        return {
+            "mode": auth_manager.mode,
+            "enabled": auth_manager.is_enabled,
+            "login_url": "/auth/login",
+        }
+
+    @app.get("/auth/login")
+    async def auth_login() -> Response:
+        """Start the OIDC flow, or send the user to the login form."""
+        if auth_manager.mode != MODE_OIDC:
+            return RedirectResponse(url=LOGIN_PAGE, status_code=302)
+        state = secrets.token_urlsafe(24)
+        resp = RedirectResponse(
+            url=auth_manager.build_authorize_url(state), status_code=302
+        )
+        resp.set_cookie(
+            OAUTH_STATE_COOKIE,
+            state,
+            max_age=600,
+            httponly=True,
+            samesite="lax",
+            secure=auth_manager.cookie_secure,
+        )
+        return resp
+
+    @app.get("/auth/callback")
+    async def auth_callback(
+        request: Request,
+        code: str | None = None,
+        state: str | None = None,
+        error: str | None = None,
+    ) -> Response:
+        """OIDC redirect target: validate state, exchange the code, resolve the
+        profile from the group claim, issue the session cookie.
+
+        Every failure goes back to the login page with an ``?error=`` the page
+        can explain, instead of a raw traceback or a bare 401.
+        """
+        if error:
+            return RedirectResponse(url=f"{LOGIN_PAGE}?error={error}", status_code=302)
+        expected = request.cookies.get(OAUTH_STATE_COOKIE)
+        if not code or not state or not expected or not secrets.compare_digest(state, expected):
+            return RedirectResponse(url=f"{LOGIN_PAGE}?error=state", status_code=302)
+        try:
+            claims = await auth_manager.exchange_code(code)
+        except Exception as exc:  # noqa: BLE001 - any provider failure is one error to the user
+            logger.error("oidc_callback_failed", error=str(exc))
+            return RedirectResponse(url=f"{LOGIN_PAGE}?error=auth", status_code=302)
+
+        # Authenticating is not being authorized: the profile comes from the
+        # group claim, and with no matching group NO session is issued.
+        # See core.auth.AuthManager.resolve_role.
+        upn = auth_manager.upn_from_claims(claims)
+        role, reason = auth_manager.resolve_role(claims)
+        if role is None:
+            logger.warning("oidc_login_denied", user=upn, reason=reason)
+            return RedirectResponse(url=f"{LOGIN_PAGE}?error={reason}", status_code=302)
+
+        resp = RedirectResponse(url=HOME_PAGE, status_code=302)
+        _set_session_cookie(resp, auth_manager.make_session_token(claims, role))
+        resp.delete_cookie(OAUTH_STATE_COOKIE)
+        logger.info("oidc_login_ok", user=upn, role=role)
+        return resp
+
+    @app.get("/auth/logout")
+    async def auth_logout() -> Response:
+        """Clear the session cookie and return to the login page."""
+        resp = RedirectResponse(url=LOGIN_PAGE, status_code=302)
+        resp.delete_cookie(SESSION_COOKIE)
+        return resp
 
     def _check_api_key(request: Request) -> None:
         """Shared shared-secret-header check -- see module docstring, point 2.
@@ -475,6 +747,10 @@ def _build_production_app() -> FastAPI:
         config_service=ConfigService(postgres_dsn),
         postgres_dsn=postgres_dsn,
         api_key=os.environ.get("SOC_L1_API_KEY"),
+        # Session auth from the environment. Nothing set means nothing is
+        # served (503 naming the variables), NOT open access -- see
+        # auth_config_from_env.
+        auth_config=auth_config_from_env(),
     )
     application.router.lifespan_context = _lifespan
 

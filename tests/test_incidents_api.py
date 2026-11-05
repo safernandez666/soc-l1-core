@@ -241,7 +241,7 @@ def test_get_incident_detail_404_for_missing_incident(api_test_client):
 
 
 def test_incidents_routes_do_not_require_api_key_matching_marketplace_and_mitre(
-    fake_broker, fake_cache, fake_config_service
+    fake_broker, fake_cache, fake_config_service, auth_config_basic, auth_headers
 ):
     registry = load_registry(Path(__file__).resolve().parent.parent / "plugins")
     app = create_app(
@@ -250,8 +250,9 @@ def test_incidents_routes_do_not_require_api_key_matching_marketplace_and_mitre(
         config_service=fake_config_service,
         plugin_registry=registry,
         api_key="s3cret-key",
+        auth_config=auth_config_basic,
     )
-    client = TestClient(app)
+    client = TestClient(app, headers=auth_headers)
 
     _seed(fake_cache, _incident("INC-NOAUTH", created_at=datetime.now(UTC)))
 

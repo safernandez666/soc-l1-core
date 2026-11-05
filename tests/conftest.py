@@ -10,6 +10,7 @@ expect.
 
 from __future__ import annotations
 
+import base64
 import json
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
@@ -22,6 +23,33 @@ from fastapi.testclient import TestClient
 
 from plugins.registry import LoadedPlugin, load_registry
 from plugins.schema import PluginManifest
+
+# ---------------------------------------------------------------------------
+# Authentication for the test app
+# ---------------------------------------------------------------------------
+# ``api/main.py``'s ``require_authentication`` middleware gates every route
+# but a tiny allowlist, and ``core/auth.py`` is fail-closed: an app built with
+# no auth config denies EVERY request with a 503. So the test app configures
+# the simplest mode that makes ``AuthManager.is_enabled`` true (basic, with
+# throwaway credentials) and the test client sends those credentials by
+# default -- the suite then exercises the real gate instead of bypassing it.
+#
+# A test that needs to see the gate from the outside builds its own client:
+# see ``unauthenticated_test_client`` below.
+TEST_AUTH_USERNAME = "test-operator"
+TEST_AUTH_PASSWORD = "test-password"
+
+TEST_AUTH_CONFIG = {
+    "auth_mode": "basic",
+    "ui_auth_username": TEST_AUTH_USERNAME,
+    "ui_auth_password": TEST_AUTH_PASSWORD,
+    "session_secret": "test-session-signing-key",
+}
+
+TEST_AUTH_HEADERS = {
+    "Authorization": "Basic "
+    + base64.b64encode(f"{TEST_AUTH_USERNAME}:{TEST_AUTH_PASSWORD}".encode()).decode()
+}
 
 
 class FakeMessage:
@@ -185,6 +213,22 @@ class FakeConfigService:
 
     async def delete(self, key: str) -> None:
         self.store.pop(key, None)
+
+
+@pytest.fixture
+def auth_config_basic() -> dict:
+    """``create_app(auth_config=...)`` for a test that builds its own app.
+
+    Same config ``api_app`` uses -- the minimum that makes
+    ``AuthManager.is_enabled`` true, so the app answers instead of 503ing.
+    """
+    return dict(TEST_AUTH_CONFIG)
+
+
+@pytest.fixture
+def auth_headers() -> dict:
+    """The test operator's Basic credentials, for a hand-built TestClient."""
+    return dict(TEST_AUTH_HEADERS)
 
 
 @pytest.fixture
@@ -360,6 +404,7 @@ def api_app(fake_broker, fake_cache, fake_config_service, fake_audit_pool):
         plugin_registry=registry,
         postgres_dsn=None,
         api_key=None,
+        auth_config=TEST_AUTH_CONFIG,
     )
     app.state.audit_pool = fake_audit_pool
     return app
@@ -367,7 +412,15 @@ def api_app(fake_broker, fake_cache, fake_config_service, fake_audit_pool):
 
 @pytest.fixture
 def api_test_client(api_app) -> TestClient:
-    """A ``fastapi.testclient.TestClient`` around the Task 6 app."""
+    """A ``fastapi.testclient.TestClient`` around the Task 6 app, carrying the
+    test operator's Basic credentials on every request (see
+    ``TEST_AUTH_CONFIG``)."""
+    return TestClient(api_app, headers=TEST_AUTH_HEADERS)
+
+
+@pytest.fixture
+def unauthenticated_test_client(api_app) -> TestClient:
+    """The same app, with NO credentials -- for testing the gate itself."""
     return TestClient(api_app)
 
 

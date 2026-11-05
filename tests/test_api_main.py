@@ -59,7 +59,7 @@ def test_config_set_rejects_non_object_body(api_test_client):
 
 
 def test_config_get_is_unauthenticated_even_when_api_key_is_set(
-    fake_broker, fake_cache, fake_config_service
+    fake_broker, fake_cache, fake_config_service, auth_config_basic, auth_headers
 ):
     """Fix (UX audit finding 3): GET /config must work with no API key
     header even when SOC_L1_API_KEY is configured -- api/static/config.html
@@ -72,8 +72,9 @@ def test_config_get_is_unauthenticated_even_when_api_key_is_set(
         config_service=fake_config_service,
         plugin_registry=registry,
         api_key="s3cret-key",
+        auth_config=auth_config_basic,
     )
-    client = TestClient(app)
+    client = TestClient(app, headers=auth_headers)
 
     resp = client.get("/config")
     assert resp.status_code == 200
@@ -222,7 +223,9 @@ def test_approve_missing_incident_404(api_test_client):
     assert resp.status_code == 404
 
 
-def test_approve_requires_api_key_when_configured(fake_broker, fake_cache, fake_config_service):
+def test_approve_requires_api_key_when_configured(
+    fake_broker, fake_cache, fake_config_service, auth_config_basic, auth_headers
+):
 
     registry = load_registry(Path(__file__).resolve().parent.parent / "plugins")
     app = create_app(
@@ -231,8 +234,9 @@ def test_approve_requires_api_key_when_configured(fake_broker, fake_cache, fake_
         config_service=fake_config_service,
         plugin_registry=registry,
         api_key="s3cret-key",
+        auth_config=auth_config_basic,
     )
-    client = TestClient(app)
+    client = TestClient(app, headers=auth_headers)
     asyncio.run(fake_cache.set_json("incident:INC-4", _pending_incident("INC-4")))
 
     resp = client.post("/incidents/INC-4/approve")
