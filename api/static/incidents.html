@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Incidentes</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed')}catch(e){}</script>
+<style>
+.inc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.inc-updated{font-size:12px;color:var(--color-gray-400)}
+.inc-filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.inc-filters .form-row{margin-bottom:0}
+.inc-row{cursor:pointer}
+.inc-row:hover{background-color:var(--color-gray-50)}
+[data-theme="dark"] .inc-row:hover{background-color:#ffffff0d}
+.inc-title-cell strong{color:var(--color-gray-800)}
+[data-theme="dark"] .inc-title-cell strong{color:var(--color-white)}
+.inc-title-cell .cat{display:block;font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
+
+/* Priority tags -- same colors dashboard.html's kpi-tag convention already
+   established for critical/high; medium/low fall back to the same neutral
+   gray .tag the rest of this app uses (no dedicated medium/low tokens exist
+   in api/tailwind/input.css, so no new colors were invented). */
+.prio-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .prio-tag{background:#ffffff12;color:var(--color-gray-300)}
+.prio-tag.critical{background:var(--color-error-50);color:var(--color-error-700)}
+[data-theme="dark"] .prio-tag.critical{background:#f0443826;color:#fda29b}
+.prio-tag.high{background:#fef6ec;color:#b45309}
+[data-theme="dark"] .prio-tag.high{background:#fdb02226;color:var(--color-warning-400)}
+
+/* Status tags: resolved/contained reuse the success tokens, everything
+   else (open/in_progress) is the same neutral gray as an unmarked
+   priority. closed is muted. */
+.status-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .status-tag{background:#ffffff12;color:var(--color-gray-300)}
+.status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:#05603a33;color:#6ce9a6}
+.status-tag.closed{background:transparent;color:var(--color-gray-400)}
+
+/* Pending-approval indicator -- reuses the same warning palette as the
+   "high" priority tag above, for the same reason (no dedicated warning-50/
+   700 custom properties exist yet). */
+.pending-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#fef6ec;color:#b45309}
+[data-theme="dark"] .pending-badge{background:#fdb02226;color:var(--color-warning-400)}
+
+/* Detail slide-over. Visual/structural pattern (overlay + card + head +
+   close button + scrollable body) follows the read-only reference at
+   soc-albanesi/soc-l1's #tlModal (a centered modal there); here it slides
+   in from the right instead, the controller's call for this page, built
+   from this app's own tokens only -- no JS copied from that reference. */
+.inc-overlay{position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:1000;display:none}
+.inc-overlay.open{display:block}
+.inc-slideover{position:fixed;top:0;right:0;height:100%;width:100%;max-width:580px;
+  background:var(--color-white);border-left:1px solid var(--color-gray-200);
+  box-shadow:-24px 0 48px rgba(0,0,0,.18);transform:translateX(100%);
+  transition:transform .22s ease;z-index:1001;display:flex;flex-direction:column}
+.inc-slideover.open{transform:translateX(0)}
+[data-theme="dark"] .inc-slideover{background:var(--color-gray-dark);border-left-color:var(--color-gray-800)}
+.inc-slideover-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
+  padding:20px 22px;border-bottom:1px solid var(--color-gray-200);flex-shrink:0}
+[data-theme="dark"] .inc-slideover-head{border-bottom-color:var(--color-gray-800)}
+.inc-slideover-head h2{font-size:17px;margin:0 0 4px;color:var(--color-gray-800)}
+[data-theme="dark"] .inc-slideover-head h2{color:var(--color-white)}
+.inc-slideover-close{background:none;border:none;font-size:26px;line-height:1;cursor:pointer;color:var(--color-gray-400);flex-shrink:0}
+.inc-slideover-close:hover{color:var(--color-gray-700)}
+.inc-slideover-body{padding:20px 22px;overflow-y:auto;flex:1}
+.inc-block{margin-bottom:20px}
+.inc-block h3{font-size:13px;font-weight:600;color:var(--color-gray-700);margin-bottom:8px;text-transform:uppercase;letter-spacing:.03em}
+[data-theme="dark"] .inc-block h3{color:var(--color-gray-300)}
+.inc-kv{font-size:13px;color:var(--color-gray-600);margin-bottom:4px}
+[data-theme="dark"] .inc-kv{color:var(--color-gray-300)}
+.inc-kv b{color:var(--color-gray-800)}
+[data-theme="dark"] .inc-kv b{color:var(--color-white)}
+.inc-basis-list,.inc-manual-list{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--color-gray-500)}
+[data-theme="dark"] .inc-basis-list,[data-theme="dark"] .inc-manual-list{color:var(--color-gray-400)}
+.inc-narrative{white-space:pre-wrap;font-size:13.5px;line-height:1.6;color:var(--color-gray-700);
+  background:var(--color-gray-50);border-radius:var(--radius-xl,12px);padding:14px}
+[data-theme="dark"] .inc-narrative{background:#ffffff0d;color:var(--color-gray-200)}
+.inc-action-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-lg,8px);padding:12px;margin-bottom:10px}
+[data-theme="dark"] .inc-action-card{border-color:var(--color-gray-800)}
+.inc-action-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.inc-action-type{font-weight:600;font-size:13px;color:var(--color-gray-800)}
+[data-theme="dark"] .inc-action-type{color:var(--color-white)}
+.inc-action-meta{font-size:12px;color:var(--color-gray-500);margin-top:4px}
+[data-theme="dark"] .inc-action-meta{color:var(--color-gray-400)}
+.inc-action-result{margin-top:8px;font-size:12.5px;color:var(--color-gray-500)}
+[data-theme="dark"] .inc-action-result{color:var(--color-gray-400)}
+.inc-action-result.err{color:var(--color-error-700)}
+[data-theme="dark"] .inc-action-result.err{color:#fda29b}
+.inc-approve-bar{margin-bottom:12px}
+.inc-danger-zone{margin-top:24px;padding-top:16px;border-top:1px solid var(--color-gray-200)}
+[data-theme="dark"] .inc-danger-zone{border-top-color:var(--color-gray-800)}
+.mitre-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;font-family:var(--font-mono);background:var(--color-gray-100);color:var(--color-gray-600);margin:2px}
+[data-theme="dark"] .mitre-tag{background:#ffffff12;color:var(--color-gray-400)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <a href="/static/dashboard.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      Dashboard
+    </a>
+    <a href="/static/incidents.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      Incidentes
+    </a>
+    <a href="/static/marketplace.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Marketplace
+    </a>
+    <a href="/static/mitre.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+      MITRE ATT&amp;CK
+    </a>
+    <a href="/static/config.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Configuración
+    </a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+
+  <div class="section">
+    <div class="inc-head">
+      <h2>Incidentes</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="inc-updated" id="incUpdated"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="incRefreshBtn" onclick="loadIncidents()">Actualizar</button>
+      </div>
+    </div>
+    <p>
+      Cola de trabajo del analista SOC L1: todo lo que entró, el tratamiento
+      que ya recibió (enriquecimiento, narrativa) y qué acciones quedan por
+      aprobar o rechazar (<code>GET /incidents</code>). Esta página no se
+      actualiza sola -- usá "Actualizar".
+    </p>
+    <div id="incMsg"></div>
+    <div class="inc-filters">
+      <div class="form-row">
+        <div>
+          <label>Estado</label>
+          <select id="incFilterStatus" onchange="loadIncidents()">
+            <option value="">Todos</option>
+            <option value="open">Abierto</option>
+            <option value="in_progress">En progreso</option>
+            <option value="contained">Contenido</option>
+            <option value="resolved">Resuelto</option>
+            <option value="closed">Cerrado</option>
+          </select>
+        </div>
+        <div>
+          <label>Prioridad</label>
+          <select id="incFilterPriority" onchange="loadIncidents()">
+            <option value="">Todos</option>
+            <option value="critical">Crítica</option>
+            <option value="high">Alta</option>
+            <option value="medium">Media</option>
+            <option value="low">Baja</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Incidente</th>
+            <th>Prioridad</th>
+            <th>Estado</th>
+            <th>Risk score</th>
+            <th>Hace</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="incTableBody"><tr><td colspan="6" class="loading">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /container -->
+</div><!-- /app-main -->
+</div><!-- /app-shell -->
+
+<!-- Detail slide-over -->
+<div class="inc-overlay" id="incOverlay" onclick="closeDetail()"></div>
+<div class="inc-slideover" id="incSlideover" role="dialog" aria-modal="true" aria-labelledby="incDetailTitle">
+  <div class="inc-slideover-head">
+    <div>
+      <h2 id="incDetailTitle">Incidente</h2>
+      <span class="inc-updated" id="incDetailId"></span>
+    </div>
+    <button type="button" class="inc-slideover-close" onclick="closeDetail()" aria-label="Cerrar">&times;</button>
+  </div>
+  <div class="inc-slideover-body" id="incDetailBody"></div>
+</div>
+
+<script src="/static/sidebar.js"></script>
+<script>
+const STATUS_LABEL = {
+  open: 'Abierto', in_progress: 'En progreso', contained: 'Contenido',
+  resolved: 'Resuelto', closed: 'Cerrado',
+};
+const PRIORITY_LABEL = { critical: 'Crítica', high: 'Alta', medium: 'Media', low: 'Baja' };
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+function showMsg(text, isError) {
+  const el = document.getElementById('incMsg');
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+function prioTag(priority) {
+  const cls = (priority === 'critical' || priority === 'high') ? priority : '';
+  return `<span class="prio-tag ${cls}">${escapeHtml(PRIORITY_LABEL[priority] || priority || '—')}</span>`;
+}
+
+function statusTag(status) {
+  const cls = (status === 'resolved' || status === 'contained' || status === 'closed') ? status : '';
+  return `<span class="status-tag ${cls}">${escapeHtml(STATUS_LABEL[status] || status || '—')}</span>`;
+}
+
+function relativeTime(iso) {
+  if (!iso) return '—';
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return '—';
+  const diffMs = Date.now() - then;
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'ahora';
+  if (mins < 60) return `hace ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `hace ${days} d`;
+}
+
+let _incidents = [];
+
+async function loadIncidents() {
+  const body = document.getElementById('incTableBody');
+  const btn = document.getElementById('incRefreshBtn');
+  btn.disabled = true;
+  try {
+    const params = new URLSearchParams();
+    const status = document.getElementById('incFilterStatus').value;
+    const priority = document.getElementById('incFilterPriority').value;
+    if (status) params.set('status', status);
+    if (priority) params.set('priority', priority);
+
+    const r = await fetch(`/incidents${params.toString() ? '?' + params.toString() : ''}`);
+    if (!r.ok) {
+      body.innerHTML = `<tr><td colspan="6" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
+      return;
+    }
+    _incidents = await r.json();
+    if (!_incidents.length) {
+      body.innerHTML = '<tr><td colspan="6" class="empty">No hay incidentes para este filtro.</td></tr>';
+    } else {
+      body.innerHTML = _incidents.map(inc => `
+        <tr class="inc-row" onclick="openDetail('${escapeHtml(inc.id)}')">
+          <td class="inc-title-cell">
+            <strong>${escapeHtml(inc.title || inc.id)}</strong>
+            <span class="cat">${escapeHtml(inc.category || '—')}</span>
+          </td>
+          <td>${prioTag(inc.priority)}</td>
+          <td>${statusTag(inc.status)}</td>
+          <td>${inc.risk_score ?? '—'}</td>
+          <td>${escapeHtml(relativeTime(inc.created_at))}</td>
+          <td>${inc.has_pending_approval ? '<span class="pending-badge">Pendiente</span>' : ''}</td>
+        </tr>
+      `).join('');
+    }
+    document.getElementById('incUpdated').textContent = `Actualizado: ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    body.innerHTML = `<tr><td colspan="6" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Detail slide-over
+// ---------------------------------------------------------------------------
+
+let _openIncidentId = null;
+
+function renderUserContext(uc) {
+  if (!uc) return '<div class="inc-kv">Sin contexto de usuario.</div>';
+  const groups = (uc.groups || []).join(', ') || '—';
+  return `
+    <div class="inc-kv"><b>${escapeHtml(uc.display_name || uc.upn || '—')}</b></div>
+    <div class="inc-kv">UPN: ${escapeHtml(uc.upn || '—')}</div>
+    <div class="inc-kv">Grupos: ${escapeHtml(groups)}</div>`;
+}
+
+function actionStatusLabel(status) {
+  return {
+    success: 'Ejecutada', failed: 'Falló', pending_approval: 'Pendiente de aprobación',
+    approved: 'Aprobada (en cola)', rejected: 'Rechazada', simulated: 'Simulada (dry-run)',
+    pending: 'Pendiente',
+  }[status] || status || '—';
+}
+
+function renderActions(incident) {
+  const executed = incident.actions_executed || [];
+  if (!executed.length) {
+    return '<div class="inc-kv">Sin acciones en el plan de respuesta.</div>';
+  }
+  const pendingIndices = executed
+    .map((a, i) => (a.status === 'pending_approval' ? i : -1))
+    .filter(i => i >= 0);
+
+  let html = '';
+  if (pendingIndices.length > 1) {
+    html += `<div class="inc-approve-bar">
+      <button type="button" class="btn btn-success btn-sm" onclick="approveAction(null)">Aprobar todas (${pendingIndices.length})</button>
+    </div>`;
+  }
+
+  html += executed.map((entry, i) => {
+    const action = entry.action || {};
+    const isPending = entry.status === 'pending_approval';
+    const isTerminal = ['success', 'failed', 'simulated'].includes(entry.status);
+    let extra = '';
+    if (isPending) {
+      extra = `<div class="inc-action-result">
+        <button type="button" class="btn btn-success btn-sm" onclick="approveAction(${i})">Aprobar</button>
+      </div>`;
+    } else if (isTerminal) {
+      const msg = entry.error
+        ? `<span class="inc-action-result err">Error: ${escapeHtml(entry.error)}</span>`
+        : (entry.result_message ? `<span class="inc-action-result">${escapeHtml(entry.result_message)}</span>` : '');
+      extra = msg ? `<div>${msg}</div>` : '';
+    }
+    return `<div class="inc-action-card">
+      <div class="inc-action-head">
+        <span class="inc-action-type">${escapeHtml(action.action_type || '—')}</span>
+        <span class="status-tag">${escapeHtml(actionStatusLabel(entry.status))}</span>
+      </div>
+      <div class="inc-action-meta">
+        Objetivo: ${escapeHtml(action.target || '—')} · Proveedor: ${escapeHtml(action.provider_id || '—')}
+      </div>
+      ${extra}
+    </div>`;
+  }).join('');
+
+  return html;
+}
+
+function renderDetail(incident) {
+  document.getElementById('incDetailTitle').textContent = incident.title || incident.id;
+  document.getElementById('incDetailId').textContent = incident.id;
+
+  const basis = (incident.risk_score_basis || []).map(b => `<li>${escapeHtml(b)}</li>`).join('');
+  const sources = (incident.enrichment_sources || []).map(s => `<span class="mitre-tag">${escapeHtml(s)}</span>`).join('') || '<span class="muted">Sin fuentes de enriquecimiento</span>';
+  const mitre = (incident.mitre_techniques || []).map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('');
+
+  const body = `
+    <div class="inc-block">
+      <div class="inc-kv">${prioTag(incident.priority)} ${statusTag(incident.status)}</div>
+      <div class="inc-kv">Categoría: <b>${escapeHtml(incident.category || '—')}</b></div>
+      <div class="inc-kv">Risk score: <b>${incident.risk_score ?? '—'}</b></div>
+      ${basis ? `<ul class="inc-basis-list">${basis}</ul>` : ''}
+      ${mitre ? `<div style="margin-top:6px;">${mitre}</div>` : ''}
+    </div>
+
+    <div class="inc-block">
+      <h3>Enriquecimiento</h3>
+      <div class="inc-kv">Fuentes: ${sources}</div>
+      <div class="inc-kv">Resolución de cuenta: ${escapeHtml(incident.account_resolution || '—')}</div>
+      ${renderUserContext(incident.user_context)}
+    </div>
+
+    <div class="inc-block">
+      <h3>Narrativa</h3>
+      <div class="inc-narrative">${escapeHtml(incident.narrative || 'Sin narrativa todavía.')}</div>
+    </div>
+
+    <div class="inc-block">
+      <h3>Plan de respuesta y acciones</h3>
+      ${renderActions(incident)}
+    </div>
+
+    <div class="inc-danger-zone">
+      <button type="button" class="btn btn-danger btn-sm" onclick="rejectIncident()">Rechazar incidente</button>
+    </div>
+  `;
+  document.getElementById('incDetailBody').innerHTML = body;
+}
+
+async function openDetail(id) {
+  _openIncidentId = id;
+  document.getElementById('incOverlay').classList.add('open');
+  document.getElementById('incSlideover').classList.add('open');
+  document.getElementById('incDetailBody').innerHTML = '<div class="loading">Cargando...</div>';
+  await refreshDetail();
+}
+
+async function refreshDetail() {
+  if (!_openIncidentId) return;
+  try {
+    const r = await fetch(`/incidents/${encodeURIComponent(_openIncidentId)}`);
+    if (!r.ok) {
+      document.getElementById('incDetailBody').innerHTML = `<div class="error">Error cargando el incidente (HTTP ${r.status})</div>`;
+      return;
+    }
+    const incident = await r.json();
+    renderDetail(incident);
+  } catch (e) {
+    document.getElementById('incDetailBody').innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function closeDetail() {
+  document.getElementById('incOverlay').classList.remove('open');
+  document.getElementById('incSlideover').classList.remove('open');
+  _openIncidentId = null;
+}
+
+async function approveAction(actionIndex) {
+  if (!_openIncidentId) return;
+  const url = (actionIndex === null || actionIndex === undefined)
+    ? `/incidents/${encodeURIComponent(_openIncidentId)}/approve`
+    : `/incidents/${encodeURIComponent(_openIncidentId)}/approve?action_index=${actionIndex}`;
+  try {
+    const r = await fetch(url, { method: 'POST' });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      showMsg(`Aprobado (${data.count ?? 0})`, false);
+      await refreshDetail();
+      loadIncidents();
+    } else {
+      showMsg(data.detail || `Error aprobando (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    showMsg(`Error de conexión: ${e.message}`, true);
+  }
+}
+
+async function rejectIncident() {
+  if (!_openIncidentId) return;
+  if (!confirm('¿Rechazar y cerrar este incidente? Esta acción cierra el incidente completo.')) return;
+  try {
+    const r = await fetch(`/incidents/${encodeURIComponent(_openIncidentId)}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Rechazado manualmente desde la cola de incidentes' }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      showMsg('Incidente rechazado y cerrado', false);
+      await refreshDetail();
+      loadIncidents();
+    } else {
+      showMsg(data.detail || `Error rechazando (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    showMsg(`Error de conexión: ${e.message}`, true);
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('incSlideover').classList.contains('open')) {
+    closeDetail();
+  }
+});
+
+loadIncidents();
+</script>
+</body>
+</html>

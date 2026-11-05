@@ -2,9 +2,11 @@
 
 ``GET /dashboard/kpis`` -- the 7 landing-page KPI numbers the dashboard page
 (``api/static/dashboard.html``) renders, computed live on every call: a
-Redis ``KEYS incident:*`` scan (the same idiom
-``tests/integration/test_lab_e2e.py``'s ``poll_until_incident_created``
-already uses against ``RedisClient.client``) plus the live plugin registry.
+Redis ``KEYS incident:*`` scan (via ``api/incidents_store.fetch_all_incidents``
+-- the same idiom ``tests/integration/test_lab_e2e.py``'s
+``poll_until_incident_created`` already uses against ``RedisClient.client``,
+now shared with ``api/incidents.py``'s incidents-queue routes) plus the
+live plugin registry.
 
 No caching, no pagination, no secondary datastore here -- this platform's
 real volume is ~300 incidents/day with a 30-day TTL (``core.constants.
@@ -74,6 +76,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
+from api.incidents_store import fetch_all_incidents
 from api.mitre import compute_mitre_coverage
 from api.plugin_state import is_plugin_enabled
 
@@ -107,7 +110,7 @@ async def dashboard_kpis(request: Request) -> dict:
     now = datetime.now(UTC)
     cutoff_24h = now - timedelta(hours=24)
 
-    keys = await redis_client.client.keys("incident:*")
+    incidents = await fetch_all_incidents(redis_client)
 
     alerts_today = 0
     incidents_open = 0
@@ -116,11 +119,7 @@ async def dashboard_kpis(request: Request) -> dict:
     actions_automated = 0
     actions_approved = 0
 
-    for key in keys:
-        incident = await redis_client.get_json(key)
-        if not incident:
-            continue
-
+    for incident in incidents:
         created_at = _parse_iso(incident.get("created_at"))
         if created_at is not None and created_at >= cutoff_24h:
             alerts_today += 1

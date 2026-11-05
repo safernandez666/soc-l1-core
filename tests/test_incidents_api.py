@@ -1,0 +1,263 @@
+"""Tests for the incidents queue API (``api/incidents.py``).
+
+Fixture style follows ``tests/test_dashboard_api.py``: the shared
+``api_test_client``/``fake_cache`` fixtures from ``tests/conftest.py``,
+incidents seeded directly into ``fake_cache`` the same way
+``tests/test_dashboard_api.py``/``tests/test_api_main.py`` do.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from api.main import create_app
+from plugins.registry import load_registry
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat()
+
+
+def _seed(fake_cache, incident: dict) -> None:
+    asyncio.run(fake_cache.set_json(f"incident:{incident['id']}", incident))
+
+
+def _incident(incident_id: str, *, created_at: datetime, status="open", priority="medium", **extra) -> dict:
+    base = {
+        "id": incident_id,
+        "title": f"Title for {incident_id}",
+        "category": "suspicious_activity",
+        "priority": priority,
+        "status": status,
+        "risk_score": 42,
+        "created_at": _iso(created_at),
+        "actions_executed": [],
+    }
+    base.update(extra)
+    return base
+
+
+# ---------------------------------------------------------------------------
+# GET /incidents -- list/filter/sort/cap
+# ---------------------------------------------------------------------------
+
+
+def test_list_incidents_sorted_newest_first(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, _incident("INC-OLDEST", created_at=now - timedelta(hours=3)))
+    _seed(fake_cache, _incident("INC-NEWEST", created_at=now - timedelta(minutes=1)))
+    _seed(fake_cache, _incident("INC-MIDDLE", created_at=now - timedelta(hours=1)))
+
+    resp = api_test_client.get("/incidents")
+    assert resp.status_code == 200
+    body = resp.json()
+    ids = [i["id"] for i in body]
+    assert ids == ["INC-NEWEST", "INC-MIDDLE", "INC-OLDEST"]
+
+
+def test_list_incidents_summary_shape_is_lightweight(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        _incident(
+            "INC-SHAPE",
+            created_at=now,
+            narrative="a very long narrative that should NOT be in the list payload",
+        ),
+    )
+
+    resp = api_test_client.get("/incidents")
+    assert resp.status_code == 200
+    (entry,) = resp.json()
+    assert set(entry.keys()) == {
+        "id",
+        "title",
+        "category",
+        "priority",
+        "status",
+        "risk_score",
+        "created_at",
+        "has_pending_approval",
+    }
+    assert "narrative" not in entry
+
+
+def test_list_incidents_capped_at_max_results(api_test_client, fake_cache, monkeypatch):
+    import api.incidents as incidents_module
+
+    monkeypatch.setattr(incidents_module, "_MAX_RESULTS", 2)
+
+    now = datetime.now(UTC)
+    _seed(fake_cache, _incident("INC-1", created_at=now - timedelta(hours=3)))
+    _seed(fake_cache, _incident("INC-2", created_at=now - timedelta(hours=2)))
+    _seed(fake_cache, _incident("INC-3", created_at=now - timedelta(hours=1)))
+
+    resp = api_test_client.get("/incidents")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    assert [i["id"] for i in body] == ["INC-3", "INC-2"]  # newest two only
+
+
+def test_list_incidents_filter_by_status(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, _incident("INC-OPEN", created_at=now, status="open"))
+    _seed(fake_cache, _incident("INC-CLOSED", created_at=now, status="closed"))
+
+    resp = api_test_client.get("/incidents", params={"status": "closed"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [i["id"] for i in body] == ["INC-CLOSED"]
+
+
+def test_list_incidents_filter_by_priority(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, _incident("INC-HIGH", created_at=now, priority="high"))
+    _seed(fake_cache, _incident("INC-LOW", created_at=now, priority="low"))
+
+    resp = api_test_client.get("/incidents", params={"priority": "high"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [i["id"] for i in body] == ["INC-HIGH"]
+
+
+def test_list_incidents_filter_by_status_and_priority_combined(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, _incident("INC-MATCH", created_at=now, status="open", priority="critical"))
+    _seed(fake_cache, _incident("INC-WRONG-STATUS", created_at=now, status="closed", priority="critical"))
+    _seed(fake_cache, _incident("INC-WRONG-PRIORITY", created_at=now, status="open", priority="low"))
+
+    resp = api_test_client.get("/incidents", params={"status": "open", "priority": "critical"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [i["id"] for i in body] == ["INC-MATCH"]
+
+
+def test_list_incidents_empty_state(api_test_client):
+    resp = api_test_client.get("/incidents")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+# ---------------------------------------------------------------------------
+# has_pending_approval
+# ---------------------------------------------------------------------------
+
+
+def test_has_pending_approval_true_only_when_a_pending_action_exists(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        _incident(
+            "INC-PENDING",
+            created_at=now,
+            actions_executed=[
+                {"action": {"action_type": "block_ip"}, "status": "pending_approval"},
+            ],
+        ),
+    )
+    _seed(
+        fake_cache,
+        _incident(
+            "INC-NO-PENDING",
+            created_at=now - timedelta(minutes=1),
+            actions_executed=[
+                {"action": {"action_type": "notify"}, "status": "success"},
+            ],
+        ),
+    )
+
+    resp = api_test_client.get("/incidents")
+    assert resp.status_code == 200
+    by_id = {i["id"]: i for i in resp.json()}
+    assert by_id["INC-PENDING"]["has_pending_approval"] is True
+    assert by_id["INC-NO-PENDING"]["has_pending_approval"] is False
+
+
+# ---------------------------------------------------------------------------
+# GET /incidents/{id}
+# ---------------------------------------------------------------------------
+
+
+def test_get_incident_detail_returns_the_full_stored_dict(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    full = _incident(
+        "INC-FULL",
+        created_at=now,
+        narrative="The attacker tried a brute force login.",
+        enrichment_sources=["wazuh", "ad"],
+        enrichment={"wazuh": {"foo": "bar"}},
+        user_context={"upn": "jdoe@example.com", "display_name": "Jane Doe", "groups": ["IT"]},
+        account_resolution="exact",
+        mitre_techniques=["T1110"],
+        risk_score_basis=["+30 brute force pattern", "+12 after-hours"],
+        response_plan={"version": "1.0", "summary": "contain", "actions": []},
+        actions_executed=[
+            {"action": {"action_type": "block_ip"}, "status": "pending_approval"},
+        ],
+    )
+    _seed(fake_cache, full)
+
+    resp = api_test_client.get("/incidents/INC-FULL")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["narrative"] == "The attacker tried a brute force login."
+    assert body["enrichment_sources"] == ["wazuh", "ad"]
+    assert body["user_context"]["display_name"] == "Jane Doe"
+    assert body["account_resolution"] == "exact"
+    assert body["risk_score_basis"] == ["+30 brute force pattern", "+12 after-hours"]
+    assert body["response_plan"]["summary"] == "contain"
+    assert body["actions_executed"][0]["status"] == "pending_approval"
+
+
+def test_get_incident_detail_404_for_missing_incident(api_test_client):
+    resp = api_test_client.get("/incidents/does-not-exist")
+    assert resp.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# API-key gating: must match the existing marketplace.py/mitre.py convention
+# (routers mounted via app.include_router do NOT check the key -- only
+# api/main.py's own inline routes, /config and approve/reject, do).
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_routes_do_not_require_api_key_matching_marketplace_and_mitre(
+    fake_broker, fake_cache, fake_config_service
+):
+    registry = load_registry(Path(__file__).resolve().parent.parent / "plugins")
+    app = create_app(
+        redis_client=fake_cache,
+        broker_client=fake_broker,
+        config_service=fake_config_service,
+        plugin_registry=registry,
+        api_key="s3cret-key",
+    )
+    client = TestClient(app)
+
+    _seed(fake_cache, _incident("INC-NOAUTH", created_at=datetime.now(UTC)))
+
+    # No X-SOC-L1-API-KEY header sent -- same as GET /plugins or
+    # GET /mitre/coverage, these must NOT 401 even though an API key IS
+    # configured, because (per our reading of api/main.py) that gate only
+    # wraps /config and /incidents/{id}/approve|reject, not routers mounted
+    # via app.include_router.
+    assert client.get("/incidents").status_code == 200
+    assert client.get("/incidents/INC-NOAUTH").status_code == 200
+    # Sanity check the contrast: approve DOES require it on the same app.
+    assert client.post("/incidents/INC-NOAUTH/approve").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Static page smoke test (mirrors tests/test_static_pages_served.py)
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_page_served(api_test_client):
+    resp = api_test_client.get("/static/incidents.html")
+    assert resp.status_code == 200
+    assert "/incidents" in resp.text
