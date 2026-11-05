@@ -678,3 +678,239 @@ def test_incidents_by_priority_groups_by_day_and_priority(api_test_client, fake_
     assert body["by_priority"]["high"][today_idx] == 1
     assert body["by_priority"]["low"][yesterday_idx] == 1
     assert body["by_priority"]["medium"][today_idx] == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/new-assets (addendum: "Nuevos activos/identidades vistas")
+# ---------------------------------------------------------------------------
+
+
+def test_new_assets_counts_each_identity_once_on_its_earliest_day(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    # Same source_ip appears in two incidents, 2 days apart -- must count
+    # ONCE, on the EARLIER day (not every time it reappears).
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-FIRST-SIGHTING",
+            "created_at": _iso(now - timedelta(days=2)),
+            "status": "open",
+            "priority": "high",
+            "source_ip": "10.0.0.5",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-REAPPEARANCE",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "source_ip": "10.0.0.5",
+            "actions_executed": [],
+        },
+    )
+    # A brand-new account, first (and only) seen today.
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-NEW-USER",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "medium",
+            "user": "jdoe",
+            "actions_executed": [],
+        },
+    )
+
+    resp = api_test_client.get("/dashboard/new-assets?days=5")
+    assert resp.status_code == 200
+    body = resp.json()
+
+    two_days_ago_key = (now - timedelta(days=2)).date().isoformat()
+    today_key = now.date().isoformat()
+    by_date = {p["date"]: p["count"] for p in body["new_assets"]["series"]}
+
+    assert by_date[two_days_ago_key] == 1  # 10.0.0.5's one and only "new" count
+    assert by_date[today_key] == 1  # jdoe only -- 10.0.0.5 does NOT count again
+    assert body["new_assets"]["total"] == 2
+
+
+def test_new_assets_ignores_unknown_and_empty_placeholder_values(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-NO-AGENT-BLOCK",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "low",
+            # Mirrors plugins/wazuh/connector.py's literal "unknown"
+            # fallback when the source alert has no agent block.
+            "agent_id": "unknown",
+            "source_ip": None,
+            "destination_ip": "",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/new-assets?days=5")
+    assert resp.status_code == 200
+    assert resp.json()["new_assets"]["total"] == 0
+
+
+def test_new_assets_different_fields_with_the_same_value_are_distinct(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-COLLISION",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "low",
+            "source_ip": "shared-value",
+            "user": "shared-value",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/new-assets?days=5")
+    assert resp.status_code == 200
+    # (source_ip, "shared-value") and (user, "shared-value") are 2 distinct
+    # identities, not 1 -- a string collision across different fields must
+    # not dedupe them together.
+    assert resp.json()["new_assets"]["total"] == 2
+
+
+def test_new_assets_uses_full_incident_history_not_just_the_chart_window(api_test_client, fake_cache):
+    """An identity first seen 20 days ago (outside a 5-day chart window)
+    that reappears today must NOT be counted as "new" today -- the
+    dedup scope is every incident Redis currently has, not just the
+    chart's own window."""
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-OLD-SIGHTING",
+            "created_at": _iso(now - timedelta(days=20)),
+            "status": "closed",
+            "priority": "low",
+            "source_ip": "10.0.0.9",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-REAPPEARS-TODAY",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "low",
+            "source_ip": "10.0.0.9",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/new-assets?days=5")
+    assert resp.status_code == 200
+    # Its true first appearance (20 days ago) is outside the 5-day window,
+    # so nothing shows up in today's bucket for it.
+    assert resp.json()["new_assets"]["total"] == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/automation-rate (addendum: "Tasa de automatización")
+# ---------------------------------------------------------------------------
+
+
+def test_automation_rate_computes_percentage_and_current_value(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-RATE",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "low",
+            "actions_executed": [
+                {
+                    "action": {"action_type": "notify", "automated": True},
+                    "status": "success",
+                    "executed_at": _iso(now),
+                },
+                {
+                    "action": {"action_type": "notify", "automated": True},
+                    "status": "success",
+                    "executed_at": _iso(now),
+                },
+                {
+                    "action": {"action_type": "block_ip", "automated": False},
+                    "status": "success",
+                    "executed_at": _iso(now),
+                    "approved_by": "operator",
+                },
+            ],
+        },
+    )
+    resp = api_test_client.get("/dashboard/automation-rate?days=5")
+    assert resp.status_code == 200
+    body = resp.json()
+    # 2 automated out of 3 executed (2 automated + 1 approved) = 66.7%.
+    assert body["current_rate_pct"] == 66.7
+    today = body["series"][-1]
+    assert today["automated"] == 2
+    assert today["approved"] == 1
+    assert today["rate_pct"] == 66.7
+
+
+def test_automation_rate_is_null_not_zero_on_a_day_with_no_executed_actions(api_test_client):
+    resp = api_test_client.get("/dashboard/automation-rate?days=5")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["current_rate_pct"] is None
+    assert all(point["rate_pct"] is None for point in body["series"])
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/incidents-by-category (the one extra, left-to-judgment widget)
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_by_category_zero_fills_known_categories(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-MALWARE",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "category": "malware",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/incidents-by-category?days=30")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["by_category"]["malware"] == 1
+    assert body["by_category"]["intrusion"] == 0  # present, zero-filled
+    assert set(body["by_category"].keys()) >= {
+        "malware", "intrusion", "policy_violation", "anomaly",
+        "unauthorized_access", "data_exfiltration", "brute_force", "suspicious_activity",
+    }
+
+
+def test_incidents_by_category_respects_the_window(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-OLD-MALWARE",
+            "created_at": _iso(now - timedelta(days=40)),
+            "status": "closed",
+            "priority": "high",
+            "category": "malware",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/incidents-by-category?days=7")
+    assert resp.status_code == 200
+    assert resp.json()["by_category"]["malware"] == 0

@@ -160,6 +160,30 @@ Other dashboard endpoints (added alongside the above, same router)
     "Actividades recientes" feed. Same "currently unpopulated" caveat as
     ``/dashboard/timeseries`` applies -- see "On audit_events" below.
 
+``GET /dashboard/new-assets?days=14``
+    Daily counts of distinct hosts/IPs/accounts ("entities") seen for the
+    FIRST TIME in an incident, for the 3rd sparkline card ("Nuevos
+    activos/identidades vistas"). Sourced from Redis incidents (the same
+    ``fetch_all_incidents`` idiom used by every endpoint above), NOT
+    ``audit_events`` -- no identity data lives there anyway. See "On
+    new-assets and the 30-day TTL" below for exactly which ``Incident``
+    fields count as an "entity" and a big, deliberate caveat that comes
+    from sourcing this from Redis specifically.
+
+``GET /dashboard/attacks-by-country?days=30&limit=10``
+    Total (not daily) incident counts by ``Incident.source_geo.country``,
+    sorted descending and capped at ``limit``, for the "Ataques por país"
+    mini-widget. See "On source_geo" below -- as of this change, nothing in
+    this codebase writes ``source_geo``, so on a live system today this
+    reads back an empty list, not an error.
+
+``GET /dashboard/incidents-by-agent?days=7&limit=10``
+    Total (not daily) incident counts by ``Incident.agent_name`` (the
+    Wazuh agent/host that reported the alert), sorted descending and capped
+    at ``limit``, for the "Incidentes por equipo" mini-widget. See "On
+    agent_name vs. a connector/channel breakdown" below for why this field
+    was chosen over a connector/channel split.
+
 The "Incidentes recientes" table intentionally has NO dedicated endpoint
 here: ``GET /incidents`` (``api/incidents.py``) already returns incident
 summaries sorted newest-first by ``created_at``, which is exactly what that
@@ -225,6 +249,27 @@ _ACTION_EXECUTED_AUDIT_EVENT_TYPES = ("executor_action_dispatched",)
 
 _MAX_TIMESERIES_DAYS = 90
 _MAX_ACTIVITY_LIMIT = 100
+
+# "Identity/asset" fields on Incident, for /dashboard/new-assets. See the
+# module docstring's "On identity/asset fields" section for why these five
+# and not e.g. agent_name/source_geo/user_context.
+_IDENTITY_FIELDS = ("source_ip", "destination_ip", "user", "actor", "agent_id")
+_IGNORED_IDENTITY_VALUES = {"", "unknown"}
+
+# Incident.category values (core.models.IncidentCategory), for
+# /dashboard/incidents-by-category. Kept as a plain tuple here (not an
+# import of the enum) so this module doesn't need to import core.models
+# just for 8 string literals.
+_INCIDENT_CATEGORIES = (
+    "malware",
+    "intrusion",
+    "policy_violation",
+    "anomaly",
+    "unauthorized_access",
+    "data_exfiltration",
+    "brute_force",
+    "suspicious_activity",
+)
 
 
 def _parse_iso(value: Any) -> datetime | None:
@@ -573,18 +618,15 @@ def _action_bucket_date(entry: dict, incident: dict) -> datetime | None:
     return _parse_iso(incident.get("updated_at")) or _parse_iso(incident.get("created_at"))
 
 
-@router.get("/dashboard/actions-breakdown")
-async def dashboard_actions_breakdown(request: Request, days: int = 7) -> dict:
-    """Daily automatic/approved/rejected action counts, for the tabbed
-    "Acciones por día" bar chart. Sourced from incidents' own
-    ``actions_executed`` (Redis) -- see module docstring for why."""
-    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
-    redis_client = request.app.state.redis_client
-    now = datetime.now(UTC)
-    since_date = (now - timedelta(days=days - 1)).date()
-
-    incidents = await fetch_all_incidents(redis_client)
-
+def _action_status_buckets(incidents: list[dict], since_date: Any) -> dict[str, dict[str, int]]:
+    """``{"automatic": {date_str: count}, "approved": {...}, "rejected": {...}}``
+    for ``actions_executed`` entries attributable to a day on/after
+    *since_date* (a ``date``). Shared by ``/dashboard/actions-breakdown``
+    (its 3 tabs directly) and ``/dashboard/automation-rate`` (which only
+    needs "automatic"/"approved", to compute a ratio) -- factored out so
+    both read the exact same classification instead of two copies able to
+    silently drift apart.
+    """
     buckets: dict[str, dict[str, int]] = {"automatic": {}, "approved": {}, "rejected": {}}
     for incident in incidents:
         for entry in incident.get("actions_executed") or []:
@@ -606,24 +648,89 @@ async def dashboard_actions_breakdown(request: Request, days: int = 7) -> dict:
             if nested_action.get("automated") is True:
                 buckets["automatic"][key] = buckets["automatic"].get(key, 0) + 1
             # else: executed with neither approved_by nor automated=True --
-            # shouldn't happen in practice; not counted in any of the 3 tabs
-            # rather than mis-filed into one.
+            # shouldn't happen in practice; not counted in any of the 3
+            # buckets rather than mis-filed into one.
+    return buckets
 
-    def _series(bucket: dict[str, int]) -> list[dict]:
-        return [
-            {
-                "date": (now - timedelta(days=offset)).date().isoformat(),
-                "count": bucket.get((now - timedelta(days=offset)).date().isoformat(), 0),
-            }
-            for offset in range(days - 1, -1, -1)
-        ]
+
+def _dated_series(bucket: dict[str, int], days: int, now: datetime) -> list[dict]:
+    """``days`` days of ``{"date": "YYYY-MM-DD", "count": N}``, oldest
+    first, reading counts out of a ``{date_str: count}`` bucket."""
+    return [
+        {
+            "date": (now - timedelta(days=offset)).date().isoformat(),
+            "count": bucket.get((now - timedelta(days=offset)).date().isoformat(), 0),
+        }
+        for offset in range(days - 1, -1, -1)
+    ]
+
+
+@router.get("/dashboard/actions-breakdown")
+async def dashboard_actions_breakdown(request: Request, days: int = 7) -> dict:
+    """Daily automatic/approved/rejected action counts, for the tabbed
+    "Acciones por día" bar chart. Sourced from incidents' own
+    ``actions_executed`` (Redis) -- see module docstring for why."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+    buckets = _action_status_buckets(incidents, since_date)
 
     return {
         "days": days,
-        "automatic": _series(buckets["automatic"]),
-        "approved": _series(buckets["approved"]),
-        "rejected": _series(buckets["rejected"]),
+        "automatic": _dated_series(buckets["automatic"], days, now),
+        "approved": _dated_series(buckets["approved"], days, now),
+        "rejected": _dated_series(buckets["rejected"], days, now),
     }
+
+
+def _automation_rate_pct(automated: int, approved: int) -> float | None:
+    """% of executed actions that ran automated (no human approval), of
+    the ones that either ran automated OR were human-approved (rejected
+    actions never ran, so they're excluded from the denominator -- this
+    is a rate over EXECUTED actions, not over every action ever proposed).
+    ``None`` (never ``0.0``) when both are 0 -- an undefined rate, not a
+    real 0% -- see the module docstring.
+    """
+    total = automated + approved
+    if total == 0:
+        return None
+    return round(automated / total * 100, 1)
+
+
+@router.get("/dashboard/automation-rate")
+async def dashboard_automation_rate(request: Request, days: int = 14) -> dict:
+    """Daily automation rate (automated / (automated + approved) executed
+    actions, as a %) for the "Tasa de automatización" sparkline, plus
+    ``current_rate_pct`` (today's value -- the card's headline number).
+    Reuses ``/dashboard/actions-breakdown``'s own classification -- see
+    ``_action_status_buckets``."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+    buckets = _action_status_buckets(incidents, since_date)
+
+    series = []
+    for offset in range(days - 1, -1, -1):
+        key = (now - timedelta(days=offset)).date().isoformat()
+        automated = buckets["automatic"].get(key, 0)
+        approved = buckets["approved"].get(key, 0)
+        series.append(
+            {
+                "date": key,
+                "automated": automated,
+                "approved": approved,
+                "rate_pct": _automation_rate_pct(automated, approved),
+            }
+        )
+
+    current_rate_pct = series[-1]["rate_pct"] if series else None
+    return {"days": days, "current_rate_pct": current_rate_pct, "series": series}
 
 
 @router.get("/dashboard/incidents-by-priority")
@@ -655,3 +762,103 @@ async def dashboard_incidents_by_priority(request: Request, days: int = 7) -> di
         "dates": dates,
         "by_priority": {p: [buckets[p].get(d, 0) for d in dates] for p in _OPEN_PRIORITIES},
     }
+
+
+# ---------------------------------------------------------------------------
+# "Nuevos activos/identidades vistas" -- addendum to the original brief.
+# ---------------------------------------------------------------------------
+
+
+def _first_seen_by_identity(incidents: list[dict]) -> dict[tuple[str, str], datetime]:
+    """``{(field, value): earliest_created_at}`` across every *incidents*
+    given -- one entry per distinct (field, value) pair, e.g.
+    ``("source_ip", "10.0.0.5")`` and ``("user", "jdoe")`` are different
+    "assets" even if their string values happened to collide.
+
+    Deliberately takes ALL currently-stored incidents, not just the ones
+    inside a chart's ``days`` window -- see ``dashboard_new_assets``'s
+    docstring for why that matters (an identity's TRUE earliest appearance
+    may be outside the chart window but still inside what Redis retains).
+    See the module docstring's "On identity/asset fields" section for
+    which fields and why, and why ``"unknown"``/empty values are skipped.
+    """
+    first_seen: dict[tuple[str, str], datetime] = {}
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None:
+            continue
+        for field in _IDENTITY_FIELDS:
+            value = incident.get(field)
+            if not isinstance(value, str) or value.strip().lower() in _IGNORED_IDENTITY_VALUES:
+                continue
+            key = (field, value)
+            existing = first_seen.get(key)
+            if existing is None or created_at < existing:
+                first_seen[key] = created_at
+    return first_seen
+
+
+@router.get("/dashboard/new-assets")
+async def dashboard_new_assets(request: Request, days: int = 14) -> dict:
+    """Daily counts of distinct hosts/IPs/accounts seen for the FIRST TIME
+    in an incident, for the "Nuevos activos/identidades vistas" sparkline.
+    See module docstring for the exact field list and the TTL caveat."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    # Uses every incident Redis currently has (bounded by TTL_INCIDENT =
+    # 30 days), NOT just the `days` window, so an identity whose true first
+    # appearance is, say, 20 days ago isn't miscounted as "new" just
+    # because it also shows up again inside the last 14 days. The
+    # unavoidable gap: an identity whose real first appearance predates
+    # even the 30-day Redis retention window will still look "new" the
+    # first time it resurfaces, because nothing earlier is left to compare
+    # against -- same category of caveat as /dashboard/kpis's period=month
+    # trend, documented there too.
+    incidents = await fetch_all_incidents(redis_client)
+    first_seen = _first_seen_by_identity(incidents)
+
+    counts: dict[str, int] = {}
+    for first_seen_at in first_seen.values():
+        if first_seen_at.date() < since_date:
+            continue
+        key = first_seen_at.date().isoformat()
+        counts[key] = counts.get(key, 0) + 1
+
+    series = _dated_series(counts, days, now)
+    return {"days": days, "new_assets": {"total": sum(p["count"] for p in series), "series": series}}
+
+
+# ---------------------------------------------------------------------------
+# "Incidentes por categoría" -- the one EXTRA widget left to this module's
+# judgment by the addendum. See module docstring for why this one.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/dashboard/incidents-by-category")
+async def dashboard_incidents_by_category(request: Request, days: int = 30) -> dict:
+    """Total incident counts by ``Incident.category`` over the window, for
+    a horizontal bar chart. Zero-filled over every known category (same
+    ``dict.fromkeys`` idiom ``_snapshot_counts`` uses for
+    ``open_by_priority``) so the chart always renders a consistent set of
+    bars; a category value outside the known enum (e.g. a future addition)
+    still gets counted, just appended rather than dropped.
+    """
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    counts: dict[str, int] = dict.fromkeys(_INCIDENT_CATEGORIES, 0)
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None or created_at.date() < since_date:
+            continue
+        category = incident.get("category") or "suspicious_activity"
+        counts[category] = counts.get(category, 0) + 1
+
+    return {"days": days, "by_category": counts}
