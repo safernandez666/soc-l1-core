@@ -32,6 +32,18 @@
 .prio-tag.high{background:#fef6ec;color:#b45309}
 [data-theme="dark"] .prio-tag.high{background:#fdb02226;color:var(--color-warning-400)}
 
+/* Risk score tag -- same severity palette as .prio-tag above, just keyed
+   off the numeric risk_score instead of the priority string: >=70 reads
+   as critical (error tones), 40-69 as elevated (warning tones), <40 is
+   the shared neutral gray every unmarked tag already uses. No new colors,
+   same tiers/hex as .prio-tag.critical / .prio-tag.high. */
+.risk-tag{display:inline-block;min-width:28px;text-align:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .risk-tag{background:#ffffff12;color:var(--color-gray-300)}
+.risk-tag.high{background:var(--color-error-50);color:var(--color-error-700)}
+[data-theme="dark"] .risk-tag.high{background:#f0443826;color:#fda29b}
+.risk-tag.mid{background:#fef6ec;color:#b45309}
+[data-theme="dark"] .risk-tag.mid{background:#fdb02226;color:var(--color-warning-400)}
+
 /* Status tags: resolved/contained reuse the success tokens, everything
    else (open/in_progress) is the same neutral gray as an unmarked
    priority. closed is muted. */
@@ -218,6 +230,7 @@
         <thead>
           <tr>
             <th>Incidente</th>
+            <th>Equipo</th>
             <th>Prioridad</th>
             <th>Estado</th>
             <th>Risk score</th>
@@ -225,7 +238,7 @@
             <th></th>
           </tr>
         </thead>
-        <tbody id="incTableBody"><tr><td colspan="6" class="loading">Cargando...</td></tr></tbody>
+        <tbody id="incTableBody"><tr><td colspan="7" class="loading">Cargando...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -279,6 +292,14 @@ function statusTag(status) {
   return `<span class="status-tag ${cls}">${escapeHtml(STATUS_LABEL[status] || status || '—')}</span>`;
 }
 
+function riskTag(score) {
+  if (score === null || score === undefined || score === '') {
+    return `<span class="risk-tag">—</span>`;
+  }
+  const cls = score >= 70 ? 'high' : (score >= 40 ? 'mid' : '');
+  return `<span class="risk-tag ${cls}">${escapeHtml(String(score))}</span>`;
+}
+
 function relativeTime(iso) {
   if (!iso) return '—';
   const then = new Date(iso).getTime();
@@ -308,12 +329,12 @@ async function loadIncidents() {
 
     const r = await fetch(`/incidents${params.toString() ? '?' + params.toString() : ''}`);
     if (!r.ok) {
-      body.innerHTML = `<tr><td colspan="6" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
+      body.innerHTML = `<tr><td colspan="7" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
       return;
     }
     _incidents = await r.json();
     if (!_incidents.length) {
-      body.innerHTML = '<tr><td colspan="6" class="empty">No hay incidentes para este filtro.</td></tr>';
+      body.innerHTML = '<tr><td colspan="7" class="empty">No hay incidentes para este filtro.</td></tr>';
     } else {
       body.innerHTML = _incidents.map(inc => `
         <tr class="inc-row" onclick="openDetail('${escapeHtml(inc.id)}')">
@@ -321,9 +342,10 @@ async function loadIncidents() {
             <strong>${escapeHtml(inc.title || inc.id)}</strong>
             <span class="cat">${escapeHtml(inc.category || '—')}</span>
           </td>
+          <td>${escapeHtml(inc.agent_name || '—')}</td>
           <td>${prioTag(inc.priority)}</td>
           <td>${statusTag(inc.status)}</td>
-          <td>${inc.risk_score ?? '—'}</td>
+          <td>${riskTag(inc.risk_score)}</td>
           <td>${escapeHtml(relativeTime(inc.created_at))}</td>
           <td>${inc.has_pending_approval ? '<span class="pending-badge">Pendiente</span>' : ''}</td>
         </tr>
@@ -331,7 +353,7 @@ async function loadIncidents() {
     }
     document.getElementById('incUpdated').textContent = `Actualizado: ${new Date().toLocaleTimeString()}`;
   } catch (e) {
-    body.innerHTML = `<tr><td colspan="6" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
   } finally {
     btn.disabled = false;
   }
