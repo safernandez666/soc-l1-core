@@ -62,7 +62,7 @@ from typing import Any, Optional
 from agents.guardrails import (
     EFFECT_BLOCK,
     blocked_message,
-    evaluate_guardrails,
+    evaluate_guardrails_or_raise,
     rule_label,
 )
 from agents.plugin_lookup import resolve_action_plugin
@@ -335,14 +335,42 @@ class ExecutorAgent(BaseAgent):
         # apply to a missing required parameter: the plugin's ``execute()``
         # is never reached, so nothing can leave this process.
         context = incident or {}
-        blocking = await evaluate_guardrails(
-            self.config_service,
-            action_type=action_type,
-            category=context.get("category"),
-            priority=context.get("priority"),
-            risk_score=context.get("risk_score"),
-            effects=(EFFECT_BLOCK,),
-        )
+        # ``evaluate_guardrails_or_raise`` (unlike the plain
+        # ``evaluate_guardrails`` used for require_approval/escalate_priority
+        # in agents/narrator_agent.py) does NOT fail open on a
+        # config_service.get() error: for this one effect, "the rule store
+        # could not be read" must mean "refuse to dispatch", never "proceed
+        # as if no block rule matched" (fix round 2 -- a transient Postgres
+        # hiccup must not let an already-approved destructive action through
+        # with only a log line as the trace).
+        try:
+            blocking = await evaluate_guardrails_or_raise(
+                self.config_service,
+                action_type=action_type,
+                category=context.get("category"),
+                priority=context.get("priority"),
+                risk_score=context.get("risk_score"),
+                effects=(EFFECT_BLOCK,),
+            )
+        except Exception as exc:  # noqa: BLE001 -- fail CLOSED, see above
+            message = (
+                "guardrail rules could not be read; refusing to dispatch as "
+                f"a precaution: {exc}"
+            )
+            self.logger.error(
+                "executor_block_check_failed_failing_closed",
+                incident_id=context.get("id"),
+                provider_id=provider_id,
+                action_type=action_type,
+                error=str(exc),
+            )
+            return {
+                "ok": False,
+                "dry_run": self.dry_run,
+                "status": "failed",
+                "error": message,
+                "result_message": message,
+            }
         if blocking:
             message = blocked_message(blocking)
             self.logger.warning(

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
+from agents.guardrails import GUARDRAILS_KEY
+
 
 class ConfigServiceLike(Protocol):
     """Structural shape this module needs from a config service (real or fake)."""
@@ -46,7 +48,20 @@ CONFIG_KEY_PREFIX = "plugin_config:"
 # plugin's secret config fields (API tokens, passwords) in cleartext, since
 # the generic routes apply no schema-aware redaction at all. See
 # task-6-report.md's "Fix round 1" entry for the finding this closes.
-RESERVED_KEY_PREFIXES = (ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX)
+#
+# ``agents.guardrails.GUARDRAILS_KEY`` (plain ``"guardrails"``, not a
+# ``prefix:`` -- ``str.startswith`` still matches it exactly) is reserved
+# for the identical reason, added in a later fix round: without this,
+# ``POST /config/guardrails`` could silently overwrite or wipe the whole
+# guardrail rule list, bypassing every validation ``api/guardrails.py``
+# applies (escalate-needs-a-target, enum checks, server-assigned ids,
+# non-blank names) -- and ``agents/guardrails.py``'s ``load_guardrails``
+# treats a garbled stored value as "no rules" with only a logged warning,
+# so a "block" rule wiped this way would stop firing with no error visible
+# anywhere an operator looks. ``GET /config`` echoing the rule list back
+# through a route with no filtering of its own was the second half of the
+# same finding.
+RESERVED_KEY_PREFIXES = (ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY)
 
 
 def enabled_key(plugin_id: str) -> str:

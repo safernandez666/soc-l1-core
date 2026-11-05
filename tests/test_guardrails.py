@@ -468,6 +468,68 @@ async def test_block_rule_stops_an_already_approved_action_from_reaching_the_plu
 
 
 @pytest.mark.asyncio
+async def test_block_check_fails_closed_when_the_rule_store_cannot_be_read(
+    fake_broker, fake_cache, fake_config_service, make_loaded_plugin
+):
+    """Fix round 2 (reviewer finding 2): ``evaluate_guardrails`` fails OPEN
+    on a ``config_service.get`` error (defensible for require_approval/
+    escalate_priority), but the executor's ``"block"`` check must NOT --
+    a transient read failure must never be read as "no block rule matched"
+    and let an already-approved destructive action through. Same
+    ``calls == []`` assertion as the test above, but here there are zero
+    rules stored at all; the failure is the read itself, not a match.
+    """
+    registry = {
+        "dirplug": make_loaded_plugin("dirplug", types=["action"], action_types=["disable_user"])
+    }
+    await set_plugin_enabled(fake_config_service, "dirplug", True)
+
+    real_get = fake_config_service.get
+
+    async def _raising_get(key, default=None):
+        if key == GUARDRAILS_KEY:
+            raise RuntimeError("simulated config-store read failure")
+        return await real_get(key, default)
+
+    fake_config_service.get = _raising_get
+
+    agent = ExecutorAgent(
+        broker=fake_broker,
+        cache=fake_cache,
+        registry=registry,
+        dry_run=False,
+        config_service=fake_config_service,
+    )
+    incident = {
+        "id": "INC-BLOCK-READ-FAIL",
+        "category": "brute_force",
+        "priority": "critical",
+        "risk_score": 95,
+        "actions_executed": [
+            {
+                "action": {
+                    "action_type": "disable_user",
+                    "target": "jdoe@example.com",
+                    "provider_id": "dirplug",
+                    "parameters": {"sam_account_name": "jdoe"},
+                },
+                "status": "approved",
+                "approved_by": "operator",
+            }
+        ],
+    }
+
+    result = await agent.process(incident)
+
+    # The plugin must never be invoked -- fail CLOSED, not open.
+    assert registry["dirplug"].module.action.calls == []
+    entry = result["actions_executed"][0]
+    assert entry["status"] == "failed"
+    stored = await fake_cache.get_json("incident:INC-BLOCK-READ-FAIL")
+    assert stored["actions_executed"][0]["status"] == "failed"
+
+
+@pytest.mark.asyncio
 async def test_block_rule_scoped_to_another_action_type_does_not_stop_dispatch(
     fake_broker, fake_cache, fake_config_service, make_loaded_plugin
 ):

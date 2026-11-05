@@ -107,6 +107,29 @@ def test_config_rejects_direct_write_to_a_plugin_config_key(api_test_client):
     assert resp.status_code == 403
 
 
+def test_config_rejects_direct_write_to_the_guardrails_key(api_test_client):
+    """Fix round 2 (reviewer finding 1): the generic /config namespace must
+    not be able to touch agents.guardrails.GUARDRAILS_KEY either -- same
+    reservation as plugin_enabled:*/plugin_config:*, for the same reason
+    (it would bypass every validation api/guardrails.py applies, and a
+    "block" rule wiped this way silently stops firing)."""
+    created = api_test_client.post(
+        "/guardrails",
+        json={"name": "Nunca deshabilitar cuentas privilegiadas", "effect": "block"},
+    ).json()
+
+    resp = api_test_client.post("/config/guardrails", json={"rules": []})
+    assert resp.status_code == 403
+
+    # The attempted wipe must not have taken effect.
+    assert [r["id"] for r in api_test_client.get("/guardrails").json()] == [created["id"]]
+
+    # The generic namespace must not echo the rule list back either.
+    resp = api_test_client.get("/config")
+    assert resp.status_code == 200
+    assert "guardrails" not in resp.json()
+
+
 # ---------------------------------------------------------------------------
 # /incidents/{id}/approve
 # ---------------------------------------------------------------------------

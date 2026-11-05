@@ -203,18 +203,48 @@ async def load_guardrails(config_service: Any) -> list[dict]:
     Returns ``[]`` -- never raises -- when there is no config service wired
     (dev/tests, same fallback as
     ``agents.plugin_lookup.resolve_enabled_plugins``), when nothing has been
-    stored yet, or when the stored value is unreadable/garbled. A guardrail
-    system that crashes the pipeline it is supposed to protect would be a
-    worse failure than one that is temporarily empty, and the fallback is
-    logged.
+    stored yet, when the stored value is unreadable/garbled, OR when the
+    underlying read itself fails (eg. a transient Postgres hiccup). A
+    guardrail system that crashes the pipeline it is supposed to protect
+    would be a worse failure than one that is temporarily empty, and the
+    fallback is logged.
+
+    This fail-OPEN behaviour is deliberately confined to the two effects
+    ``agents/narrator_agent.py`` evaluates via this function
+    (``require_approval``/``escalate_priority``) -- a reviewer confirmed
+    fail-open is defensible for those two (worst case: an action that
+    should have needed approval runs automated, or an incident doesn't get
+    escalated; both are recoverable and visible in the normal incident
+    review flow). It is NOT used for the ``"block"`` effect's absolute
+    veto -- see ``load_guardrails_or_raise`` and
+    ``evaluate_guardrails_or_raise`` below, which
+    ``agents/executor_agent.py``'s block check calls instead, specifically
+    so a read failure cannot be silently read as "no block rule matched"
+    and let an already-approved destructive action through.
     """
     if config_service is None:
         return []
     try:
-        stored = await config_service.get(GUARDRAILS_KEY, default=None)
+        return await load_guardrails_or_raise(config_service)
     except Exception as exc:  # noqa: BLE001 -- never take the pipeline down
         logger.warning("guardrails_read_failed", error=str(exc))
         return []
+
+
+async def load_guardrails_or_raise(config_service: Any) -> list[dict]:
+    """Same contract as ``load_guardrails``, except a failure reading
+    ``config_service`` is RAISED rather than swallowed into ``[]``.
+
+    Still returns ``[]`` (never raises) for the "nothing configured yet" /
+    "no config service wired" / "stored value is garbled" cases -- those
+    are legitimately "no rules", not a read failure. Only an actual
+    exception from ``config_service.get`` propagates. Exists for
+    ``evaluate_guardrails_or_raise`` below; see its docstring for why a
+    fail-OPEN fallback is wrong for the ``"block"`` effect specifically.
+    """
+    if config_service is None:
+        return []
+    stored = await config_service.get(GUARDRAILS_KEY, default=None)
     if not isinstance(stored, dict):
         if stored is not None:
             logger.warning("guardrails_stored_value_not_an_object", type=type(stored).__name__)
@@ -227,6 +257,35 @@ async def load_guardrails(config_service: Any) -> list[dict]:
     return [r for r in rules if isinstance(r, dict)]
 
 
+def _filter_matching(
+    rules: list[dict],
+    *,
+    action_type: Any,
+    category: Any,
+    priority: Any,
+    risk_score: Any,
+    effects: Optional[Iterable[str]],
+) -> list[dict]:
+    """The subset of *rules* matching this action + incident context,
+    optionally narrowed to *effects* -- shared by ``evaluate_guardrails``
+    and ``evaluate_guardrails_or_raise``, which differ only in how they
+    load *rules* (fail-open vs. fail-closed on a read error)."""
+    wanted = set(effects) if effects is not None else None
+    matched: list[dict] = []
+    for rule in rules:
+        if wanted is not None and _value(rule.get("effect")) not in wanted:
+            continue
+        if rule_matches(
+            rule,
+            action_type=action_type,
+            category=category,
+            priority=priority,
+            risk_score=risk_score,
+        ):
+            matched.append(rule)
+    return matched
+
+
 async def evaluate_guardrails(
     config_service: Any,
     *,
@@ -237,6 +296,13 @@ async def evaluate_guardrails(
     effects: Optional[Iterable[str]] = None,
 ) -> list[dict]:
     """Every ENABLED rule matching this action + incident context.
+
+    Fail-OPEN on a read error (via ``load_guardrails``) -- see that
+    function's docstring for why that is confined to the
+    ``require_approval``/``escalate_priority`` effects
+    ``agents/narrator_agent.py`` evaluates through this function.
+    ``agents/executor_agent.py``'s ``"block"``-effect check uses
+    ``evaluate_guardrails_or_raise`` instead.
 
     Args:
         config_service: A ``core.config_service.ConfigService`` or the
@@ -254,20 +320,54 @@ async def evaluate_guardrails(
     Returns:
         The matching rules, in stored order (the order the UI lists them in).
     """
-    wanted = set(effects) if effects is not None else None
-    matched: list[dict] = []
-    for rule in await load_guardrails(config_service):
-        if wanted is not None and _value(rule.get("effect")) not in wanted:
-            continue
-        if rule_matches(
-            rule,
-            action_type=action_type,
-            category=category,
-            priority=priority,
-            risk_score=risk_score,
-        ):
-            matched.append(rule)
-    return matched
+    rules = await load_guardrails(config_service)
+    return _filter_matching(
+        rules,
+        action_type=action_type,
+        category=category,
+        priority=priority,
+        risk_score=risk_score,
+        effects=effects,
+    )
+
+
+async def evaluate_guardrails_or_raise(
+    config_service: Any,
+    *,
+    action_type: Any,
+    category: Any = None,
+    priority: Any = None,
+    risk_score: Any = None,
+    effects: Optional[Iterable[str]] = None,
+) -> list[dict]:
+    """Same contract as ``evaluate_guardrails``, except a
+    ``config_service.get`` failure is RAISED instead of silently treated as
+    "no rules matched".
+
+    This is the one guardrail entry point that does NOT fail open, for the
+    one effect that must not: ``agents/executor_agent.py``'s ``"block"``
+    check is an ABSOLUTE veto over an action a human may have already
+    approved. Reading that as "no block rule matched" during a transient
+    config-store outage would let an approved destructive action execute
+    precisely when the operator believes it is vetoed, with only a
+    ``logger.warning`` as the trace. The caller is expected to treat a
+    raised exception from this function as "refuse to dispatch" -- the
+    same outcome as if a block rule had matched -- never as "proceed".
+
+    ``require_approval``/``escalate_priority`` (evaluated by
+    ``agents/narrator_agent.py`` via ``evaluate_guardrails``) keep the
+    original fail-open behaviour -- confirmed defensible on review -- so
+    this is an additional entry point, not a change to the first.
+    """
+    rules = await load_guardrails_or_raise(config_service)
+    return _filter_matching(
+        rules,
+        action_type=action_type,
+        category=category,
+        priority=priority,
+        risk_score=risk_score,
+        effects=effects,
+    )
 
 
 def rule_label(rule: dict) -> str:
