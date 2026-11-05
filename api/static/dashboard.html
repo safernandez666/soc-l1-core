@@ -9,7 +9,11 @@
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
 <script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed')}catch(e){}</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<!-- Vendored locally (api/static/vendor/chart.umd.min.js, Chart.js v4.4.4
+     UMD build) instead of loaded from the cdnjs CDN -- the lab network
+     blocks that CDN (net::ERR_BLOCKED_BY_ORB), which silently rendered
+     every chart as an empty box with zero error feedback. -->
+<script src="/static/vendor/chart.umd.min.js"></script>
 <style>
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
 .kpi-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);padding:18px;background:var(--color-white)}
