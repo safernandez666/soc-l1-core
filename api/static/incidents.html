@@ -80,18 +80,45 @@
 .inc-narrative{white-space:pre-wrap;font-size:13.5px;line-height:1.6;color:var(--color-gray-700);
   background:var(--color-gray-50);border-radius:var(--radius-xl,12px);padding:14px}
 [data-theme="dark"] .inc-narrative{background:#ffffff0d;color:var(--color-gray-200)}
-.inc-action-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-lg,8px);padding:12px;margin-bottom:10px}
-[data-theme="dark"] .inc-action-card{border-color:var(--color-gray-800)}
-.inc-action-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.inc-action-type{font-weight:600;font-size:13px;color:var(--color-gray-800)}
-[data-theme="dark"] .inc-action-type{color:var(--color-white)}
-.inc-action-meta{font-size:12px;color:var(--color-gray-500);margin-top:4px}
-[data-theme="dark"] .inc-action-meta{color:var(--color-gray-400)}
 .inc-action-result{margin-top:8px;font-size:12.5px;color:var(--color-gray-500)}
 [data-theme="dark"] .inc-action-result{color:var(--color-gray-400)}
 .inc-action-result.err{color:var(--color-error-700)}
 [data-theme="dark"] .inc-action-result.err{color:#fda29b}
 .inc-approve-bar{margin-bottom:12px}
+
+/* Timeline del plan de respuesta -- inspirado en un tracker de envíos
+   (círculos conectados por una línea, cada paso con su título + hora; un
+   paso terminal "pendiente" se ve hueco/gris sin hora todavía). Se usa
+   sólo aquí: la historia de acciones de un incidente SÍ es una secuencia
+   temporal real (a diferencia del resto de la app, donde no hay nada
+   genuinamente secuencial que justifique este patrón). */
+.inc-timeline{display:flex;flex-direction:column}
+.inc-timeline-node{display:flex;gap:12px}
+.inc-timeline-rail{display:flex;flex-direction:column;align-items:center;width:14px;flex-shrink:0}
+.inc-timeline-dot{box-sizing:border-box;width:14px;height:14px;flex-shrink:0;margin-top:3px;
+  border-radius:50%;background:var(--color-gray-300);border:2px solid var(--color-gray-300)}
+[data-theme="dark"] .inc-timeline-dot{background:var(--color-gray-700);border-color:var(--color-gray-700)}
+.inc-timeline-dot-done{background:var(--color-brand-500);border-color:var(--color-brand-500)}
+.inc-timeline-dot-success{background:var(--color-success-500);border-color:var(--color-success-500)}
+.inc-timeline-dot-error{background:var(--color-error-500);border-color:var(--color-error-500)}
+.inc-timeline-dot-info{background:var(--color-gray-400);border-color:var(--color-gray-400)}
+[data-theme="dark"] .inc-timeline-dot-info{background:var(--color-gray-500);border-color:var(--color-gray-500)}
+/* Pendiente de aprobación: todavía no pasó -- hueca, como el paso futuro
+   de un envío que todavía no llegó. */
+.inc-timeline-dot-pending{background:var(--color-white);border-color:var(--color-gray-300)}
+[data-theme="dark"] .inc-timeline-dot-pending{background:var(--color-gray-dark);border-color:var(--color-gray-700)}
+.inc-timeline-line{width:2px;flex:1;min-height:18px;margin-top:3px;background:var(--color-gray-200)}
+[data-theme="dark"] .inc-timeline-line{background:var(--color-gray-800)}
+.inc-timeline-node:last-child .inc-timeline-line{display:none}
+.inc-timeline-content{flex:1;min-width:0;padding-bottom:18px}
+.inc-timeline-node:last-child .inc-timeline-content{padding-bottom:0}
+.inc-timeline-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;font-size:13px;color:var(--color-gray-800)}
+[data-theme="dark"] .inc-timeline-title{color:var(--color-white)}
+.inc-timeline-node.is-pending .inc-timeline-title{color:var(--color-gray-500);font-weight:500}
+[data-theme="dark"] .inc-timeline-node.is-pending .inc-timeline-title{color:var(--color-gray-400)}
+.inc-timeline-time{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
+.inc-timeline-meta{font-size:12px;color:var(--color-gray-500);margin-top:4px}
+[data-theme="dark"] .inc-timeline-meta{color:var(--color-gray-400)}
 .inc-danger-zone{margin-top:24px;padding-top:16px;border-top:1px solid var(--color-gray-200)}
 [data-theme="dark"] .inc-danger-zone{border-top-color:var(--color-gray-800)}
 .mitre-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;font-family:var(--font-mono);background:var(--color-gray-100);color:var(--color-gray-600);margin:2px}
@@ -320,11 +347,27 @@ function actionStatusLabel(status) {
   }[status] || status || '—';
 }
 
+// Color del punto según el estado -- misma paleta que status-tag/
+// actionStatusLabel ya usan en el resto de la app, nada nuevo:
+// success -> éxito (verde), failed/rejected -> error (rojo),
+// simulated -> neutral/info (gris), cualquier otra cosa (pending_approval,
+// approved, pending) todavía no pasó -- punto hueco.
+function timelineDotClass(status) {
+  if (status === 'success') return 'inc-timeline-dot-success';
+  if (status === 'failed' || status === 'rejected') return 'inc-timeline-dot-error';
+  if (status === 'simulated') return 'inc-timeline-dot-info';
+  return 'inc-timeline-dot-pending';
+}
+
+function formatTimelineTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
 function renderActions(incident) {
   const executed = incident.actions_executed || [];
-  if (!executed.length) {
-    return '<div class="inc-kv">Sin acciones en el plan de respuesta.</div>';
-  }
   const pendingIndices = executed
     .map((a, i) => (a.status === 'pending_approval' ? i : -1))
     .filter(i => i >= 0);
@@ -336,33 +379,67 @@ function renderActions(incident) {
     </div>`;
   }
 
-  html += executed.map((entry, i) => {
-    const action = entry.action || {};
-    const isPending = entry.status === 'pending_approval';
-    const isTerminal = ['success', 'failed', 'simulated'].includes(entry.status);
-    let extra = '';
-    if (isPending) {
-      extra = `<div class="inc-action-result">
-        <button type="button" class="btn btn-success btn-sm" onclick="approveAction(${i})">Aprobar</button>
-      </div>`;
-    } else if (isTerminal) {
-      const msg = entry.error
-        ? `<span class="inc-action-result err">Error: ${escapeHtml(entry.error)}</span>`
-        : (entry.result_message ? `<span class="inc-action-result">${escapeHtml(entry.result_message)}</span>` : '');
-      extra = msg ? `<div>${msg}</div>` : '';
-    }
-    return `<div class="inc-action-card">
-      <div class="inc-action-head">
-        <span class="inc-action-type">${escapeHtml(action.action_type || '—')}</span>
-        <span class="status-tag">${escapeHtml(actionStatusLabel(entry.status))}</span>
-      </div>
-      <div class="inc-action-meta">
-        Objetivo: ${escapeHtml(action.target || '—')} · Proveedor: ${escapeHtml(action.provider_id || '—')}
-      </div>
-      ${extra}
-    </div>`;
-  }).join('');
+  html += '<div class="inc-timeline">';
 
+  // Primer nodo, siempre completo: el incidente ya existe, así que esto ya
+  // pasó -- a diferencia de los pasos futuros de un envío, no hay nada que
+  // esperar acá.
+  html += `<div class="inc-timeline-node">
+    <div class="inc-timeline-rail">
+      <span class="inc-timeline-dot inc-timeline-dot-done"></span>
+      <span class="inc-timeline-line"></span>
+    </div>
+    <div class="inc-timeline-content">
+      <div class="inc-timeline-title">Incidente creado</div>
+      <div class="inc-timeline-time">${escapeHtml(formatTimelineTime(incident.created_at))}</div>
+    </div>
+  </div>`;
+
+  if (!executed.length) {
+    html += `<div class="inc-timeline-node">
+      <div class="inc-timeline-rail"><span class="inc-timeline-dot inc-timeline-dot-pending"></span><span class="inc-timeline-line"></span></div>
+      <div class="inc-timeline-content">
+        <div class="inc-timeline-title" style="color:var(--color-gray-400);font-weight:500;">Sin acciones en el plan de respuesta todavía</div>
+      </div>
+    </div>`;
+  } else {
+    html += executed.map((entry, i) => {
+      const action = entry.action || {};
+      const isPending = entry.status === 'pending_approval';
+      const isTerminal = ['success', 'failed', 'rejected', 'simulated'].includes(entry.status);
+      const dotClass = timelineDotClass(entry.status);
+
+      let extra = '';
+      if (isPending) {
+        extra = `<div class="inc-action-result">
+          <button type="button" class="btn btn-success btn-sm" onclick="approveAction(${i})">Aprobar</button>
+        </div>`;
+      } else if (isTerminal) {
+        const msg = entry.error
+          ? `<span class="inc-action-result err">Error: ${escapeHtml(entry.error)}</span>`
+          : (entry.result_message ? `<span class="inc-action-result">${escapeHtml(entry.result_message)}</span>` : '');
+        extra = msg ? `<div>${msg}</div>` : '';
+      }
+
+      return `<div class="inc-timeline-node${isPending ? ' is-pending' : ''}">
+        <div class="inc-timeline-rail">
+          <span class="inc-timeline-dot ${dotClass}"></span>
+          <span class="inc-timeline-line"></span>
+        </div>
+        <div class="inc-timeline-content">
+          <div class="inc-timeline-title">
+            ${escapeHtml(action.action_type || '—')}
+            <span class="status-tag">${escapeHtml(actionStatusLabel(entry.status))}</span>
+          </div>
+          <div class="inc-timeline-time">${escapeHtml(formatTimelineTime(entry.executed_at))}</div>
+          <div class="inc-timeline-meta">Objetivo: ${escapeHtml(action.target || '—')} · Proveedor: ${escapeHtml(action.provider_id || '—')}</div>
+          ${extra}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  html += '</div>';
   return html;
 }
 
