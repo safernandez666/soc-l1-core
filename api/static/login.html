@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Ingresar</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="/static/tailwind.css">
+<style>
+  /* Página sin sidebar: el único layout propio de esta pantalla. Va como CSS
+     plano (igual que los bloques <style> del resto de las páginas) para no
+     depender de recompilar tailwind.css por una sola vista. Los colores salen
+     de los MISMOS tokens que usa el panel (--color-brand/gray/error), así el
+     login no se va de la paleta cuando la paleta cambie. */
+  body { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .login-card {
+    width: 100%; max-width: 400px;
+    background: var(--color-white);
+    border: 1px solid var(--color-gray-200);
+    border-radius: 16px;
+    padding: 32px 28px;
+    box-shadow: 0 12px 32px rgba(16, 24, 40, .08);
+  }
+  [data-theme="dark"] .login-card {
+    background: var(--color-gray-dark);
+    border-color: var(--color-gray-800);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  }
+  .login-brand { display: flex; justify-content: center; margin-bottom: 18px; }
+  .login-brand .brand-platform { font-size: 20px; }
+  .login-title { text-align: center; font-size: 15px; font-weight: 600; color: var(--color-gray-800); }
+  [data-theme="dark"] .login-title { color: var(--color-white); }
+  .login-sub { margin: 4px 0 22px; text-align: center; font-size: 13px; color: var(--color-gray-500); }
+  /* El .form-row del panel es horizontal (campos uno al lado del otro); acá
+     los campos van apilados y a todo el ancho. */
+  .login-card .form-row { display: block; margin-bottom: 14px; }
+  .login-card .btn { width: 100%; padding-block: 11px; font-size: 14px; }
+  .login-mode { margin-top: 20px; text-align: center; font-size: 11.5px; color: var(--color-gray-400); }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+    border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff;
+    border-radius: 9999px; animation: login-spin .6s linear infinite;
+  }
+  @keyframes login-spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<main class="login-card">
+  <div class="login-brand">
+    <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  </div>
+  <h1 class="login-title">Ingresar al panel</h1>
+  <p class="login-sub">Centro de Operaciones de Seguridad</p>
+
+  <!-- Arranca OCULTO y se muestra sólo si GET /auth/config dice que el modo es
+       `basic`. Mostrarlo antes de saberlo deja a la vista, en modo oidc, un
+       formulario que no puede funcionar: el error que devolvería —credenciales
+       incorrectas— manda a revisar una contraseña que no existe. -->
+  <form id="loginForm" hidden onsubmit="return login(event)">
+    <div class="form-row">
+      <label for="username">Usuario</label>
+      <input type="text" id="username" name="username" required autofocus
+             autocomplete="username" spellcheck="false" placeholder="usuario">
+    </div>
+    <div class="form-row">
+      <label for="password">Contraseña</label>
+      <input type="password" id="password" name="password" required
+             autocomplete="current-password" placeholder="••••••••">
+    </div>
+    <button type="submit" id="btn" class="btn btn-primary">Ingresar</button>
+  </form>
+
+  <button type="button" id="btnOidc" class="btn btn-primary" hidden onclick="oidcLogin()">
+    Iniciar sesión con el proveedor de identidad
+  </button>
+
+  <div class="error" id="error" role="alert" aria-live="assertive" hidden></div>
+  <p class="login-mode" id="authMode"></p>
+</main>
+
+<script>
+var loginUrl = '/auth/login';
+var HOME = '/static/dashboard.html';
+
+function showError(texto) {
+  var el = document.getElementById('error');
+  el.textContent = texto;
+  el.hidden = false;
+}
+
+/* Un login rechazado vuelve acá con ?error=<motivo>. Cada motivo dice qué
+   hacer y a quién pedirlo: "error de autenticación" a secas deja a la persona
+   reintentando con la misma cuenta que ya falló. */
+(function () {
+  var err = new URLSearchParams(location.search).get('error');
+  if (!err) return;
+  var map = {
+    state: 'La sesión de login venció o no coincide. Volvé a intentarlo.',
+    auth: 'No se pudo completar el login con el proveedor de identidad.',
+    nogroup: 'Tu cuenta se validó bien, pero no pertenece a ninguno de los grupos con acceso al SOC. Pedile al equipo de infraestructura que te agregue al grupo de administradores o al de solo lectura.',
+    nomapping: 'El acceso por SSO todavía no tiene configurados los grupos de permisos (OIDC_GROUP_ADMINS / OIDC_GROUP_READONLY). Avisale al equipo del SOC.',
+    groups_overage: 'El proveedor no envió la lista de grupos de tu cuenta (pertenece a demasiados). Avisale al equipo del SOC: hay que ajustar la aplicación.'
+  };
+  showError(map[err] || ('Error de autenticación: ' + err));
+})();
+
+function mostrarModo(cfg) {
+  var esOidc = cfg.mode === 'oidc';
+  var label = esOidc ? 'Autenticación: SSO (OpenID Connect)' : 'Autenticación: básica';
+  document.getElementById('authMode').textContent =
+    label + (cfg.enabled ? '' : ' · sin configurar');
+  if (cfg.login_url) loginUrl = cfg.login_url;
+  // Uno u otro, nunca los dos ni ninguno: el modo del servidor es excluyente.
+  document.getElementById('btnOidc').hidden = !esOidc;
+  document.getElementById('loginForm').hidden = esOidc;
+  if (!esOidc) {
+    var u = document.getElementById('username');
+    if (u) u.focus();
+  }
+  // Sin autenticación configurada el servidor responde 503 a TODO (por
+  // diseño: core/auth.py falla cerrado). Decirlo acá evita el viaje de ida y
+  // vuelta por un login que no puede funcionar.
+  if (!cfg.enabled) {
+    showError('Este despliegue todavía no tiene la autenticación configurada, así que el panel no responde. ' +
+      (esOidc
+        ? 'Hay que definir OIDC_AUTHORIZE_URL, OIDC_TOKEN_URL, OIDC_CLIENT_ID y SESSION_SECRET.'
+        : 'Hay que definir UI_AUTH_USERNAME y UI_AUTH_PASSWORD.'));
+  }
+}
+
+fetch('/auth/config', { cache: 'no-store' })
+  .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('config ' + r.status)); })
+  .then(mostrarModo)
+  .catch(function () {
+    // Sin poder preguntar el modo no se adivina: mostrar el formulario acá
+    // sería el mismo problema que arriba, al revés.
+    showError('No se pudo consultar el modo de autenticación del servidor. Recargá la página; si sigue, avisale al equipo del SOC.');
+    document.getElementById('authMode').textContent = 'Autenticación: sin determinar';
+  });
+
+function oidcLogin() { window.location.href = loginUrl; }
+
+async function login(e) {
+  e.preventDefault();
+  var btn = document.getElementById('btn');
+  var err = document.getElementById('error');
+  var creds = btoa(
+    document.getElementById('username').value + ':' + document.getElementById('password').value
+  );
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>&nbsp;Ingresando…';
+  err.hidden = true;
+
+  try {
+    // GET /auth/me valida las credenciales Y emite la cookie de sesión
+    // firmada. Hace falta porque el navegador NO reenvía este header
+    // Authorization en la navegación siguiente a una página protegida: la
+    // cookie es lo que lleva la sesión hasta ahí.
+    //
+    // A diferencia del fork, las credenciales NO se guardan en localStorage:
+    // acá la cookie (HttpOnly) es la que autentica las páginas y el fetch del
+    // panel, así que dejar la contraseña en el navegador no compraría nada.
+    var r = await fetch('/auth/me', { headers: { 'Authorization': 'Basic ' + creds } });
+    if (r.ok) {
+      window.location.href = HOME;
+      return;
+    }
+    if (r.status === 503) {
+      var cuerpo = await r.json().catch(function () { return {}; });
+      showError(cuerpo.detail || 'La autenticación no está configurada en el servidor.');
+    } else {
+      showError('Usuario o contraseña incorrectos.');
+    }
+  } catch (_) {
+    showError('No se pudo contactar al servidor. Reintentá en unos segundos.');
+  }
+  btn.disabled = false;
+  btn.textContent = 'Ingresar';
+  return false;
+}
+</script>
+</body>
+</html>
