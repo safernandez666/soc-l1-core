@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-theme="dark">
+<html lang="es" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -86,11 +86,41 @@ function escapeHtml(s) {
   });
 }
 
+// id -> {id, name, tactics} lookup built from /mitre/matrix (the single
+// source of truth, data/mitre_attack_matrix.json) -- never hand-duplicated
+// here. Populated by loadMatrix() before loadCoverage() renders tags.
+let techniqueById = {};
+
+async function loadMatrix() {
+  try {
+    const r = await fetch('/mitre/matrix');
+    if (!r.ok) return;
+    const data = await r.json();
+    for (const t of (data.techniques || [])) {
+      techniqueById[t.id] = t;
+    }
+  } catch (e) {
+    // Non-fatal: tags just fall back to showing the bare id.
+  }
+}
+
+function renderTechniqueTag(id) {
+  const info = techniqueById[id];
+  if (!info) {
+    return `<span class="mitre-tag">${escapeHtml(id)}</span>`;
+  }
+  const label = `${id} · ${info.name}`;
+  const tactics = (info.tactics || []).join(', ');
+  const tooltip = tactics ? `${info.name} (${tactics})` : info.name;
+  return `<span class="mitre-tag" title="${escapeHtml(tooltip)}">${escapeHtml(label)}</span>`;
+}
+
 async function loadCoverage() {
   const statsBox = document.getElementById('mitreStats');
   const coveredBox = document.getElementById('mitreCovered');
   const byPluginBox = document.getElementById('mitreByPlugin');
   try {
+    await loadMatrix();
     const r = await fetch('/mitre/coverage');
     if (!r.ok) {
       statsBox.innerHTML = '';
@@ -112,7 +142,7 @@ async function loadCoverage() {
     if (!covered.length) {
       coveredBox.innerHTML = '<div class="empty">Ningún plugin habilitado aporta técnicas MITRE todavía.</div>';
     } else {
-      coveredBox.innerHTML = covered.map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('');
+      coveredBox.innerHTML = covered.map(t => renderTechniqueTag(t)).join('');
     }
 
     const pluginIds = Object.keys(byPlugin).sort();
@@ -124,7 +154,7 @@ async function loadCoverage() {
         const techs = byPlugin[pid] || [];
         html += `<div class="plugin-group">
           <div class="plugin-group-h">${escapeHtml(pid)}</div>
-          <div>${techs.map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('') || '<span class="muted">Sin técnicas</span>'}</div>
+          <div>${techs.map(t => renderTechniqueTag(t)).join('') || '<span class="muted">Sin técnicas</span>'}</div>
         </div>`;
       }
       byPluginBox.innerHTML = html;
