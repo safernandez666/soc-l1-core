@@ -277,14 +277,25 @@
   /* ---------- Form rows ---------- */
   .form-row { @apply flex flex-wrap gap-3 mb-3 items-end; }
   .form-row label { @apply block mb-1 text-[12px] font-medium text-gray-500; }
+  /* w-full: without an explicit width, an input/select sits at the
+     browser's native default width regardless of how wide its flex-parent
+     wrapper is (e.g. guardrails.html's inline min-width:260px on the field
+     wrapper) -- a long value like "No tocar cuentas privilegiadas" renders
+     clipped even though the wrapper has plenty of room. */
   .form-row input, .form-row select {
-    @apply rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-800
+    @apply w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-800
            transition-colors focus:border-brand-300 focus:outline-none;
   }
   .form-row input:focus, .form-row select:focus { box-shadow: var(--shadow-focus-ring); }
   .form-row input::placeholder { @apply text-gray-400; }
   [data-theme="dark"] .form-row input,
   [data-theme="dark"] .form-row select { @apply bg-gray-900 border-gray-700 text-gray-100; }
+
+  /* Native checkboxes (the action-type/category checkbox grids in the
+     guardrails create/edit form) otherwise render as the browser's plain
+     unstyled white square, which is especially jarring in dark mode --
+     accent-color tints them with the app's brand color in both themes. */
+  input[type="checkbox"] { accent-color: var(--color-brand-500); }
 
   /* ---------- Tags / badges (rounded-full estilo TailAdmin) ---------- */
   .tag {
