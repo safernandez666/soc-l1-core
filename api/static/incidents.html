@@ -97,7 +97,14 @@
 .inc-timeline-rail{display:flex;flex-direction:column;align-items:center;width:14px;flex-shrink:0}
 .inc-timeline-dot{box-sizing:border-box;width:14px;height:14px;flex-shrink:0;margin-top:3px;
   border-radius:50%;background:var(--color-gray-300);border:2px solid var(--color-gray-300)}
-[data-theme="dark"] .inc-timeline-dot{background:var(--color-gray-700);border-color:var(--color-gray-700)}
+/* No [data-theme="dark"] override on the bare .inc-timeline-dot: every dot
+   actually rendered always carries one of the -done/-success/-error/-info/
+   -pending modifiers below, and a same-specificity dark-theme override here
+   would beat those single-class modifier rules on specificity alone (two
+   selectors vs one), re-greying every colored dot in dark mode regardless
+   of its real status. Each modifier that needs a different dark-mode color
+   declares its own [data-theme="dark"] override instead (see -info/-pending
+   below); -done/-success/-error read fine on a dark background as-is. */
 .inc-timeline-dot-done{background:var(--color-brand-500);border-color:var(--color-brand-500)}
 .inc-timeline-dot-success{background:var(--color-success-500);border-color:var(--color-success-500)}
 .inc-timeline-dot-error{background:var(--color-error-500);border-color:var(--color-error-500)}
