@@ -318,9 +318,23 @@ class ExecutorAgent(BaseAgent):
         in single-action mode (which normally carries no incident fields --
         see ``agents/guardrails.py``'s note on absent context). ``None``
         behaves the same as an empty context.
+
+        The action's own ``params["sam_account_name"]`` is threaded in too,
+        so an account-scoped guardrail (``sam_account_names``, e.g. the
+        default "never touch Administrator/krbtgt" rule) is evaluated here --
+        in BOTH payload modes, since it comes off the action spec rather than
+        the incident body.
         """
         provider_id = action_spec.get("provider_id")
         action_type = action_spec.get("type") or action_spec.get("action_type")
+
+        # Built BEFORE the guardrail check (it used to be built just before
+        # ``execute()``) so the account-scoped ``sam_account_names`` filter is
+        # evaluated against the EXACT value the plugin would be handed --
+        # ``_build_params``'s reconciliation of params/parameters/target
+        # included. Evaluating a differently-derived value here would leave a
+        # gap between what the rule inspects and what AD would receive.
+        params = self._build_params(action_spec)
 
         # Configurable "block" guardrails are an ABSOLUTE veto, checked
         # FIRST -- before the plugin is even resolved, let alone called.
@@ -350,6 +364,7 @@ class ExecutorAgent(BaseAgent):
                 category=context.get("category"),
                 priority=context.get("priority"),
                 risk_score=context.get("risk_score"),
+                sam_account_name=params.get("sam_account_name"),
                 effects=(EFFECT_BLOCK,),
             )
         except Exception as exc:  # noqa: BLE001 -- fail CLOSED, see above
@@ -409,7 +424,6 @@ class ExecutorAgent(BaseAgent):
                 "result_message": reason,
             }
 
-        params = self._build_params(action_spec)
         action_dict = {"action_type": action_type, "params": params}
 
         try:

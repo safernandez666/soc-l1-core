@@ -95,7 +95,7 @@
 
   <div class="section">
     <h2>Nueva regla</h2>
-    <p>Una regla vacía (sin tipos de acción ni categorías) coincide con cualquier acción.</p>
+    <p>Una regla vacía (sin tipos de acción, categorías ni cuentas) coincide con cualquier acción.</p>
     <form id="grCreateForm" onsubmit="createGuardrail(event)">
       <div class="form-row">
         <div style="flex:1;min-width:260px;">
@@ -112,6 +112,20 @@
       <div class="gr-form-section">
         <label>Categorías de incidente (vacío = cualquiera)</label>
         <div class="gr-check-grid" id="grCategories"></div>
+      </div>
+
+      <div class="form-row" style="margin-top:14px;">
+        <div style="flex:1;min-width:260px;">
+          <label>Cuentas protegidas (separadas por comas, vacío = cualquiera)</label>
+          <input type="text" id="grSamAccountNames" placeholder="admin, administrator, krbtgt">
+          <p style="margin:6px 0 0;font-size:12px;color:var(--color-gray-400);">
+            Coincidencia exacta del <code>sam_account_name</code> de la acción,
+            sin distinguir mayúsculas. No es "contiene": <code>admin</code> no
+            alcanza a <code>admin.jdoe</code>. Una acción sin
+            <code>sam_account_name</code> (por ejemplo bloquear una IP) NO
+            coincide con una regla que tenga este campo.
+          </p>
+        </div>
       </div>
 
       <div class="form-row" style="margin-top:14px;">
@@ -215,6 +229,8 @@ function summarize(rule) {
   parts.push(types.length ? `Tipos: ${types.join(', ')}` : 'Tipos: cualquiera');
   const cats = (rule.categories || []).map(c => CATEGORIES[c] || c);
   parts.push(cats.length ? `Categorías: ${cats.join(', ')}` : 'Categorías: cualquiera');
+  const accounts = rule.sam_account_names || [];
+  if (accounts.length) parts.push(`Cuentas: ${accounts.join(', ')}`);
   if (rule.min_priority) {
     const label = rule.effect === 'escalate_priority' ? 'Escala a' : 'Prioridad mínima';
     parts.push(`${label}: ${PRIORITY_LABEL[rule.min_priority] || rule.min_priority}`);
@@ -315,6 +331,13 @@ async function createGuardrail(evt) {
     showMsg('El nombre no puede estar vacío', true);
     return;
   }
+  // Comma-separated free text -> list of account names. Trimmed, with empty
+  // fragments dropped, so a trailing comma or "a, , b" is not a 422 the
+  // operator has to decode (the server refuses a blank entry) nor a stored
+  // entry that could never match. Case is preserved as typed -- the
+  // comparison is case-insensitive server-side (agents/guardrails.py).
+  const samAccountNames = document.getElementById('grSamAccountNames').value
+    .split(',').map(s => s.trim()).filter(s => s.length > 0);
   const effect = document.getElementById('grEffect').value;
   const minPriorityField = document.getElementById('grMinPriority').value;
   const minRiskScoreRaw = document.getElementById('grMinRiskScore').value;
@@ -323,6 +346,7 @@ async function createGuardrail(evt) {
     name,
     action_types: checkedValues('grActionTypes'),
     categories: checkedValues('grCategories'),
+    sam_account_names: samAccountNames,
     effect,
     min_priority: effect === 'escalate_priority'
       ? document.getElementById('grEscalateTarget').value

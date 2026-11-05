@@ -17,6 +17,8 @@ A guardrail rule is a small JSON dict, stored as a list under the single
       "enabled":        true,
       "action_types":   ["disable_user"],        # [] / absent = any
       "categories":     ["brute_force"],         # [] / absent = any
+      "sam_account_names": ["krbtgt"],           # [] / absent = any
+                                                 # (but see reading 3 below)
       "min_priority":   "high",                  # null = any (but see below)
       "min_risk_score": 90,                      # null = any
       "effect":         "block"                  # block | require_approval
@@ -27,6 +29,13 @@ A rule MATCHES an action+incident when **every filter it actually carries**
 matches; an absent or empty filter always matches. The enum values the
 filters accept are ``core.models``'s own ``ActionType`` / ``IncidentCategory``
 / ``Priority`` values -- never a parallel list maintained here.
+``sam_account_names`` is the one filter with NO closed enum behind it: it
+matches the target account an identity action carries in
+``action.params["sam_account_name"]`` (the field ``plugins/ad/action.py``
+reads), and AD account names are free text, so it is a plain list of
+strings compared EXACTLY and CASE-INSENSITIVELY (both sides ``casefold``ed
+-- never substring/prefix: a rule protecting ``"admin"`` must not
+accidentally veto an action on ``"admin.jdoe"``).
 
 Effects, and where each one is enforced:
 
@@ -48,8 +57,8 @@ Effects, and where each one is enforced:
   clicking "approve" anyway. The only ways past it are disabling or editing
   the rule itself, via the guardrails UI.
 
-Two deliberate readings of the rule shape, both of which would otherwise be
-ambiguous:
+Three deliberate readings of the rule shape, each of which would otherwise
+be ambiguous:
 
 1. **On an ``"escalate_priority"`` rule, ``min_priority`` is the TARGET, not
    a filter.** Applied as a filter it would make the effect dead code: a
@@ -66,6 +75,20 @@ ambiguous:
    contract that carries no incident body); the whole-incident mode that
    ``api/main.py``'s approve route actually uses re-reads the full incident
    from Redis and supplies real category/priority/risk_score.
+3. **A filter that cannot be evaluated does not default to true either.** A
+   rule carrying a non-empty ``sam_account_names`` does NOT match an action
+   that has no ``sam_account_name`` param at all (a ``block_ip``/
+   ``isolate_host`` action, or a ``disable_user`` whose planner never filled
+   that field in): the filter is unevaluable there, and -- exactly as in
+   reading 2 -- an unevaluable filter is read as NO MATCH rather than as a
+   wildcard. The alternative (an absent param satisfies an account filter)
+   would silently turn "block actions against krbtgt" into "block every
+   action of these types", a far broader rule than the operator wrote.
+   The flip side, stated plainly because it is the real residual risk: an
+   account-scoped rule protects NOTHING on an action whose
+   ``sam_account_name`` the planner failed to populate, so such a rule is a
+   complement to -- never a substitute for -- the ``action_types`` filter
+   and the ``DESTRUCTIVE_ACTIONS`` approval floor.
 
 Everything here re-reads ``ConfigService`` on EVERY call and caches nothing
 -- that is what makes a rule created in the UI apply to the next action with
@@ -145,6 +168,30 @@ def _str_list(raw: Any) -> list[str]:
     return [v for v in (_value(item) for item in raw) if v]
 
 
+def _normalized_account(raw: Any) -> Optional[str]:
+    """An account name normalized for comparison, or ``None`` when absent.
+
+    ONE normalization, used for both sides of the ``sam_account_names``
+    comparison (the rule's stored values and the runtime
+    ``params["sam_account_name"]``), so the two can never drift: strip
+    surrounding whitespace, then ``casefold``. ``casefold`` rather than
+    ``lower`` because it is the Unicode-correct case-insensitive comparison
+    (and an AD sAMAccountName is not restricted to ASCII). An empty/
+    whitespace-only value is ``None`` -- "no account", not "the empty
+    account".
+    """
+    value = _value(raw)
+    if value is None:
+        return None
+    normalized = value.strip().casefold()
+    return normalized or None
+
+
+def _account_list(raw: Any) -> list[str]:
+    """A ``sam_account_names`` rule filter, normalized (``[]`` when absent)."""
+    return [v for v in (_normalized_account(item) for item in _str_list(raw)) if v]
+
+
 def rule_matches(
     rule: dict,
     *,
@@ -152,14 +199,21 @@ def rule_matches(
     category: Any = None,
     priority: Any = None,
     risk_score: Any = None,
+    sam_account_name: Any = None,
 ) -> bool:
     """Whether *rule* applies to this action + incident context.
 
     ALL filters the rule carries must match; an absent/empty filter always
     matches. A rule that is not ``enabled`` never matches. See the module
-    docstring for the two documented readings (escalate rules'
+    docstring for the three documented readings (escalate rules'
     ``min_priority`` is a target, not a filter; a threshold is never
-    satisfied by absent context).
+    satisfied by absent context; nor is a ``sam_account_names`` filter
+    satisfied by an action that carries no ``sam_account_name`` at all).
+
+    *sam_account_name* is the target account the action carries in its
+    params (``action.params["sam_account_name"]`` -- what
+    ``plugins/ad/action.py`` reads), threaded in by the two enforcement
+    points. ``None`` means the action has no such param.
 
     A rule missing the ``enabled`` key entirely (only reachable for a
     hand-edited stored value -- the API always writes it) is treated as
@@ -178,6 +232,15 @@ def rule_matches(
     categories = _str_list(rule.get("categories"))
     if categories and _value(category) not in categories:
         return False
+
+    # Exact (never substring), case-insensitive, and -- per reading 3 of the
+    # module docstring -- NOT satisfied by an action that carries no
+    # sam_account_name at all.
+    sam_account_names = _account_list(rule.get("sam_account_names"))
+    if sam_account_names:
+        target_account = _normalized_account(sam_account_name)
+        if target_account is None or target_account not in sam_account_names:
+            return False
 
     # Reading 1 (module docstring): on an escalate rule this field is the
     # target priority, so it is NOT a match condition there.
@@ -264,6 +327,7 @@ def _filter_matching(
     category: Any,
     priority: Any,
     risk_score: Any,
+    sam_account_name: Any,
     effects: Optional[Iterable[str]],
 ) -> list[dict]:
     """The subset of *rules* matching this action + incident context,
@@ -281,6 +345,7 @@ def _filter_matching(
             category=category,
             priority=priority,
             risk_score=risk_score,
+            sam_account_name=sam_account_name,
         ):
             matched.append(rule)
     return matched
@@ -293,6 +358,7 @@ async def evaluate_guardrails(
     category: Any = None,
     priority: Any = None,
     risk_score: Any = None,
+    sam_account_name: Any = None,
     effects: Optional[Iterable[str]] = None,
 ) -> list[dict]:
     """Every ENABLED rule matching this action + incident context.
@@ -313,6 +379,8 @@ async def evaluate_guardrails(
         category: The incident's ``IncidentCategory``, when known.
         priority: The incident's ``Priority``, when known.
         risk_score: The incident's ``risk_score``, when known.
+        sam_account_name: The target account from the action's own params
+            (``params["sam_account_name"]``), when the action has one.
         effects: Optional whitelist of effects to return, e.g.
             ``(EFFECT_BLOCK,)`` for ``ExecutorAgent``'s dispatch check.
             ``None`` returns matches of every effect.
@@ -327,6 +395,7 @@ async def evaluate_guardrails(
         category=category,
         priority=priority,
         risk_score=risk_score,
+        sam_account_name=sam_account_name,
         effects=effects,
     )
 
@@ -338,6 +407,7 @@ async def evaluate_guardrails_or_raise(
     category: Any = None,
     priority: Any = None,
     risk_score: Any = None,
+    sam_account_name: Any = None,
     effects: Optional[Iterable[str]] = None,
 ) -> list[dict]:
     """Same contract as ``evaluate_guardrails``, except a
@@ -366,6 +436,7 @@ async def evaluate_guardrails_or_raise(
         category=category,
         priority=priority,
         risk_score=risk_score,
+        sam_account_name=sam_account_name,
         effects=effects,
     )
 

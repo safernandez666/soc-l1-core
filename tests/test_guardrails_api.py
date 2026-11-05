@@ -160,6 +160,62 @@ def test_an_unknown_enum_value_is_rejected(api_test_client: TestClient):
     ).status_code == 422
 
 
+def test_sam_account_names_round_trip_through_create_patch_and_list(
+    api_test_client: TestClient, fake_config_service
+):
+    """The account filter is free text (no closed enum behind it), stored
+    exactly as the operator typed it -- the case-insensitive comparison is
+    ``agents/guardrails.py``'s job, not the API's -- and editable like any
+    other filter."""
+    created = _create(api_test_client, sam_account_names=["Administrator", " krbtgt "])
+    # Entries are stripped (a stored stray space would be invisible in the
+    # UI) but NOT lowercased.
+    assert created["sam_account_names"] == ["Administrator", "krbtgt"]
+    assert stored_rules(fake_config_service)[0]["sam_account_names"] == [
+        "Administrator",
+        "krbtgt",
+    ]
+    assert api_test_client.get("/guardrails").json()[0]["sam_account_names"] == [
+        "Administrator",
+        "krbtgt",
+    ]
+
+    patched = api_test_client.patch(
+        f"/guardrails/{created['id']}", json={"sam_account_names": ["svc-backup"]}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["sam_account_names"] == ["svc-backup"]
+
+    cleared = api_test_client.patch(
+        f"/guardrails/{created['id']}", json={"sam_account_names": []}
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["sam_account_names"] == []
+
+
+def test_sam_account_names_defaults_to_an_empty_list_when_omitted(api_test_client: TestClient):
+    """An omitted account filter is "any account", the same way an omitted
+    ``action_types`` is "any action type" -- and the field is always present
+    in the stored/returned shape, never missing."""
+    resp = api_test_client.post("/guardrails", json={"name": "Sin cuentas", "effect": "block"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["sam_account_names"] == []
+
+
+def test_a_blank_sam_account_name_entry_is_rejected(api_test_client: TestClient):
+    """A blank entry could never match anything, so it is refused at the
+    edge rather than stored as a silent no-op -- the same reading
+    ``_non_blank_name`` applies to the rule's name."""
+    assert api_test_client.post(
+        "/guardrails",
+        json={"name": "x", "effect": "block", "sam_account_names": ["krbtgt", "  "]},
+    ).status_code == 422
+    assert api_test_client.patch(
+        f"/guardrails/{_create(api_test_client)['id']}",
+        json={"sam_account_names": [""]},
+    ).status_code == 422
+
+
 def test_a_blank_name_is_rejected(api_test_client: TestClient):
     assert api_test_client.post(
         "/guardrails", json={"name": "   ", "effect": "block"}
@@ -219,3 +275,12 @@ def test_guardrails_page_served(api_test_client: TestClient):
     resp = api_test_client.get("/static/guardrails.html")
     assert resp.status_code == 200
     assert "/guardrails" in resp.text
+
+
+def test_guardrails_page_offers_the_protected_accounts_field(api_test_client: TestClient):
+    """The account filter is reachable from the UI -- both as a form input
+    and in the payload the page POSTs -- so a rule an operator needs cannot
+    be API-only."""
+    page = api_test_client.get("/static/guardrails.html").text
+    assert 'id="grSamAccountNames"' in page
+    assert "sam_account_names" in page

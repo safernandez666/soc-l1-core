@@ -236,6 +236,14 @@ class NarratorAgent(BaseAgent):
                     category=incident.category,
                     priority=incident.priority,
                     risk_score=incident.risk_score,
+                    # The account-scoped filter (agents/guardrails.py's
+                    # ``sam_account_names``) is threaded in here as well as
+                    # at dispatch time, so a require_approval/escalate rule
+                    # written against a privileged account actually fires
+                    # instead of silently never matching. Per reading 3 of
+                    # that module's docstring, an action with no
+                    # ``sam_account_name`` simply does not match such a rule.
+                    sam_account_name=(action.parameters or {}).get("sam_account_name"),
                 )
                 entries.append(
                     ExecutedAction(action=action, status=_initial_status(action, matched))

@@ -57,6 +57,7 @@ def rule(**overrides) -> dict:
         "enabled": True,
         "action_types": [],
         "categories": [],
+        "sam_account_names": [],
         "min_priority": None,
         "min_risk_score": None,
         "effect": EFFECT_BLOCK,
@@ -157,6 +158,103 @@ async def test_categories_filter(fake_config_service):
     )
     assert (
         await evaluate_guardrails(fake_config_service, action_type="notify", category="anomaly")
+        == []
+    )
+
+
+@pytest.mark.asyncio
+async def test_sam_account_names_filter_is_an_exact_case_insensitive_match(fake_config_service):
+    """The account filter compares the action's own
+    ``params["sam_account_name"]`` against the rule's list, casefolded on
+    both sides -- so a rule written for "krbtgt" catches "KRBTGT" -- but it
+    is EXACT, never a substring/prefix: a rule protecting "admin" must not
+    veto an action aimed at "admin.jdoe" (nor at "sysadmin")."""
+    await store_rules(fake_config_service, rule(sam_account_names=["admin", "KrbTgt"]))
+    for matching in ("admin", "ADMIN", "Admin", "krbtgt", "KRBTGT", "  krbtgt  "):
+        assert await evaluate_guardrails(
+            fake_config_service, action_type="disable_user", sam_account_name=matching
+        ), matching
+    for other in ("admin.jdoe", "sysadmin", "administrator", "jdoe", "krbtgt2"):
+        assert (
+            await evaluate_guardrails(
+                fake_config_service, action_type="disable_user", sam_account_name=other
+            )
+            == []
+        ), other
+
+
+@pytest.mark.asyncio
+async def test_an_absent_sam_account_names_filter_matches_any_account(fake_config_service):
+    """Consistent with ``action_types``/``categories``: a filter the rule
+    does not carry always matches -- including when the rule key is missing
+    from the stored dict entirely (a hand-edited or pre-feature value)."""
+    await store_rules(fake_config_service, rule(sam_account_names=[]))
+    for account in ("Administrator", "jdoe", None):
+        assert await evaluate_guardrails(
+            fake_config_service, action_type="disable_user", sam_account_name=account
+        ), account
+
+    legacy = rule()
+    legacy.pop("sam_account_names")
+    await store_rules(fake_config_service, legacy)
+    assert await evaluate_guardrails(
+        fake_config_service, action_type="disable_user", sam_account_name="Administrator"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_sam_account_names_rule_does_not_match_an_action_without_that_param(
+    fake_config_service,
+):
+    """Reading 3 of ``agents/guardrails.py``'s module docstring: a filter
+    that cannot be evaluated is read as NO MATCH, never as a wildcard.
+
+    A ``block_ip``/``isolate_host`` action carries no ``sam_account_name``
+    at all, and neither does a ``disable_user`` whose planner failed to fill
+    the field in. Treating that as a match would silently widen "block
+    actions against krbtgt" into "block every action of this type".
+    """
+    await store_rules(fake_config_service, rule(sam_account_names=["krbtgt"]))
+    assert await evaluate_guardrails(fake_config_service, action_type="block_ip") == []
+    assert (
+        await evaluate_guardrails(
+            fake_config_service, action_type="disable_user", sam_account_name=None
+        )
+        == []
+    )
+    # A blank/whitespace-only param is "no account", not "the empty account".
+    for blank in ("", "   "):
+        assert (
+            await evaluate_guardrails(
+                fake_config_service, action_type="disable_user", sam_account_name=blank
+            )
+            == []
+        ), repr(blank)
+
+
+@pytest.mark.asyncio
+async def test_action_types_and_sam_account_names_must_both_match(fake_config_service):
+    """The account filter is ANDed with the existing ones, like every other
+    filter -- it does not replace or short-circuit them."""
+    await store_rules(
+        fake_config_service,
+        rule(action_types=["disable_user", "reset_password"], sam_account_names=["krbtgt"]),
+    )
+    assert await evaluate_guardrails(
+        fake_config_service, action_type="reset_password", sam_account_name="KRBTGT"
+    )
+    # Right account, wrong action type.
+    assert (
+        await evaluate_guardrails(
+            fake_config_service, action_type="isolate_host", sam_account_name="krbtgt"
+        )
+        == []
+    )
+    # Right action type, wrong account.
+    assert (
+        await evaluate_guardrails(
+            fake_config_service, action_type="disable_user", sam_account_name="jdoe"
+        )
         == []
     )
 
@@ -329,6 +427,47 @@ async def test_require_approval_rule_that_does_not_match_leaves_the_action_appro
         fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service
     )
     by_type = {a["action"]["action_type"]: a for a in result["actions_executed"]}
+    assert by_type["notify"]["status"] == "approved"
+
+
+@pytest.mark.asyncio
+async def test_an_account_scoped_rule_is_evaluated_at_plan_time_too(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service
+):
+    """The account filter is threaded into the NARRATOR's evaluation as well
+    as the executor's, so a ``require_approval``/``escalate_priority`` rule
+    written against a privileged account actually fires instead of silently
+    never matching. The account comes from the planned action's own
+    ``parameters["sam_account_name"]`` (``agents/narrator_planner.py`` derives
+    it from the incident's UPN), matched case-insensitively.
+
+    The NOTIFY action in the same plan carries no ``sam_account_name``, so it
+    is left alone by this rule -- reading 3 of ``agents/guardrails.py``'s
+    docstring, observed at the second enforcement point.
+    """
+    await store_rules(
+        fake_config_service,
+        rule(
+            id="r-priv-approval",
+            name="Revisión extra para cuentas privilegiadas",
+            sam_account_names=["ADMINISTRATOR"],
+            effect=EFFECT_REQUIRE_APPROVAL,
+        ),
+    )
+    result = await narrate(
+        fake_broker,
+        fake_cache,
+        fake_registry_with_wazuh_and_ad,
+        fake_config_service,
+        user_context={"upn": "administrator@example.com"},
+    )
+
+    by_type = {a["action"]["action_type"]: a for a in result["actions_executed"]}
+    disable = by_type["disable_user"]
+    assert disable["action"]["parameters"]["sam_account_name"] == "administrator"
+    assert disable["status"] == "pending_approval"
+    # NOTIFY has no account param -> the account-scoped rule does not reach
+    # it, so it keeps the auto-approved status the plan gave it.
     assert by_type["notify"]["status"] == "approved"
 
 

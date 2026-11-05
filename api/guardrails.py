@@ -73,6 +73,33 @@ def _non_blank_name(v: Optional[str]) -> Optional[str]:
     return stripped
 
 
+def _non_blank_str_list(v: Optional[list]) -> Optional[list]:
+    """A free-text list filter: every entry stripped, none of them blank.
+
+    ``action_types``/``categories``/``min_priority`` are validated against
+    ``core.models``'s real enums, which is the right thing for a closed set
+    of values. ``sam_account_names`` has no closed set behind it -- they are
+    AD account names, free text by nature -- so the strongest check available
+    is the same one ``_non_blank_name`` applies to ``name``, per entry:
+    surrounding whitespace is stripped (``" krbtgt "`` and ``"krbtgt"`` are
+    the same account, and a stored stray space would be invisible in the UI)
+    and a blank entry is refused rather than stored as an entry that can
+    never match anything. Case is deliberately NOT normalized here: the
+    stored value stays as the operator typed it (so the UI shows
+    ``"Administrator"``), and ``agents/guardrails.py`` casefolds both sides
+    at comparison time.
+    """
+    if v is None:
+        return v
+    cleaned: list[str] = []
+    for item in v:
+        stripped = item.strip()
+        if not stripped:
+            raise ValueError("sam_account_names entries must not be blank")
+        cleaned.append(stripped)
+    return cleaned
+
+
 def _known_effect(v: Optional[str]) -> Optional[str]:
     if v is None:
         return v
@@ -89,11 +116,13 @@ class GuardrailCreate(BaseModel):
     name: str
     action_types: list[ActionType] = Field(default_factory=list)
     categories: list[IncidentCategory] = Field(default_factory=list)
+    sam_account_names: list[str] = Field(default_factory=list)
     min_priority: Optional[Priority] = None
     min_risk_score: Optional[int] = None
     effect: str
 
     _validate_name = field_validator("name")(_non_blank_name)
+    _validate_accounts = field_validator("sam_account_names")(_non_blank_str_list)
     _validate_effect = field_validator("effect")(_known_effect)
 
 
@@ -108,11 +137,13 @@ class GuardrailPatch(BaseModel):
     enabled: Optional[bool] = None
     action_types: Optional[list[ActionType]] = None
     categories: Optional[list[IncidentCategory]] = None
+    sam_account_names: Optional[list[str]] = None
     min_priority: Optional[Priority] = None
     min_risk_score: Optional[int] = None
     effect: Optional[str] = None
 
     _validate_name = field_validator("name")(_non_blank_name)
+    _validate_accounts = field_validator("sam_account_names")(_non_blank_str_list)
     _validate_effect = field_validator("effect")(_known_effect)
 
 
@@ -123,6 +154,7 @@ def _serialize(
     enabled: bool,
     action_types: list,
     categories: list,
+    sam_account_names: Optional[list],
     min_priority,
     min_risk_score: Optional[int],
     effect: str,
@@ -134,6 +166,9 @@ def _serialize(
         "enabled": enabled,
         "action_types": [a.value if isinstance(a, ActionType) else a for a in action_types],
         "categories": [c.value if isinstance(c, IncidentCategory) else c for c in categories],
+        # Free text, stored as the operator typed it -- the case-insensitive
+        # comparison happens in ``agents/guardrails.py``, not here.
+        "sam_account_names": [str(s) for s in (sam_account_names or [])],
         "min_priority": (
             min_priority.value if isinstance(min_priority, Priority) else min_priority
         ),
@@ -175,6 +210,7 @@ async def create_guardrail(body: GuardrailCreate, request: Request) -> dict:
         enabled=True,
         action_types=body.action_types,
         categories=body.categories,
+        sam_account_names=body.sam_account_names,
         min_priority=body.min_priority,
         min_risk_score=body.min_risk_score,
         effect=body.effect,
