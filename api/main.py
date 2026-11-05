@@ -65,11 +65,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any
 
 import asyncpg
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -298,11 +298,19 @@ def create_app(
         return await call_next(request)
 
     async def get_current_user(request: Request) -> dict:
-        """Dependency: the authenticated user for this request.
+        """The authenticated user for this request.
 
         ``require_authentication`` already ran for every gated route and left
         the user on ``request.state``; this re-authenticates only for the
         ``/auth/*`` routes, which the middleware skips.
+
+        Called directly rather than through ``Depends``: this module has
+        ``from __future__ import annotations``, and these routes are defined
+        inside ``create_app``, so an ``Annotated[dict, Depends(...)]``
+        annotation is a STRING that FastAPI resolves against module globals --
+        where this closure does not exist. It silently degrades the parameter
+        into a required query parameter (every call then 422s), which is how
+        this was found. One line in the body, no footgun.
         """
         user = getattr(request.state, "user", None)
         if user is not None:
@@ -320,10 +328,7 @@ def create_app(
         )
 
     @app.get("/auth/me")
-    async def auth_me(
-        response: Response,
-        user: Annotated[dict, Depends(get_current_user)],
-    ) -> dict:
+    async def auth_me(request: Request, response: Response) -> dict:
         """The current authenticated user (what ``api/static/sidebar.js``'s
         ``marcarPerfil()`` reads to show who is operating and in what profile).
 
@@ -332,6 +337,7 @@ def create_app(
         browser does NOT replay that header on the following navigation to a
         gated page -- the cookie is what carries the session across it.
         """
+        user = await get_current_user(request)
         if auth_manager.mode == MODE_BASIC:
             _set_session_cookie(
                 response, auth_manager.make_basic_session_token(user.get("username") or "")
