@@ -84,6 +84,11 @@
 [data-theme="dark"] .inc-action-result{color:var(--color-gray-400)}
 .inc-action-result.err{color:var(--color-error-700)}
 [data-theme="dark"] .inc-action-result.err{color:#fda29b}
+/* Detalle técnico crudo del error -- se conserva para debugging pero
+   visualmente de-enfatizado respecto de la frase analista-friendly de
+   arriba (ver friendlyActionError). */
+.inc-action-result-detail{margin-top:2px;font-size:11px;color:var(--color-gray-400)}
+[data-theme="dark"] .inc-action-result-detail{color:var(--color-gray-600)}
 .inc-approve-bar{margin-bottom:12px}
 
 /* Timeline del plan de respuesta -- inspirado en un tracker de envíos
@@ -355,6 +360,21 @@ function actionStatusLabel(status) {
   }[status] || status || '—';
 }
 
+// Traduce el error crudo que devuelve el backend/plugin a una frase para el
+// analista, en el mismo tono que actionStatusLabel/el resto de la UI --
+// nunca jerga de ingeniería. El string técnico original NO se descarta: se
+// sigue mostrando debajo, de-enfatizado (ver .inc-action-result-detail),
+// para quien necesite depurar. No intenta enumerar cada error posible del
+// backend, solo el patrón más común (falta de conector/plugin) más un
+// fallback genérico.
+function friendlyActionError(raw) {
+  const text = raw ? String(raw) : '';
+  if (/no provider_id/i.test(text) || /no plugin declares this action type/i.test(text)) {
+    return 'Ningún conector instalado puede ejecutar esta acción todavía';
+  }
+  return 'No se pudo completar la acción';
+}
+
 // Color del círculo según el estado -- misma paleta que status-tag/
 // actionStatusLabel ya usan en el resto de la app, nada nuevo:
 // success -> éxito (verde), failed/rejected -> error (rojo),
@@ -449,9 +469,13 @@ function renderActions(incident) {
           <button type="button" class="btn btn-success btn-sm" onclick="approveAction(${i})">Aprobar</button>
         </div>`;
       } else if (isTerminal) {
-        const msg = entry.error
-          ? `<span class="inc-action-result err">Error: ${escapeHtml(entry.error)}</span>`
-          : (entry.result_message ? `<span class="inc-action-result">${escapeHtml(entry.result_message)}</span>` : '');
+        let msg = '';
+        if (entry.error) {
+          msg = `<span class="inc-action-result err">${escapeHtml(friendlyActionError(entry.error))}</span>
+            <div class="inc-action-result-detail" title="${escapeHtml(entry.error)}">Detalle técnico: ${escapeHtml(entry.error)}</div>`;
+        } else if (entry.result_message) {
+          msg = `<span class="inc-action-result">${escapeHtml(entry.result_message)}</span>`;
+        }
         extra = msg ? `<div>${msg}</div>` : '';
       }
 
