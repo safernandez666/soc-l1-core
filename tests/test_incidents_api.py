@@ -82,8 +82,22 @@ def test_list_incidents_summary_shape_is_lightweight(api_test_client, fake_cache
         "risk_score",
         "created_at",
         "has_pending_approval",
+        "agent_name",
     }
     assert "narrative" not in entry
+
+
+def test_list_incidents_includes_agent_name(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        _incident("INC-AGENT", created_at=now, agent_name="web-server-01", source_ip="10.0.0.5"),
+    )
+
+    resp = api_test_client.get("/incidents")
+    assert resp.status_code == 200
+    (entry,) = resp.json()
+    assert entry["agent_name"] == "web-server-01"
 
 
 def test_list_incidents_capped_at_max_results(api_test_client, fake_cache, monkeypatch):

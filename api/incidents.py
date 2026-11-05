@@ -71,6 +71,7 @@ def _summary(incident: dict) -> dict[str, Any]:
         "status": incident.get("status"),
         "risk_score": incident.get("risk_score"),
         "created_at": incident.get("created_at"),
+        "agent_name": incident.get("agent_name"),
         "has_pending_approval": _has_pending_approval(incident),
     }
 
