@@ -23,6 +23,20 @@
 .plugin-group{margin-bottom:14px}
 .plugin-group-h{font-weight:600;font-size:13.5px;color:var(--color-gray-700);margin-bottom:6px}
 [data-theme="dark"] .plugin-group-h{color:var(--color-gray-200)}
+.mitre-matrix{display:flex;gap:10px;align-items:flex-start;width:max-content}
+.mitre-matrix-col{flex:0 0 210px;width:210px;display:flex;flex-direction:column;gap:4px}
+.mitre-matrix-col-h{font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;
+  color:var(--color-gray-600);background:var(--color-gray-100);border-radius:7px;padding:7px 9px;
+  margin-bottom:4px;text-align:center}
+[data-theme="dark"] .mitre-matrix-col-h{background:#ffffff12;color:var(--color-gray-300)}
+.mitre-matrix-cell{font-family:var(--font-mono);font-size:11px;line-height:1.35;padding:6px 8px;
+  border-radius:7px;border:1px solid var(--color-gray-200);background:var(--color-gray-50);
+  color:var(--color-gray-500)}
+[data-theme="dark"] .mitre-matrix-cell{border-color:var(--color-gray-800);background:#ffffff08;color:var(--color-gray-400)}
+.mitre-matrix-cell.covered{background:var(--color-success-50);border-color:var(--color-success-200);
+  color:var(--color-success-700);font-weight:600}
+[data-theme="dark"] .mitre-matrix-cell.covered{background:#05603a33;border-color:#05603a;color:#6ce9a6}
+.mitre-matrix-col-empty{font-size:11px;color:var(--color-gray-400);padding:6px 8px;text-align:center}
 </style>
 </head>
 <body>
@@ -65,7 +79,19 @@
     </p>
     <div id="mitreMsg"></div>
     <div id="mitreStats" class="mitre-stats"></div>
-    <div id="mitreCovered"></div>
+  </div>
+
+  <div class="section">
+    <h2>Matriz ATT&amp;CK</h2>
+    <p>
+      Una columna por táctica, con todas sus técnicas (<code>GET /mitre/matrix</code>).
+      Una técnica puede pertenecer a varias tácticas y aparece en cada una. En
+      <span style="color:var(--color-success-700);font-weight:600;">verde</span> las técnicas
+      cubiertas por algún plugin habilitado; en gris, las que no.
+    </p>
+    <div style="overflow-x:auto;">
+      <div id="mitreMatrix"><div class="loading">Cargando...</div></div>
+    </div>
   </div>
 
   <div class="section">
@@ -91,17 +117,63 @@ function escapeHtml(s) {
 // here. Populated by loadMatrix() before loadCoverage() renders tags.
 let techniqueById = {};
 
+// Full /mitre/matrix payload ({tactics, techniques}), kept around so the
+// matrix/heatmap can be rendered once coverage is known. tactics is a list
+// of bare slugs (e.g. "credential-access") -- there is no separate
+// human-readable name in the data, so labels are derived from the slug
+// (see tacticLabel) instead of a hand-typed slug->name map that could drift.
+let mitreMatrixData = null;
+
 async function loadMatrix() {
   try {
     const r = await fetch('/mitre/matrix');
     if (!r.ok) return;
     const data = await r.json();
+    mitreMatrixData = data;
     for (const t of (data.techniques || [])) {
       techniqueById[t.id] = t;
     }
   } catch (e) {
-    // Non-fatal: tags just fall back to showing the bare id.
+    // Non-fatal: tags/matrix just fall back to showing bare ids / an empty state.
   }
+}
+
+function tacticLabel(slug) {
+  return String(slug).replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function renderMatrixCell(tech, coveredSet) {
+  const covered = coveredSet.has(tech.id);
+  const label = `${tech.id} · ${tech.name}`;
+  const tactics = (tech.tactics || []).join(', ');
+  const tooltip = tactics ? `${tech.name} (${tactics})` : tech.name;
+  const cls = covered ? 'mitre-matrix-cell covered' : 'mitre-matrix-cell';
+  return `<div class="${cls}" title="${escapeHtml(tooltip)}">${escapeHtml(label)}</div>`;
+}
+
+// Renders one column per tactic with every technique that lists it under
+// its own "tactics" array -- a technique belonging to N tactics is rendered
+// in all N columns (no dedupe), matching how ATT&CK Navigator presents it.
+function renderMatrix(matrix, coveredSet) {
+  const tactics = matrix.tactics || [];
+  const techniques = matrix.techniques || [];
+  if (!tactics.length || !techniques.length) {
+    return '<div class="empty">Sin datos de matriz disponibles.</div>';
+  }
+  let html = '<div class="mitre-matrix">';
+  for (const tacticSlug of tactics) {
+    const techsForTactic = techniques
+      .filter(t => (t.tactics || []).includes(tacticSlug))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    html += `<div class="mitre-matrix-col">
+      <div class="mitre-matrix-col-h">${escapeHtml(tacticLabel(tacticSlug))}</div>
+      ${techsForTactic.length
+        ? techsForTactic.map(t => renderMatrixCell(t, coveredSet)).join('')
+        : '<div class="mitre-matrix-col-empty">—</div>'}
+    </div>`;
+  }
+  html += '</div>';
+  return html;
 }
 
 function renderTechniqueTag(id) {
@@ -117,14 +189,14 @@ function renderTechniqueTag(id) {
 
 async function loadCoverage() {
   const statsBox = document.getElementById('mitreStats');
-  const coveredBox = document.getElementById('mitreCovered');
+  const matrixBox = document.getElementById('mitreMatrix');
   const byPluginBox = document.getElementById('mitreByPlugin');
   try {
     await loadMatrix();
     const r = await fetch('/mitre/coverage');
     if (!r.ok) {
       statsBox.innerHTML = '';
-      coveredBox.innerHTML = `<div class="error">Error cargando /mitre/coverage (HTTP ${r.status})</div>`;
+      matrixBox.innerHTML = `<div class="error">Error cargando /mitre/coverage (HTTP ${r.status})</div>`;
       byPluginBox.innerHTML = '';
       return;
     }
@@ -133,16 +205,17 @@ async function loadCoverage() {
     const total = data.total ?? 0;
     const coveredCount = data.covered_count ?? covered.length;
     const byPlugin = data.by_plugin || {};
+    const coveredSet = new Set(covered);
 
     statsBox.innerHTML = `
       <div class="mitre-stat"><div class="n">${coveredCount} / ${total}</div><div class="l">Técnicas cubiertas</div></div>
       <div class="mitre-stat"><div class="n">${Object.keys(byPlugin).length}</div><div class="l">Plugins habilitados que aportan cobertura</div></div>
     `;
 
-    if (!covered.length) {
-      coveredBox.innerHTML = '<div class="empty">Ningún plugin habilitado aporta técnicas MITRE todavía.</div>';
+    if (mitreMatrixData) {
+      matrixBox.innerHTML = renderMatrix(mitreMatrixData, coveredSet);
     } else {
-      coveredBox.innerHTML = covered.map(t => renderTechniqueTag(t)).join('');
+      matrixBox.innerHTML = '<div class="error">No se pudo cargar /mitre/matrix.</div>';
     }
 
     const pluginIds = Object.keys(byPlugin).sort();
@@ -161,7 +234,7 @@ async function loadCoverage() {
     }
   } catch (e) {
     statsBox.innerHTML = '';
-    coveredBox.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+    matrixBox.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
     byPluginBox.innerHTML = '';
   }
 }
