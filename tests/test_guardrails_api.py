@@ -268,8 +268,11 @@ def test_guardrails_routes_do_not_require_api_key_matching_the_other_routers(
     client = TestClient(app)
 
     assert client.get("/guardrails").status_code == 200
-    # Sanity check the contrast: /config DOES require it on the same app.
-    assert client.get("/config").status_code == 401
+    # Sanity check the contrast: POST /config/{key} DOES require it on the
+    # same app (GET /config became unauthenticated-read separately -- see
+    # api/main.py's get_config docstring -- so it's no longer a valid
+    # contrast case here).
+    assert client.post("/config/branding", json={"name": "x"}).status_code == 401
 
 
 # ---------------------------------------------------------------------------
