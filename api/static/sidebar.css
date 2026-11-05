@@ -131,9 +131,17 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
   .app-main { width: 100%; min-width: 0; }
   /* px-8 (32px por lado) se come un cuarto de la pantalla en un teléfono. */
   .container { padding-left: 16px; padding-right: 16px; }
-  /* Espacio para el botón flotante, que si no tapa el título de la página. */
-  .app-main > .container { padding-top: 60px; }
   .app-main > .header { padding-left: 64px; }
+
+  /* La topbar es ahora el primer elemento de `.app-main` en todas las
+     páginas, así que ya reserva el espacio vertical que antes necesitaba
+     `.container` para no quedar tapado por el botón flotante de abajo a la
+     izquierda -- sólo hace falta correr su contenido a la derecha del botón
+     (mismo padding-left que `.header` usa por la misma razón). */
+  .app-topbar { padding: 10px 16px 10px 64px; gap: 10px; }
+  .topbar-search { max-width: none; }
+  .topbar-actions { gap: 10px; }
+  .topbar-user .user-name { max-width: 70px; }
 
   /* El botón de menú se ve siempre, no sólo cuando el sidebar está colapsado. */
   .nav-reopen,
@@ -191,7 +199,7 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
  * Cualquier elemento marcado con `data-requires-admin` desaparece. */
 html.role-readonly [data-requires-admin] { display: none !important; }
 
-/* Quién está operando. Va arriba del pie (tema + salir). */
+/* Quién está operando. Vive en la topbar (ver .topbar-user más abajo). */
 .user-box {
   display: flex;
   align-items: center;
@@ -258,6 +266,107 @@ html.role-readonly [data-requires-admin] { display: none !important; }
 [data-theme="dark"] .user-name { color: var(--color-gray-200, #e4e7ec); }
 [data-theme="dark"] .rol-badge { border-color: var(--color-gray-700, #344054); }
 
-/* Colapsado el sidebar es una tira de iconos: queda sólo el avatar. */
-html.nav-collapsed .user-box { justify-content: center; padding-inline: 0; }
-html.nav-collapsed .user-datos { display: none; }
+/* ---------------------------------------------------------------------------
+   Topbar compartida (buscador + campana + identidad). Inyectada por
+   sidebar.js's buildTopbar() como primer hijo de `.app-main`, antes de
+   `.container` -- mismo mecanismo que ya usa este archivo para los botones
+   de colapso, así ninguna página necesita tocar su propio HTML.
+   --------------------------------------------------------------------------- */
+.app-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 32px;
+  border-bottom: 1px solid var(--color-gray-200);
+  background: var(--color-white);
+}
+[data-theme="dark"] .app-topbar {
+  border-color: var(--color-gray-800);
+  background: var(--color-gray-dark);
+}
+
+.topbar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 320px;
+  max-width: 320px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--color-gray-50);
+  color: var(--color-gray-400);
+}
+[data-theme="dark"] .topbar-search {
+  border-color: var(--color-gray-800);
+  background: #ffffff0d;
+  color: var(--color-gray-500);
+}
+.topbar-search svg { width: 16px; height: 16px; flex-shrink: 0; }
+.topbar-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 13px;
+  color: var(--color-gray-700);
+}
+.topbar-search-input:focus { outline: none; }
+.topbar-search-input::placeholder { color: var(--color-gray-400); }
+[data-theme="dark"] .topbar-search-input { color: var(--color-gray-100); }
+[data-theme="dark"] .topbar-search-input::placeholder { color: var(--color-gray-500); }
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.topbar-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg, 8px);
+  color: var(--color-gray-500);
+  text-decoration: none;
+  transition: color .15s ease, border-color .15s ease;
+}
+.topbar-bell:hover { color: var(--color-brand-500); border-color: var(--color-brand-500); }
+.topbar-bell svg { width: 18px; height: 18px; }
+[data-theme="dark"] .topbar-bell { border-color: var(--color-gray-800); color: var(--color-gray-400); }
+
+.topbar-bell-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--color-error-500, #f04438);
+  color: var(--color-white);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+.topbar-bell-badge[hidden] { display: none; }
+
+/* La identidad reusa .user-box/.user-avatar/.user-name/.rol-badge tal cual
+   (ver marcarPerfil() en sidebar.js); sólo se anula el padding vertical que
+   tenía sentido arriba del pie del sidebar, no en una fila de topbar. */
+.topbar-user .user-box { padding: 0; }
+.topbar-user .user-name { max-width: 160px; }
