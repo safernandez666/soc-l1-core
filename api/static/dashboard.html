@@ -165,7 +165,7 @@
     <div id="kpiGrid" class="kpi-grid"><div class="loading">Cargando...</div></div>
   </div>
 
-  <!-- Sparklines: alertas / acciones ejecutadas (últimos 14 días, audit_events) -->
+  <!-- Sparklines: alertas / nuevos activos / tasa de automatización (últimos 14 días) -->
   <div class="section">
     <h3 style="margin-bottom:12px;">Tendencia (últimos 14 días)</h3>
     <div class="charts-row">
@@ -178,15 +178,22 @@
       </div>
       <div class="chart-card">
         <div class="chart-card-head">
-          <span class="chart-card-title">Acciones ejecutadas</span>
+          <span class="chart-card-title">Nuevos activos/identidades vistas</span>
         </div>
-        <div class="chart-card-total" id="sparkActionsTotal">—</div>
-        <div class="spark-canvas-wrap"><canvas id="sparkActionsCanvas"></canvas></div>
+        <div class="chart-card-total" id="sparkNewAssetsTotal">—</div>
+        <div class="spark-canvas-wrap"><canvas id="sparkNewAssetsCanvas"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Tasa de automatización</span>
+        </div>
+        <div class="chart-card-total" id="sparkAutomationRateTotal">—</div>
+        <div class="spark-canvas-wrap"><canvas id="sparkAutomationRateCanvas"></canvas></div>
       </div>
     </div>
   </div>
 
-  <!-- Acciones por día (tabbed) + incidentes por prioridad (stacked) -->
+  <!-- Acciones por día (tabbed) + incidentes por prioridad (stacked) + incidentes por categoría -->
   <div class="section">
     <div class="charts-row">
       <div class="chart-card">
@@ -205,6 +212,12 @@
           <span class="chart-card-title">Incidentes por prioridad (últimos 7 días)</span>
         </div>
         <div class="bar-canvas-wrap" style="margin-top:38px;"><canvas id="priorityStackCanvas"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Incidentes por categoría (últimos 30 días)</span>
+        </div>
+        <div class="bar-canvas-wrap" style="margin-top:38px;"><canvas id="categoryBarCanvas"></canvas></div>
       </div>
     </div>
   </div>
@@ -255,9 +268,18 @@ let _actionsTab = 'automatic';
 let _actionsBreakdownData = null;
 
 let sparkAlertsChart = null;
-let sparkActionsChart = null;
+let sparkNewAssetsChart = null;
+let sparkAutomationRateChart = null;
 let actionsBreakdownChart = null;
 let priorityStackChart = null;
+let categoryBarChart = null;
+
+const CATEGORY_LABEL = {
+  malware: 'Malware', intrusion: 'Intrusión', policy_violation: 'Violación de política',
+  anomaly: 'Anomalía', unauthorized_access: 'Acceso no autorizado',
+  data_exfiltration: 'Exfiltración de datos', brute_force: 'Fuerza bruta',
+  suspicious_activity: 'Actividad sospechosa',
+};
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, function (c) {
@@ -415,14 +437,13 @@ async function loadKpis() {
 }
 
 // ---------------------------------------------------------------------------
-// Sparklines: alertas / acciones ejecutadas
+// Sparklines: alertas / nuevos activos / tasa de automatización
 // ---------------------------------------------------------------------------
 
-function renderSparkline(canvasId, series, color) {
-  const canvas = document.getElementById(canvasId);
+function renderSparkline(series, color) {
   const labels = series.map(p => p.date.slice(5)); // MM-DD
   const values = series.map(p => p.count);
-  const config = {
+  return {
     type: 'line',
     data: {
       labels,
@@ -444,7 +465,42 @@ function renderSparkline(canvasId, series, color) {
       plugins: { legend: { display: false }, tooltip: { enabled: true } },
     },
   };
-  return config;
+}
+
+// Like renderSparkline, but for a %-rate series that may contain `null`
+// on days with no executed actions (undefined rate -- see
+// api/dashboard.py's _automation_rate_pct). spanGaps draws the line
+// straight through those days instead of breaking it, since a gap here
+// means "no data", not "zero".
+function renderRateSparkline(series, color) {
+  const labels = series.map(p => p.date.slice(5));
+  const values = series.map(p => p.rate_pct);
+  return {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        borderColor: color,
+        backgroundColor: color + '22',
+        fill: true,
+        tension: 0.35,
+        pointRadius: 0,
+        borderWidth: 2,
+        spanGaps: true,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      scales: { x: { display: false }, y: { display: false, suggestedMin: 0, suggestedMax: 100 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.raw === null ? 'Sin acciones ese día' : `${ctx.raw}%` } },
+      },
+    },
+  };
 }
 
 async function loadTimeseries() {
@@ -453,22 +509,51 @@ async function loadTimeseries() {
     if (!r.ok) return;
     const data = await r.json();
     const brand = cssVar('--color-brand-500') || '#465fff';
-    const success = cssVar('--color-success-500') || '#12b76a';
 
     document.getElementById('sparkAlertsTotal').textContent = data.alerts.total;
-    document.getElementById('sparkActionsTotal').textContent = data.actions_executed.total;
 
-    const alertsCfg = renderSparkline('sparkAlertsCanvas', data.alerts.series, brand);
-    const actionsCfg = renderSparkline('sparkActionsCanvas', data.actions_executed.series, success);
-
+    const alertsCfg = renderSparkline(data.alerts.series, brand);
     if (sparkAlertsChart) { sparkAlertsChart.data = alertsCfg.data; sparkAlertsChart.update(); }
     else { sparkAlertsChart = new Chart(document.getElementById('sparkAlertsCanvas'), alertsCfg); }
-
-    if (sparkActionsChart) { sparkActionsChart.data = actionsCfg.data; sparkActionsChart.update(); }
-    else { sparkActionsChart = new Chart(document.getElementById('sparkActionsCanvas'), actionsCfg); }
   } catch (e) {
     document.getElementById('sparkAlertsTotal').textContent = '—';
-    document.getElementById('sparkActionsTotal').textContent = '—';
+  }
+}
+
+async function loadNewAssets() {
+  try {
+    const r = await fetch('/dashboard/new-assets?days=14');
+    if (!r.ok) return;
+    const data = await r.json();
+    const warning = cssVar('--color-warning-500') || '#f79009';
+
+    document.getElementById('sparkNewAssetsTotal').textContent = data.new_assets.total;
+
+    const cfg = renderSparkline(data.new_assets.series, warning);
+    if (sparkNewAssetsChart) { sparkNewAssetsChart.data = cfg.data; sparkNewAssetsChart.update(); }
+    else { sparkNewAssetsChart = new Chart(document.getElementById('sparkNewAssetsCanvas'), cfg); }
+  } catch (e) {
+    document.getElementById('sparkNewAssetsTotal').textContent = '—';
+  }
+}
+
+async function loadAutomationRate() {
+  try {
+    const r = await fetch('/dashboard/automation-rate?days=14');
+    if (!r.ok) return;
+    const data = await r.json();
+    const success = cssVar('--color-success-500') || '#12b76a';
+
+    const totalEl = document.getElementById('sparkAutomationRateTotal');
+    totalEl.textContent = (data.current_rate_pct === null || data.current_rate_pct === undefined)
+      ? 'Sin datos hoy'
+      : `${data.current_rate_pct}%`;
+
+    const cfg = renderRateSparkline(data.series, success);
+    if (sparkAutomationRateChart) { sparkAutomationRateChart.data = cfg.data; sparkAutomationRateChart.update(); }
+    else { sparkAutomationRateChart = new Chart(document.getElementById('sparkAutomationRateCanvas'), cfg); }
+  } catch (e) {
+    document.getElementById('sparkAutomationRateTotal').textContent = '—';
   }
 }
 
@@ -587,6 +672,50 @@ async function loadIncidentsByPriority() {
 }
 
 // ---------------------------------------------------------------------------
+// Incidentes por categoría (horizontal bar chart -- the one extra widget)
+// ---------------------------------------------------------------------------
+
+async function loadIncidentsByCategory() {
+  try {
+    const r = await fetch('/dashboard/incidents-by-category?days=30');
+    if (!r.ok) return;
+    const data = await r.json();
+    const byCategory = data.by_category || {};
+    // Sort descending so the most common category reads first, top to
+    // bottom -- more legible than enum-declaration order on a bar chart.
+    const entries = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+    const labels = entries.map(([cat]) => CATEGORY_LABEL[cat] || cat);
+    const values = entries.map(([, count]) => count);
+    const brand = cssVar('--color-brand-500') || '#465fff';
+
+    const config = {
+      type: 'bar',
+      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 3 }] },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: {
+          x: { beginAtZero: true, ticks: { precision: 0 }, grid: { display: false } },
+          y: { grid: { display: false } },
+        },
+        plugins: { legend: { display: false } },
+      },
+    };
+
+    if (categoryBarChart) {
+      categoryBarChart.data = config.data;
+      categoryBarChart.update();
+    } else {
+      categoryBarChart = new Chart(document.getElementById('categoryBarCanvas'), config);
+    }
+  } catch (e) {
+    // Secondary widget -- fail silently, same rationale as loadActionsBreakdown.
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Incidentes recientes
 // ---------------------------------------------------------------------------
 
@@ -663,8 +792,11 @@ async function loadRecentActivity() {
 function loadAll() {
   loadKpis();
   loadTimeseries();
+  loadNewAssets();
+  loadAutomationRate();
   loadActionsBreakdown();
   loadIncidentsByPriority();
+  loadIncidentsByCategory();
   loadRecentIncidents();
   loadRecentActivity();
 }
