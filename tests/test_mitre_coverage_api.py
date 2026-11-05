@@ -44,3 +44,20 @@ def test_coverage_includes_both_enabled_plugins_by_plugin_breakdown(api_test_cli
     assert "T1110" in body["covered"]
     assert "T1098" in body["covered"]
     assert body["covered_count"] == len(body["covered"])
+
+
+def test_matrix_endpoint_serves_the_static_reference_file_as_is(api_test_client):
+    """GET /mitre/matrix -- lets the frontend (mitre.html) look up a
+    technique's human-readable name/tactics client-side, without
+    hand-duplicating that mapping in JS (see api/mitre.py's docstring)."""
+    matrix_path = Path(__file__).resolve().parent.parent / "data" / "mitre_attack_matrix.json"
+    matrix = json.loads(matrix_path.read_text())
+
+    resp = api_test_client.get("/mitre/matrix")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body == matrix
+
+    by_id = {t["id"]: t for t in body["techniques"]}
+    assert by_id["T1110"]["name"] == "Brute Force"
+    assert by_id["T1110"]["tactics"] == ["credential-access"]

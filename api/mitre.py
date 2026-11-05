@@ -58,3 +58,18 @@ async def compute_mitre_coverage(registry: dict, config_service: Any) -> dict:
 @router.get("/mitre/coverage")
 async def mitre_coverage(request: Request) -> dict:
     return await compute_mitre_coverage(request.app.state.plugin_registry, request.app.state.config_service)
+
+
+@router.get("/mitre/matrix")
+async def mitre_matrix() -> dict:
+    """Serve the static MITRE ATT&CK reference matrix (id/name/tactics for
+    every technique in ``data/mitre_attack_matrix.json``) as-is.
+
+    This exists so the frontend (``api/static/mitre.html``) can look up a
+    technique's human-readable name/tactics client-side, without the
+    ``/mitre/coverage`` response's shape changing (several existing tests
+    and ``api/dashboard.py``'s KPI assert/consume that response as bare
+    technique-id strings) and without hand-duplicating the id->name mapping
+    in frontend JS -- this file's matrix stays the single source of truth.
+    """
+    return _load_matrix()
