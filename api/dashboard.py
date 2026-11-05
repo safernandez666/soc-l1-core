@@ -18,24 +18,29 @@ Response shape (field names are deliberately self-explanatory)::
 
     {
         "generated_at": "<ISO-8601 UTC timestamp this snapshot was computed at>",
-        "alerts_today": <int>,       # Incident.created_at within the last 24h
-                                      # (inclusive), relative to the server's
-                                      # current UTC time.
+        "period": "day" | "week" | "month",   # see "Period-aware KPIs" below
+        "period_days": <int>,                  # 1 / 7 / 30
+        "alerts_today": <int>,       # Incident.created_at within the
+                                      # selected period's window (default
+                                      # "day" = last 24h, inclusive of the
+                                      # start, relative to now).
         "incidents_open": <int>,     # Incident.status != "closed" (i.e. still
                                       # open/in_progress/contained/resolved).
+                                      # A SNAPSHOT, not period-windowed --
+                                      # see "Period-aware KPIs" below.
         "pending_approval": <int>,   # incidents with >=1 actions_executed
                                       # entry whose status == "pending_approval"
                                       # -- counts INCIDENTS, not actions: one
                                       # incident with 2 pending actions still
-                                      # counts once.
+                                      # counts once. Also a snapshot.
         "actions_today": {
             "total": <int>,          # automated + approved, below -- the two
                                       # are mutually exclusive (see below), so
                                       # this is the real count of distinct
-                                      # actions_executed entries executed in
-                                      # the last 24h.
+                                      # actions_executed entries executed
+                                      # within the selected period's window.
             "approved": <int>,       # actions_executed entries EXECUTED in the
-                                      # last 24h with approved_by set (a human
+                                      # window with approved_by set (a human
                                       # approved it before it ran). Checked
                                       # FIRST: approved_by is decisive -- "did
                                       # a human have to click approve" -- even
@@ -47,7 +52,7 @@ Response shape (field names are deliberately self-explanatory)::
                                       # approval_required=True, which starts
                                       # them as pending_approval regardless).
             "automated": <int>,      # actions_executed entries EXECUTED in the
-                                      # last 24h whose nested action.automated
+                                      # window whose nested action.automated
                                       # is True AND whose status is one of
                                       # success/failed/simulated AND that are
                                       # NOT already counted in "approved" above
@@ -55,18 +60,132 @@ Response shape (field names are deliberately self-explanatory)::
                                       # without a human ever approving it.
         },
         "open_by_priority": {        # breakdown of `incidents_open` above by
-                                      # Incident.priority.
-            "critical": <int>, "high": <int>, "medium": <int>, "low": <int>
+                                      # Incident.priority. Also a snapshot.
+                                      # critical": <int>, "high": <int>, "medium": <int>, "low": <int>
         },
         "mitre_coverage": {           # api/mitre.py's compute_mitre_coverage(),
                                        # reused verbatim -- see that module.
+                                       # Also period-independent.
             "covered_count": <int>,
             "total": <int>,
         },
         "connectors_active": <int>,  # enabled plugins, of any type (connector/
                                       # enricher/action) -- same is_plugin_enabled
-                                      # check api/mitre.py uses, no duplicated logic.
+                                      # check api/mitre.py uses, no duplicated
+                                      # logic. Also period-independent.
+        "trends": {                  # % change vs the immediately preceding
+                                      # period of the same length -- see
+                                      # "Period-aware KPIs" below. Only the
+                                      # two FLOW metrics above get a trend;
+                                      # the five snapshot metrics don't (see
+                                      # below for why).
+            "alerts_today": {"previous": <int>, "delta_pct": <float|null>},
+            "actions_today": {"previous": <int>, "delta_pct": <float|null>},
+        },
     }
+
+Period-aware KPIs
+------------------
+``?period=day|week|month`` (default ``day``, and any other/garbled value
+also falls back to ``day`` rather than erroring -- this endpoint already had
+callers with no querystring at all per the "backward compatible" requirement,
+and a bad querystring is closer to "no opinion" than to a client error here).
+``day``/``week``/``month`` are windows of 1/7/30 days. Omitting the
+querystring reproduces the exact pre-existing numbers (window = last 24h),
+so this is a strictly additive change -- see ``tests/test_dashboard_api.py``'s
+original fixtures, still green unmodified.
+
+Only ``alerts_today`` and ``actions_today`` are genuinely "flow" metrics
+(counted by ``created_at``/``executed_at`` falling inside a time window), so
+only those two get a real period + trend treatment: the windowed count for
+the CURRENT period, plus (under ``trends``) the count for the immediately
+preceding period of the same length (e.g. period=week compares the last 7
+days against the 7 days before that).
+
+The other five KPIs (``incidents_open``, ``pending_approval``,
+``open_by_priority``, ``mitre_coverage``, ``connectors_active``) are
+instantaneous SYSTEM STATE, not flows -- "how many incidents are open RIGHT
+NOW" has no meaningful "last week's value" without a retained history of
+past snapshots, which this platform doesn't keep (Redis holds only the
+incident's CURRENT status, not a timeline of its past ones). Rather than
+fabricate a number by misusing created_at as a proxy, these five stay exactly
+as they were pre-this-feature: live snapshots, unaffected by ``period``, with
+no ``trends`` entry. This is a deliberate, documented simplification, not an
+oversight.
+
+Caveat for ``period=month``: incidents have a 30-day TTL in Redis
+(``core.constants.TTL_INCIDENT``). The "previous period" window for a
+30-day period is 60-30 days ago -- by the time any incident is that old it
+has already expired out of Redis, so ``trends.alerts_today.previous`` (and
+the automated/approved breakdown) will typically read 0 even on a live,
+healthy system. This is expected, not a bug: there is no historical store to
+compare against. The response never crashes over this -- it just reports
+whatever (if anything) is still there.
+
+Other dashboard endpoints (added alongside the above, same router)
+--------------------------------------------------------------------
+``GET /dashboard/timeseries?days=14``
+    Daily counts of two audit-trail-derived series, sourced from the
+    Postgres ``audit_events`` table (``migrations/001_init.sql``): alerts
+    (``event_type = 'incident_created'``, matching ``agents/triage_agent.py``'s
+    own ``self.logger.info("incident_created", ...)`` call site naming) and
+    actions executed (``event_type = 'executor_action_dispatched'``,
+    matching ``agents/executor_agent.py``'s own log call). See "On
+    audit_events" below -- this table is not currently written to by any
+    code in this repo, so in a live deployment today both series will read
+    all zeros until a future task wires up an actual audit writer. The
+    aggregation logic itself is exercised by seeding fake rows in tests.
+
+``GET /dashboard/actions-breakdown?days=7``
+    Daily counts of automatic / approved / rejected actions, split into 3
+    series for a tabbed bar chart. Unlike the two endpoints above, this one
+    is sourced from incidents' own ``actions_executed`` entries (Redis), NOT
+    ``audit_events`` -- that data is real, already covered by
+    ``dashboard_kpis``'s tests, and (for automatic/approved) carries a
+    genuine ``executed_at`` timestamp. "Rejected" entries are the one gap:
+    neither ``approve_action``'s checklist-reject path nor
+    ``reject_incident`` (``api/main.py``) stamp a per-action rejection
+    timestamp, so rejected entries are bucketed by the incident's
+    ``updated_at`` (refreshed by ``reject_incident``, not by the
+    checklist-reject path) falling back to its ``created_at`` -- a
+    documented best-effort approximation, not an exact rejection time.
+
+``GET /dashboard/incidents-by-priority?days=7``
+    Daily incident counts by priority (critical/high/medium/low), for a
+    stacked bar chart -- same Redis incidents, grouped by ``created_at``
+    date and ``priority``, the same idiom ``open_by_priority`` above uses.
+
+``GET /dashboard/recent-activity?limit=10``
+    The most recent ``audit_events`` rows (any event_type), for the
+    "Actividades recientes" feed. Same "currently unpopulated" caveat as
+    ``/dashboard/timeseries`` applies -- see "On audit_events" below.
+
+The "Incidentes recientes" table intentionally has NO dedicated endpoint
+here: ``GET /incidents`` (``api/incidents.py``) already returns incident
+summaries sorted newest-first by ``created_at``, which is exactly what that
+widget needs -- the dashboard page just takes the first ~10 of that
+response. Adding a near-duplicate route would be pure duplication.
+
+On audit_events
+-----------------
+``audit_events`` (``migrations/001_init.sql``) is a real Postgres table,
+but as of this change NOTHING in this codebase writes to it -- grepping
+``agents/`` and ``core/`` for ``audit_events``/``INSERT INTO`` turns up zero
+writers. ``api/main.py``'s own module docstring says as much: "Real
+authentication and audit logging are deferred to a future task." The
+``event_type`` values this module filters on (``incident_created``,
+``executor_action_dispatched``) are therefore NOT verified against a real
+writer (there isn't one yet) -- they are chosen to match this codebase's
+existing ``structlog`` event-name conventions at the two most semantically
+equivalent call sites (``agents/triage_agent.py``'s incident-creation log,
+``agents/executor_agent.py``'s post-dispatch log), so that the moment a
+future task adds a real ``INSERT INTO audit_events`` using those same
+names, these widgets light up with zero changes needed here. Until then,
+every audit_events-backed route degrades gracefully to empty/zero data --
+never a crash, never a guess dressed up as ground truth. See
+``tests/test_dashboard_api.py`` for coverage of the aggregation logic
+itself, seeded via a fake Postgres pool (``tests/conftest.py``'s
+``fake_audit_pool``) since no writer exists to seed real rows from.
 """
 
 from __future__ import annotations
@@ -74,16 +193,38 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import asyncpg
+import structlog
 from fastapi import APIRouter, Request
 
 from api.incidents_store import fetch_all_incidents
 from api.mitre import compute_mitre_coverage
 from api.plugin_state import is_plugin_enabled
 
+logger = structlog.get_logger()
+
 router = APIRouter()
 
 _OPEN_PRIORITIES = ("critical", "high", "medium", "low")
 _RAN_WITHOUT_APPROVAL_STATUSES = ("success", "failed", "simulated")
+
+# Period name -> window length. See the module docstring's "Period-aware
+# KPIs" section. An unrecognized period string (including None/omitted)
+# falls back to "day" -- see _resolve_period.
+_PERIOD_WINDOWS: dict[str, timedelta] = {
+    "day": timedelta(days=1),
+    "week": timedelta(days=7),
+    "month": timedelta(days=30),
+}
+
+# event_type values this module filters audit_events on. See the module
+# docstring's "On audit_events" section for why these specific strings and
+# why they are a documented assumption, not a verified-against-a-writer fact.
+_ALERT_AUDIT_EVENT_TYPES = ("incident_created",)
+_ACTION_EXECUTED_AUDIT_EVENT_TYPES = ("executor_action_dispatched",)
+
+_MAX_TIMESERIES_DAYS = 90
+_MAX_ACTIVITY_LIMIT = 100
 
 
 def _parse_iso(value: Any) -> datetime | None:
@@ -99,31 +240,28 @@ def _parse_iso(value: Any) -> datetime | None:
     return parsed
 
 
-@router.get("/dashboard/kpis")
-async def dashboard_kpis(request: Request) -> dict:
-    """Compute and return the 7 dashboard KPIs. See module docstring for the
-    exact response shape."""
-    redis_client = request.app.state.redis_client
-    registry = request.app.state.plugin_registry
-    config_service = request.app.state.config_service
+def _resolve_period(period: str | None) -> tuple[str, timedelta]:
+    """``period`` query param -> ``(normalized_name, window)``.
 
-    now = datetime.now(UTC)
-    cutoff_24h = now - timedelta(hours=24)
+    Anything not in ``_PERIOD_WINDOWS`` (``None``, missing, typo'd) silently
+    falls back to ``"day"`` -- see the module docstring for why this
+    endpoint treats a bad/missing querystring as "no opinion" rather than a
+    400, to stay backward compatible with callers that never pass one.
+    """
+    if period in _PERIOD_WINDOWS:
+        return period, _PERIOD_WINDOWS[period]
+    return "day", _PERIOD_WINDOWS["day"]
 
-    incidents = await fetch_all_incidents(redis_client)
 
-    alerts_today = 0
+def _snapshot_counts(incidents: list[dict]) -> tuple[int, int, dict[str, int]]:
+    """``(incidents_open, pending_approval, open_by_priority)`` -- the three
+    period-INDEPENDENT snapshot KPIs. See the module docstring for why these
+    don't vary with ``period``."""
     incidents_open = 0
     pending_approval = 0
     open_by_priority = dict.fromkeys(_OPEN_PRIORITIES, 0)
-    actions_automated = 0
-    actions_approved = 0
 
     for incident in incidents:
-        created_at = _parse_iso(incident.get("created_at"))
-        if created_at is not None and created_at >= cutoff_24h:
-            alerts_today += 1
-
         is_open = incident.get("status") != "closed"
         if is_open:
             incidents_open += 1
@@ -135,28 +273,85 @@ async def dashboard_kpis(request: Request) -> dict:
         if any(a.get("status") == "pending_approval" for a in actions):
             pending_approval += 1
 
-        for entry in actions:
+    return incidents_open, pending_approval, open_by_priority
+
+
+def _flow_counts(incidents: list[dict], start: datetime, end: datetime) -> tuple[int, int, int]:
+    """``(alerts, actions_automated, actions_approved)`` for incidents/
+    actions falling inside ``[start, end)``.
+
+    This is the same classification logic the original (period-less)
+    ``dashboard_kpis`` used inline, factored out and parameterized by an
+    arbitrary window instead of a hardcoded "last 24h" cutoff, so it can be
+    called once for the CURRENT period and once more for the PREVIOUS one
+    (see ``_trend``) without duplicating the approved_by-wins-over-automated
+    precedence rule in two places.
+    """
+    alerts = 0
+    automated = 0
+    approved = 0
+
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is not None and start <= created_at < end:
+            alerts += 1
+
+        for entry in incident.get("actions_executed") or []:
             executed_at = _parse_iso(entry.get("executed_at"))
-            if executed_at is None or executed_at < cutoff_24h:
+            if executed_at is None or not (start <= executed_at < end):
                 continue
             # Mutually exclusive buckets: approved_by is checked FIRST and
             # wins even when the nested action is ALSO marked automated=True
-            # (narrator_planner.py pairs automated=True with
-            # approval_required=True for several real plans -- e.g. brute
-            # force's DISABLE_USER, data exfiltration's BLOCK_IP, and every
-            # quarantine_file action -- which narrator_agent.py's
-            # _initial_status starts as "pending_approval" regardless of the
-            # automated flag, so a human DID have to approve it). Without
-            # this precedence an action counted in both buckets, inflating
-            # "total" above the real number of distinct executed actions.
+            # -- see the module docstring / original regression test for why.
             if entry.get("approved_by"):
-                actions_approved += 1
+                approved += 1
                 continue
             nested_action = entry.get("action") or {}
             if nested_action.get("automated") is True and entry.get("status") in (
                 _RAN_WITHOUT_APPROVAL_STATUSES
             ):
-                actions_automated += 1
+                automated += 1
+
+    return alerts, automated, approved
+
+
+def _trend(current: int, previous: int) -> dict[str, Any]:
+    """% change of *current* vs the immediately preceding, equal-length
+    *previous* window.
+
+    ``delta_pct`` is ``None`` when *previous* is 0 and *current* > 0 -- a
+    "from zero" change has no finite percentage; fabricating one (e.g.
+    +100000%) would be misleading, so the frontend renders this case as
+    "nuevo" instead. 0 vs 0 is a real, well-defined 0% change.
+    """
+    if previous == 0:
+        delta_pct: float | None = 0.0 if current == 0 else None
+    else:
+        delta_pct = round((current - previous) / previous * 100, 1)
+    return {"previous": previous, "delta_pct": delta_pct}
+
+
+@router.get("/dashboard/kpis")
+async def dashboard_kpis(request: Request, period: str | None = None) -> dict:
+    """Compute and return the 7 dashboard KPIs (+ period/trend metadata).
+    See module docstring for the exact response shape."""
+    redis_client = request.app.state.redis_client
+    registry = request.app.state.plugin_registry
+    config_service = request.app.state.config_service
+
+    effective_period, window = _resolve_period(period)
+
+    now = datetime.now(UTC)
+    current_start = now - window
+    previous_start = now - (2 * window)
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    incidents_open, pending_approval, open_by_priority = _snapshot_counts(incidents)
+    alerts_count, actions_automated, actions_approved = _flow_counts(incidents, current_start, now)
+    prev_alerts_count, prev_actions_automated, prev_actions_approved = _flow_counts(
+        incidents, previous_start, current_start
+    )
 
     connectors_active = 0
     for plugin_id in registry:
@@ -167,7 +362,9 @@ async def dashboard_kpis(request: Request) -> dict:
 
     return {
         "generated_at": now.isoformat(),
-        "alerts_today": alerts_today,
+        "period": effective_period,
+        "period_days": window.days,
+        "alerts_today": alerts_count,
         "incidents_open": incidents_open,
         "pending_approval": pending_approval,
         "actions_today": {
@@ -181,4 +378,280 @@ async def dashboard_kpis(request: Request) -> dict:
             "total": coverage["total"],
         },
         "connectors_active": connectors_active,
+        "trends": {
+            "alerts_today": _trend(alerts_count, prev_alerts_count),
+            "actions_today": _trend(
+                actions_automated + actions_approved,
+                prev_actions_automated + prev_actions_approved,
+            ),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# audit_events access -- see the module docstring's "On audit_events"
+# section for the big caveat (nothing currently writes to this table).
+# ---------------------------------------------------------------------------
+
+
+async def _get_audit_pool(request: Request) -> Any | None:
+    """Return a pool-like object exposing an async ``.fetch(query, *args)``
+    (the subset of asyncpg's ``Pool`` interface this module needs), or
+    ``None`` if none is available.
+
+    Tests inject a fake directly as ``request.app.state.audit_pool`` (see
+    ``tests/conftest.py``'s ``fake_audit_pool`` fixture) -- checked FIRST,
+    before ever touching ``asyncpg``, so unit tests never need a real
+    Postgres connection. Production gets a real ``asyncpg`` pool built
+    lazily from ``request.app.state.postgres_dsn`` (the same DSN
+    ``ConfigService``/``api/main.py``'s ``/health`` check use) on first
+    request, then cached on ``app.state.audit_pool`` and reused -- unlike
+    ``/health``'s check, which deliberately opens/closes a throwaway pool
+    every call.
+
+    Never raises: a missing DSN or a failed connection attempt both return
+    ``None``, exactly like ``/health``'s Postgres check treats either as
+    "unhealthy" rather than crashing the whole response.
+    """
+    existing = getattr(request.app.state, "audit_pool", None)
+    if existing is not None:
+        return existing
+
+    dsn = getattr(request.app.state, "postgres_dsn", None)
+    if not dsn:
+        return None
+
+    try:
+        pool = await asyncpg.create_pool(dsn, min_size=1, max_size=2)
+    except Exception as exc:  # noqa: BLE001 - degrade to "no data", don't crash
+        logger.warning("dashboard_audit_pool_connect_failed", error=str(exc))
+        return None
+
+    request.app.state.audit_pool = pool
+    return pool
+
+
+async def _fetch_audit_rows(request: Request, since: datetime, limit: int = 2000) -> list[dict]:
+    """Rows from ``audit_events`` with ``timestamp >= since``, newest first.
+
+    Deliberately fetches only ``timestamp``/``event_type``/``agent``/
+    ``incident_id`` -- everything every caller in this module needs.
+    event_type filtering and day-bucketing are done in PYTHON by callers
+    (not in SQL) specifically so ``tests/conftest.py``'s fake pool can stay
+    dumb (it just returns whatever rows a test seeded, ignoring the SQL
+    text) while the real aggregation logic under test lives entirely in
+    this module, not split across a query string nobody runs against a
+    real Postgres in CI.
+
+    Returns ``[]`` (never raises) when no pool is available or the query
+    fails -- see ``_get_audit_pool``.
+    """
+    pool = await _get_audit_pool(request)
+    if pool is None:
+        return []
+
+    try:
+        rows = await pool.fetch(
+            "SELECT timestamp, event_type, agent, incident_id FROM audit_events "
+            "WHERE timestamp >= $1 ORDER BY timestamp DESC LIMIT $2",
+            since,
+            limit,
+        )
+    except Exception as exc:  # noqa: BLE001 - degrade to "no data", don't crash
+        logger.warning("dashboard_audit_query_failed", error=str(exc))
+        return []
+
+    out: list[dict] = []
+    for row in rows:
+        ts = row["timestamp"]
+        if isinstance(ts, str):
+            ts = _parse_iso(ts)
+        elif isinstance(ts, datetime) and ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        if ts is None or ts < since:
+            continue
+        out.append(
+            {
+                "timestamp": ts,
+                "event_type": row["event_type"],
+                "agent": row["agent"],
+                "incident_id": row["incident_id"],
+            }
+        )
+    out.sort(key=lambda r: r["timestamp"], reverse=True)
+    return out
+
+
+def _daily_series(rows: list[dict], event_types: tuple[str, ...], days: int, now: datetime) -> list[dict]:
+    """``days`` days of ``{"date": "YYYY-MM-DD", "count": N}``, oldest
+    first, counting *rows* whose ``event_type`` is in *event_types*."""
+    counts: dict[str, int] = {}
+    for row in rows:
+        if row["event_type"] not in event_types:
+            continue
+        key = row["timestamp"].date().isoformat()
+        counts[key] = counts.get(key, 0) + 1
+
+    return [
+        {
+            "date": (now - timedelta(days=offset)).date().isoformat(),
+            "count": counts.get((now - timedelta(days=offset)).date().isoformat(), 0),
+        }
+        for offset in range(days - 1, -1, -1)
+    ]
+
+
+@router.get("/dashboard/timeseries")
+async def dashboard_timeseries(request: Request, days: int = 14) -> dict:
+    """Daily alert/action-executed counts for the sparkline cards, sourced
+    from ``audit_events``. See module docstring's "On audit_events" caveat."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    now = datetime.now(UTC)
+    since = now - timedelta(days=days)
+
+    rows = await _fetch_audit_rows(request, since, limit=max(days * 500, 2000))
+
+    alerts_series = _daily_series(rows, _ALERT_AUDIT_EVENT_TYPES, days, now)
+    actions_series = _daily_series(rows, _ACTION_EXECUTED_AUDIT_EVENT_TYPES, days, now)
+
+    return {
+        "days": days,
+        "alerts": {
+            "total": sum(point["count"] for point in alerts_series),
+            "series": alerts_series,
+        },
+        "actions_executed": {
+            "total": sum(point["count"] for point in actions_series),
+            "series": actions_series,
+        },
+    }
+
+
+@router.get("/dashboard/recent-activity")
+async def dashboard_recent_activity(request: Request, limit: int = 10) -> dict:
+    """The most recent ``audit_events`` rows, for the "Actividades
+    recientes" feed. See module docstring's "On audit_events" caveat."""
+    limit = max(1, min(limit, _MAX_ACTIVITY_LIMIT))
+    now = datetime.now(UTC)
+    since = now - timedelta(days=30)
+
+    rows = await _fetch_audit_rows(request, since, limit=max(limit, 200))
+
+    events = [
+        {
+            "timestamp": row["timestamp"].isoformat(),
+            "agent": row["agent"],
+            "event_type": row["event_type"],
+            "incident_id": row["incident_id"],
+        }
+        for row in rows[:limit]
+    ]
+    return {"events": events}
+
+
+# ---------------------------------------------------------------------------
+# Incidents-sourced (Redis) breakdowns -- see module docstring for why these
+# two use incidents' actions_executed / created_at rather than audit_events.
+# ---------------------------------------------------------------------------
+
+
+def _action_bucket_date(entry: dict, incident: dict) -> datetime | None:
+    """Best-effort day to attribute one ``actions_executed`` entry to.
+
+    success/failed/simulated entries carry their own ``executed_at`` -- use
+    that. ``rejected`` entries carry none (neither ``approve_action``'s
+    checklist-reject path nor ``reject_incident``'s whole-incident reject,
+    both in ``api/main.py``, stamp a per-action rejection timestamp), so
+    this falls back to the incident's own ``updated_at`` (refreshed by
+    ``reject_incident``, NOT by the checklist-reject path) and, failing
+    that, ``created_at``. Documented approximation -- see the module
+    docstring.
+    """
+    executed_at = _parse_iso(entry.get("executed_at"))
+    if executed_at is not None:
+        return executed_at
+    return _parse_iso(incident.get("updated_at")) or _parse_iso(incident.get("created_at"))
+
+
+@router.get("/dashboard/actions-breakdown")
+async def dashboard_actions_breakdown(request: Request, days: int = 7) -> dict:
+    """Daily automatic/approved/rejected action counts, for the tabbed
+    "Acciones por día" bar chart. Sourced from incidents' own
+    ``actions_executed`` (Redis) -- see module docstring for why."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    buckets: dict[str, dict[str, int]] = {"automatic": {}, "approved": {}, "rejected": {}}
+    for incident in incidents:
+        for entry in incident.get("actions_executed") or []:
+            bucket_dt = _action_bucket_date(entry, incident)
+            if bucket_dt is None or bucket_dt.date() < since_date:
+                continue
+            key = bucket_dt.date().isoformat()
+            status = entry.get("status")
+
+            if status == "rejected":
+                buckets["rejected"][key] = buckets["rejected"].get(key, 0) + 1
+                continue
+            if status not in _RAN_WITHOUT_APPROVAL_STATUSES:
+                continue
+            if entry.get("approved_by"):
+                buckets["approved"][key] = buckets["approved"].get(key, 0) + 1
+                continue
+            nested_action = entry.get("action") or {}
+            if nested_action.get("automated") is True:
+                buckets["automatic"][key] = buckets["automatic"].get(key, 0) + 1
+            # else: executed with neither approved_by nor automated=True --
+            # shouldn't happen in practice; not counted in any of the 3 tabs
+            # rather than mis-filed into one.
+
+    def _series(bucket: dict[str, int]) -> list[dict]:
+        return [
+            {
+                "date": (now - timedelta(days=offset)).date().isoformat(),
+                "count": bucket.get((now - timedelta(days=offset)).date().isoformat(), 0),
+            }
+            for offset in range(days - 1, -1, -1)
+        ]
+
+    return {
+        "days": days,
+        "automatic": _series(buckets["automatic"]),
+        "approved": _series(buckets["approved"]),
+        "rejected": _series(buckets["rejected"]),
+    }
+
+
+@router.get("/dashboard/incidents-by-priority")
+async def dashboard_incidents_by_priority(request: Request, days: int = 7) -> dict:
+    """Daily incident counts by priority, for the stacked bar chart.
+    Sourced from Redis incidents' ``created_at``/``priority`` -- same idiom
+    ``open_by_priority`` (in ``/dashboard/kpis``) already uses."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    buckets: dict[str, dict[str, int]] = {p: {} for p in _OPEN_PRIORITIES}
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None or created_at.date() < since_date:
+            continue
+        priority = incident.get("priority")
+        if priority not in buckets:
+            continue
+        key = created_at.date().isoformat()
+        buckets[priority][key] = buckets[priority].get(key, 0) + 1
+
+    dates = [(now - timedelta(days=offset)).date().isoformat() for offset in range(days - 1, -1, -1)]
+    return {
+        "days": days,
+        "dates": dates,
+        "by_priority": {p: [buckets[p].get(d, 0) for d in dates] for p in _OPEN_PRIORITIES},
     }

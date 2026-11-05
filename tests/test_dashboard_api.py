@@ -14,6 +14,8 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from fastapi.testclient import TestClient
+
 
 def _iso(dt: datetime) -> str:
     return dt.isoformat()
@@ -263,3 +265,416 @@ def test_dashboard_page_served(api_test_client):
     resp = api_test_client.get("/static/dashboard.html")
     assert resp.status_code == 200
     assert "/dashboard/kpis" in resp.text
+
+
+# ---------------------------------------------------------------------------
+# Period-aware KPIs + trends (dashboard redesign)
+# ---------------------------------------------------------------------------
+
+
+def test_default_period_is_day_and_matches_the_original_24h_window(api_test_client, fake_cache):
+    """No ``?period=`` at all must reproduce the exact pre-existing shape
+    (plus the new additive ``period``/``period_days``/``trends`` keys) --
+    the backward-compatibility contract for existing callers."""
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-RECENT",
+            "created_at": _iso(now - timedelta(hours=1)),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/kpis")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["period"] == "day"
+    assert body["period_days"] == 1
+    assert body["alerts_today"] == 1
+    assert "trends" in body
+    assert set(body["trends"].keys()) == {"alerts_today", "actions_today"}
+
+
+def test_unknown_period_value_falls_back_to_day_instead_of_erroring(api_test_client):
+    resp = api_test_client.get("/dashboard/kpis?period=fortnight")
+    assert resp.status_code == 200
+    assert resp.json()["period"] == "day"
+
+
+def test_period_week_widens_the_alerts_window_to_7_days(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    # Inside the last 24h AND the last 7d.
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-TODAY",
+            "created_at": _iso(now - timedelta(hours=2)),
+            "status": "open",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+    # 3 days ago: outside period=day's window, inside period=week's.
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-3D",
+            "created_at": _iso(now - timedelta(days=3)),
+            "status": "open",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+
+    day_resp = api_test_client.get("/dashboard/kpis?period=day").json()
+    week_resp = api_test_client.get("/dashboard/kpis?period=week").json()
+
+    assert day_resp["alerts_today"] == 1
+    assert week_resp["period"] == "week"
+    assert week_resp["period_days"] == 7
+    assert week_resp["alerts_today"] == 2
+
+
+def test_trend_compares_current_period_to_the_immediately_preceding_one(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    # Current day window (last 24h): 2 alerts.
+    for i in range(2):
+        _seed(
+            fake_cache,
+            {
+                "id": f"INC-NOW-{i}",
+                "created_at": _iso(now - timedelta(hours=1)),
+                "status": "open",
+                "priority": "low",
+                "actions_executed": [],
+            },
+        )
+    # Previous day window (24h-48h ago): 1 alert.
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-PREV",
+            "created_at": _iso(now - timedelta(hours=30)),
+            "status": "open",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+
+    body = api_test_client.get("/dashboard/kpis?period=day").json()
+    assert body["alerts_today"] == 2
+    assert body["trends"]["alerts_today"]["previous"] == 1
+    assert body["trends"]["alerts_today"]["delta_pct"] == 100.0
+
+
+def test_trend_delta_from_zero_previous_is_null_unless_current_is_also_zero(api_test_client, fake_cache):
+    # No incidents at all: current=0, previous=0 -> a real, well-defined 0%.
+    body = api_test_client.get("/dashboard/kpis?period=day").json()
+    assert body["trends"]["alerts_today"] == {"previous": 0, "delta_pct": 0.0}
+
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-NEW",
+            "created_at": _iso(now - timedelta(hours=1)),
+            "status": "open",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+    # current=1, previous=0 -> undefined ("nuevo"), not a fabricated %.
+    body = api_test_client.get("/dashboard/kpis?period=day").json()
+    assert body["trends"]["alerts_today"] == {"previous": 0, "delta_pct": None}
+
+
+def test_snapshot_kpis_are_unaffected_by_period_and_carry_no_trend(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-OLD-OPEN",
+            "created_at": _iso(now - timedelta(days=20)),
+            "status": "open",
+            "priority": "critical",
+            "actions_executed": [],
+        },
+    )
+    day_body = api_test_client.get("/dashboard/kpis?period=day").json()
+    month_body = api_test_client.get("/dashboard/kpis?period=month").json()
+
+    # incidents_open is a live snapshot: present in both regardless of
+    # period, same value either way.
+    assert day_body["incidents_open"] == month_body["incidents_open"] == 1
+    assert day_body["open_by_priority"] == month_body["open_by_priority"]
+    assert "incidents_open" not in day_body["trends"]
+    assert "open_by_priority" not in day_body["trends"]
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/timeseries (audit_events sparklines)
+# ---------------------------------------------------------------------------
+
+
+def test_timeseries_empty_audit_table_returns_zero_filled_series_not_an_error(api_test_client):
+    resp = api_test_client.get("/dashboard/timeseries?days=5")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["days"] == 5
+    assert len(body["alerts"]["series"]) == 5
+    assert all(point["count"] == 0 for point in body["alerts"]["series"])
+    assert body["alerts"]["total"] == 0
+    assert len(body["actions_executed"]["series"]) == 5
+    assert body["actions_executed"]["total"] == 0
+
+
+def test_timeseries_buckets_audit_rows_by_day_and_event_type(api_test_client, fake_audit_pool):
+    now = datetime.now(UTC)
+    fake_audit_pool.rows = [
+        {
+            "timestamp": now - timedelta(hours=1),
+            "event_type": "incident_created",
+            "agent": "triage_agent",
+            "incident_id": "INC-1",
+        },
+        {
+            "timestamp": now - timedelta(hours=2),
+            "event_type": "incident_created",
+            "agent": "triage_agent",
+            "incident_id": "INC-2",
+        },
+        {
+            "timestamp": now - timedelta(days=1, hours=1),
+            "event_type": "executor_action_dispatched",
+            "agent": "executor_agent",
+            "incident_id": "INC-3",
+        },
+        # Outside the 3-day window entirely -- must not be counted even
+        # though the fake pool returns it unconditionally (the real
+        # filtering happens in Python -- see api/dashboard.py).
+        {
+            "timestamp": now - timedelta(days=10),
+            "event_type": "incident_created",
+            "agent": "triage_agent",
+            "incident_id": "INC-OLD",
+        },
+        # A different event_type entirely -- must not be counted in either
+        # series.
+        {
+            "timestamp": now - timedelta(hours=1),
+            "event_type": "narrator_fallback_heuristic",
+            "agent": "narrator_agent",
+            "incident_id": "INC-4",
+        },
+    ]
+
+    resp = api_test_client.get("/dashboard/timeseries?days=3")
+    assert resp.status_code == 200
+    body = resp.json()
+
+    assert body["alerts"]["total"] == 2
+    assert body["actions_executed"]["total"] == 1
+    today_key = now.date().isoformat()
+    yesterday_key = (now - timedelta(days=1)).date().isoformat()
+    alerts_by_date = {p["date"]: p["count"] for p in body["alerts"]["series"]}
+    actions_by_date = {p["date"]: p["count"] for p in body["actions_executed"]["series"]}
+    assert alerts_by_date[today_key] == 2
+    assert actions_by_date[yesterday_key] == 1
+
+
+def test_timeseries_days_param_is_clamped_to_a_sane_range(api_test_client):
+    resp = api_test_client.get("/dashboard/timeseries?days=9999")
+    assert resp.status_code == 200
+    assert resp.json()["days"] == 90  # _MAX_TIMESERIES_DAYS
+
+    resp = api_test_client.get("/dashboard/timeseries?days=0")
+    assert resp.status_code == 200
+    assert resp.json()["days"] == 1
+
+
+def test_timeseries_with_no_audit_pool_and_no_dsn_degrades_gracefully(api_app):
+    """Mirrors a real deployment with no Postgres DSN configured at all --
+    must return zero-filled data, never 500."""
+    api_app.state.audit_pool = None
+    api_app.state.postgres_dsn = None
+    client = TestClient(api_app)
+    resp = client.get("/dashboard/timeseries?days=2")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["alerts"]["total"] == 0
+    assert body["actions_executed"]["total"] == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/recent-activity (audit_events feed)
+# ---------------------------------------------------------------------------
+
+
+def test_recent_activity_empty_table_returns_empty_list(api_test_client):
+    resp = api_test_client.get("/dashboard/recent-activity")
+    assert resp.status_code == 200
+    assert resp.json() == {"events": []}
+
+
+def test_recent_activity_sorts_newest_first_and_respects_limit(api_test_client, fake_audit_pool):
+    now = datetime.now(UTC)
+    fake_audit_pool.rows = [
+        {
+            "timestamp": now - timedelta(minutes=30),
+            "event_type": "incident_created",
+            "agent": "triage_agent",
+            "incident_id": "INC-OLDER",
+        },
+        {
+            "timestamp": now - timedelta(minutes=5),
+            "event_type": "executor_action_dispatched",
+            "agent": "executor_agent",
+            "incident_id": "INC-NEWEST",
+        },
+        {
+            "timestamp": now - timedelta(minutes=15),
+            "event_type": "incident_created",
+            "agent": "triage_agent",
+            "incident_id": "INC-MIDDLE",
+        },
+    ]
+
+    resp = api_test_client.get("/dashboard/recent-activity?limit=2")
+    assert resp.status_code == 200
+    events = resp.json()["events"]
+    assert len(events) == 2
+    assert events[0]["incident_id"] == "INC-NEWEST"
+    assert events[1]["incident_id"] == "INC-MIDDLE"
+    assert events[0]["agent"] == "executor_agent"
+    assert events[0]["event_type"] == "executor_action_dispatched"
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/actions-breakdown (incidents-sourced, 3 tabs)
+# ---------------------------------------------------------------------------
+
+
+def test_actions_breakdown_classifies_automatic_approved_and_rejected(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-MIX",
+            "created_at": _iso(now - timedelta(days=1)),
+            "updated_at": _iso(now - timedelta(days=2)),
+            "status": "in_progress",
+            "priority": "medium",
+            "actions_executed": [
+                {
+                    "action": {"action_type": "notify", "automated": True},
+                    "status": "success",
+                    "executed_at": _iso(now),
+                },
+                {
+                    "action": {"action_type": "block_ip", "automated": False},
+                    "status": "success",
+                    "executed_at": _iso(now - timedelta(days=1)),
+                    "approved_by": "operator",
+                },
+                {
+                    # No executed_at at all (real shape for a rejected
+                    # entry) -- must fall back to the incident's updated_at.
+                    "action": {"action_type": "disable_user", "automated": False},
+                    "status": "rejected",
+                },
+            ],
+        },
+    )
+
+    resp = api_test_client.get("/dashboard/actions-breakdown?days=7")
+    assert resp.status_code == 200
+    body = resp.json()
+
+    today_key = now.date().isoformat()
+    yesterday_key = (now - timedelta(days=1)).date().isoformat()
+    two_days_ago_key = (now - timedelta(days=2)).date().isoformat()
+
+    automatic_by_date = {p["date"]: p["count"] for p in body["automatic"]}
+    approved_by_date = {p["date"]: p["count"] for p in body["approved"]}
+    rejected_by_date = {p["date"]: p["count"] for p in body["rejected"]}
+
+    assert automatic_by_date[today_key] == 1
+    assert approved_by_date[yesterday_key] == 1
+    assert rejected_by_date[two_days_ago_key] == 1  # bucketed by updated_at
+
+
+def test_actions_breakdown_outside_window_is_excluded(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-STALE",
+            "created_at": _iso(now - timedelta(days=30)),
+            "status": "closed",
+            "priority": "low",
+            "actions_executed": [
+                {
+                    "action": {"action_type": "notify", "automated": True},
+                    "status": "success",
+                    "executed_at": _iso(now - timedelta(days=30)),
+                },
+            ],
+        },
+    )
+    resp = api_test_client.get("/dashboard/actions-breakdown?days=7")
+    body = resp.json()
+    assert sum(p["count"] for p in body["automatic"]) == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/incidents-by-priority (Redis incidents, stacked chart)
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_by_priority_groups_by_day_and_priority(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-CRIT-TODAY",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "critical",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-HIGH-TODAY",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-LOW-YESTERDAY",
+            "created_at": _iso(now - timedelta(days=1)),
+            "status": "closed",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+
+    resp = api_test_client.get("/dashboard/incidents-by-priority?days=3")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["days"] == 3
+    assert len(body["dates"]) == 3
+    today_idx = body["dates"].index(now.date().isoformat())
+    yesterday_idx = body["dates"].index((now - timedelta(days=1)).date().isoformat())
+
+    assert body["by_priority"]["critical"][today_idx] == 1
+    assert body["by_priority"]["high"][today_idx] == 1
+    assert body["by_priority"]["low"][yesterday_idx] == 1
+    assert body["by_priority"]["medium"][today_idx] == 0

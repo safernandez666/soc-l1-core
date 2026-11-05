@@ -202,6 +202,38 @@ def fake_config_service() -> FakeConfigService:
     return FakeConfigService()
 
 
+class FakeAuditPool:
+    """Stand-in for the asyncpg pool ``api/dashboard.py``'s ``audit_events``
+    -backed routes (``/dashboard/timeseries``, ``/dashboard/recent-activity``)
+    query, via that module's ``_get_audit_pool``.
+
+    Deliberately dumb: ``.fetch()`` ignores the SQL text/params entirely and
+    returns whatever rows a test put in ``.rows``. That's intentional, not a
+    shortcut -- ``api/dashboard.py`` re-applies its own ``timestamp >=
+    since``/event_type filtering and day-bucketing in PYTHON over whatever
+    ``.fetch()`` returns (see that module's docstring), so the real logic
+    under test lives there, not in a hand-written SQL string nothing in
+    this test suite runs against a real Postgres to verify anyway (no
+    writer populates ``audit_events`` in this codebase yet -- see
+    ``api/dashboard.py``'s "On audit_events" docstring section).
+
+    Rows are plain dicts with ``timestamp``/``event_type``/``agent``/
+    ``incident_id`` keys -- ``dict.__getitem__`` is all ``api/dashboard.py``
+    needs from an asyncpg ``Record``, so a dict is a faithful enough stand-in.
+    """
+
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+
+    async def fetch(self, query: str, *args: Any) -> list[dict]:
+        return list(self.rows)
+
+
+@pytest.fixture
+def fake_audit_pool() -> FakeAuditPool:
+    return FakeAuditPool()
+
+
 @pytest.fixture
 def fake_registry_with_wazuh_and_ad() -> dict[str, LoadedPlugin]:
     """The real plugin registry loaded from this repo's ``plugins/`` tree.
@@ -300,7 +332,7 @@ def make_loaded_plugin():
 
 
 @pytest.fixture
-def api_app(fake_broker, fake_cache, fake_config_service):
+def api_app(fake_broker, fake_cache, fake_config_service, fake_audit_pool):
     """The FastAPI app (Task 6), wired to in-memory fakes + the real registry.
 
     Imported lazily inside the fixture body (rather than at module scope) so
@@ -309,12 +341,19 @@ def api_app(fake_broker, fake_cache, fake_config_service):
     ``api_test_client``) do, which is what lets Task 6's TDD "verify it
     fails" steps fail on a missing route/404 rather than on a collection
     error.
+
+    ``app.state.audit_pool`` is attached here (not by ``create_app`` itself
+    -- ``api/main.py`` is out of scope for the dashboard-redesign feature
+    that added this) so ``api/dashboard.py``'s ``_get_audit_pool`` finds it
+    immediately and never falls through to opening a real ``asyncpg``
+    connection in tests. Harmless for every test that doesn't touch an
+    audit_events-backed route -- it just sits there unused with 0 rows.
     """
     from api.main import create_app
 
     plugins_dir = Path(__file__).resolve().parent.parent / "plugins"
     registry = load_registry(plugins_dir)
-    return create_app(
+    app = create_app(
         redis_client=fake_cache,
         broker_client=fake_broker,
         config_service=fake_config_service,
@@ -322,6 +361,8 @@ def api_app(fake_broker, fake_cache, fake_config_service):
         postgres_dsn=None,
         api_key=None,
     )
+    app.state.audit_pool = fake_audit_pool
+    return app
 
 
 @pytest.fixture
