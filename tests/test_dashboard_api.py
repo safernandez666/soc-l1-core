@@ -187,6 +187,57 @@ def test_kpis_with_a_realistic_fixture(api_test_client, fake_cache, enable_plugi
 
 
 # ---------------------------------------------------------------------------
+# Regression: automated=True + approved_by set must not double-count
+# ---------------------------------------------------------------------------
+
+
+def test_automated_and_approved_action_counts_once_in_approved_bucket(api_test_client, fake_cache):
+    """Several real response plans (narrator_planner.py) pair
+    action.automated=True with approval_required=True -- e.g. brute force's
+    DISABLE_USER, data exfiltration's BLOCK_IP, and every quarantine_file
+    action. narrator_agent.py's _initial_status starts those as
+    "pending_approval" regardless of the automated flag, so a human DID
+    approve it (approved_by gets set by api/main.py's approve_action) even
+    though the nested action is also marked automated=True.
+
+    Before this fix, api/dashboard.py counted such an entry in BOTH the
+    "automated" and "approved" buckets, inflating actions_today.total above
+    the real number of distinct executed actions. approved_by must win:
+    the entry counts exactly once, in "approved".
+    """
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-BOTH-FLAGS",
+            "created_at": _iso(now - timedelta(hours=1)),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [
+                {
+                    # automated=True on the nested action, but it still went
+                    # through human approval (approved_by set) -- mirrors
+                    # narrator_planner.py's DISABLE_USER/BLOCK_IP/quarantine
+                    # actions exactly.
+                    "action": {"action_type": "disable_user", "automated": True},
+                    "status": "success",
+                    "executed_at": _iso(now - timedelta(minutes=5)),
+                    "approved_by": "operator",
+                },
+            ],
+        },
+    )
+
+    resp = api_test_client.get("/dashboard/kpis")
+    assert resp.status_code == 200
+    body = resp.json()
+
+    assert body["actions_today"]["approved"] == 1
+    assert body["actions_today"]["automated"] == 0
+    assert body["actions_today"]["total"] == 1  # not 2 -- counted exactly once
+
+
+# ---------------------------------------------------------------------------
 # GET / redirect
 # ---------------------------------------------------------------------------
 

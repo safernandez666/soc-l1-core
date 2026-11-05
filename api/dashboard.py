@@ -27,15 +27,30 @@ Response shape (field names are deliberately self-explanatory)::
                                       # incident with 2 pending actions still
                                       # counts once.
         "actions_today": {
-            "total": <int>,          # automated + approved, below.
+            "total": <int>,          # automated + approved, below -- the two
+                                      # are mutually exclusive (see below), so
+                                      # this is the real count of distinct
+                                      # actions_executed entries executed in
+                                      # the last 24h.
+            "approved": <int>,       # actions_executed entries EXECUTED in the
+                                      # last 24h with approved_by set (a human
+                                      # approved it before it ran). Checked
+                                      # FIRST: approved_by is decisive -- "did
+                                      # a human have to click approve" -- even
+                                      # when the underlying action's manifest
+                                      # also marks it automated=True (several
+                                      # real plans do, e.g. narrator_planner's
+                                      # DISABLE_USER/BLOCK_IP/quarantine
+                                      # actions: automated=True paired with
+                                      # approval_required=True, which starts
+                                      # them as pending_approval regardless).
             "automated": <int>,      # actions_executed entries EXECUTED in the
                                       # last 24h whose nested action.automated
                                       # is True AND whose status is one of
-                                      # success/failed/simulated (it actually
-                                      # ran without needing a human).
-            "approved": <int>,       # actions_executed entries EXECUTED in the
-                                      # last 24h with approved_by set (a human
-                                      # approved it before it ran).
+                                      # success/failed/simulated AND that are
+                                      # NOT already counted in "approved" above
+                                      # (no approved_by set) -- it actually ran
+                                      # without a human ever approving it.
         },
         "open_by_priority": {        # breakdown of `incidents_open` above by
                                       # Incident.priority.
@@ -125,13 +140,24 @@ async def dashboard_kpis(request: Request) -> dict:
             executed_at = _parse_iso(entry.get("executed_at"))
             if executed_at is None or executed_at < cutoff_24h:
                 continue
+            # Mutually exclusive buckets: approved_by is checked FIRST and
+            # wins even when the nested action is ALSO marked automated=True
+            # (narrator_planner.py pairs automated=True with
+            # approval_required=True for several real plans -- e.g. brute
+            # force's DISABLE_USER, data exfiltration's BLOCK_IP, and every
+            # quarantine_file action -- which narrator_agent.py's
+            # _initial_status starts as "pending_approval" regardless of the
+            # automated flag, so a human DID have to approve it). Without
+            # this precedence an action counted in both buckets, inflating
+            # "total" above the real number of distinct executed actions.
+            if entry.get("approved_by"):
+                actions_approved += 1
+                continue
             nested_action = entry.get("action") or {}
             if nested_action.get("automated") is True and entry.get("status") in (
                 _RAN_WITHOUT_APPROVAL_STATUSES
             ):
                 actions_automated += 1
-            if entry.get("approved_by"):
-                actions_approved += 1
 
     connectors_active = 0
     for plugin_id in registry:
