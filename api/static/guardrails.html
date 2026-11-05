@@ -94,9 +94,9 @@
   </div>
 
   <div class="section">
-    <h2>Nueva regla</h2>
-    <p>Una regla vacía (sin tipos de acción, categorías ni cuentas) coincide con cualquier acción.</p>
-    <form id="grCreateForm" onsubmit="createGuardrail(event)">
+    <h2 id="grFormTitle">Nueva regla</h2>
+    <p id="grFormHint">Una regla vacía (sin tipos de acción, categorías ni cuentas) coincide con cualquier acción.</p>
+    <form id="grCreateForm" onsubmit="submitGuardrailForm(event)">
       <div class="form-row">
         <div style="flex:1;min-width:260px;">
           <label>Nombre</label>
@@ -161,7 +161,10 @@
         </div>
       </div>
 
-      <button type="submit" class="btn btn-primary">Crear regla</button>
+      <div style="display:flex;gap:10px;">
+        <button type="submit" class="btn btn-primary" id="grSubmitBtn">Crear regla</button>
+        <button type="button" class="btn btn-secondary" id="grCancelEditBtn" onclick="cancelEdit()" hidden>Cancelar</button>
+      </div>
     </form>
   </div>
 
@@ -210,6 +213,13 @@ function initCheckGrid(containerId, options, namePrefix) {
 
 function checkedValues(containerId) {
   return Array.from(document.querySelectorAll(`#${containerId} input[type=checkbox]:checked`)).map(i => i.value);
+}
+
+function setCheckedValues(containerId, values) {
+  const wanted = new Set(values || []);
+  document.querySelectorAll(`#${containerId} input[type=checkbox]`).forEach(i => {
+    i.checked = wanted.has(i.value);
+  });
 }
 
 function onEffectChange() {
@@ -267,6 +277,7 @@ async function loadGuardrails() {
                 <input type="checkbox" ${rule.enabled ? 'checked' : ''} onchange="toggleEnabled('${escapeHtml(rule.id)}', this)">
                 <span class="slider"></span>
               </label>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="startEdit('${escapeHtml(rule.id)}')">Editar</button>
               <button type="button" class="btn btn-danger btn-sm" onclick="deleteGuardrail('${escapeHtml(rule.id)}')">Eliminar</button>
             </div>
           </div>
@@ -321,10 +332,50 @@ async function deleteGuardrail(ruleId) {
 }
 
 // ---------------------------------------------------------------------------
-// Create
+// Create / Edit
 // ---------------------------------------------------------------------------
 
-async function createGuardrail(evt) {
+let _editingRuleId = null;
+
+function startEdit(ruleId) {
+  const rule = _rules.find(r => r.id === ruleId);
+  if (!rule) return;
+  _editingRuleId = ruleId;
+
+  document.getElementById('grName').value = rule.name || '';
+  setCheckedValues('grActionTypes', rule.action_types);
+  setCheckedValues('grCategories', rule.categories);
+  document.getElementById('grSamAccountNames').value = (rule.sam_account_names || []).join(', ');
+  document.getElementById('grMinRiskScore').value = rule.min_risk_score ?? '';
+  document.getElementById('grEffect').value = rule.effect;
+  onEffectChange();
+  if (rule.effect === 'escalate_priority') {
+    document.getElementById('grEscalateTarget').value = rule.min_priority || 'high';
+    document.getElementById('grMinPriority').value = '';
+  } else {
+    document.getElementById('grMinPriority').value = rule.min_priority || '';
+  }
+
+  document.getElementById('grFormTitle').textContent = `Editando: ${rule.name}`;
+  document.getElementById('grFormHint').textContent =
+    `Regla ${rule.id}. Los cambios se aplican al guardar -- la próxima acción planificada o despachada ya los ve.`;
+  document.getElementById('grSubmitBtn').textContent = 'Guardar cambios';
+  document.getElementById('grCancelEditBtn').hidden = false;
+  document.getElementById('grCreateForm').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+function cancelEdit() {
+  _editingRuleId = null;
+  document.getElementById('grCreateForm').reset();
+  onEffectChange();
+  document.getElementById('grFormTitle').textContent = 'Nueva regla';
+  document.getElementById('grFormHint').textContent =
+    'Una regla vacía (sin tipos de acción, categorías ni cuentas) coincide con cualquier acción.';
+  document.getElementById('grSubmitBtn').textContent = 'Crear regla';
+  document.getElementById('grCancelEditBtn').hidden = true;
+}
+
+async function submitGuardrailForm(evt) {
   evt.preventDefault();
   const name = document.getElementById('grName').value.trim();
   if (!name) {
@@ -354,21 +405,25 @@ async function createGuardrail(evt) {
     min_risk_score: minRiskScoreRaw === '' ? null : parseInt(minRiskScoreRaw, 10),
   };
 
+  const isEdit = _editingRuleId !== null;
+  const url = isEdit ? `/guardrails/${encodeURIComponent(_editingRuleId)}` : '/guardrails';
+  const method = isEdit ? 'PATCH' : 'POST';
+
   try {
-    const r = await fetch('/guardrails', {
-      method: 'POST',
+    const r = await fetch(url, {
+      method,
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
     });
     const data = await r.json().catch(() => ({}));
     if (r.ok) {
-      showMsg(`Regla "${data.name}" creada`, false);
-      document.getElementById('grCreateForm').reset();
-      onEffectChange();
+      showMsg(`Regla "${data.name}" ${isEdit ? 'actualizada' : 'creada'}`, false);
+      cancelEdit();
       loadGuardrails();
     } else {
-      const detail = data.detail || (data.detail === undefined && JSON.stringify(data)) || `Error creando la regla (HTTP ${r.status})`;
-      showMsg(typeof detail === 'string' ? detail : `Error creando la regla (HTTP ${r.status})`, true);
+      const verb = isEdit ? 'actualizando' : 'creando';
+      const detail = data.detail || (data.detail === undefined && JSON.stringify(data)) || `Error ${verb} la regla (HTTP ${r.status})`;
+      showMsg(typeof detail === 'string' ? detail : `Error ${verb} la regla (HTTP ${r.status})`, true);
     }
   } catch (e) {
     showMsg(`Error de conexión: ${e.message}`, true);
