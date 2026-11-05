@@ -476,6 +476,26 @@ async function loadKpis() {
 // Sparklines: alertas / nuevos activos / tasa de automatización
 // ---------------------------------------------------------------------------
 
+// Builds a top-to-bottom canvas gradient for a sparkline's area fill: the
+// line's own color at ~30% opacity near the top, fading to fully
+// transparent at the baseline. This is the documented Chart.js v4
+// scriptable-option pattern (chartjs.org "Gradient" fill sample) -- NOT a
+// flat semi-transparent fill, which looks visually different (no fade).
+// `chartArea` is undefined on the very first render before layout runs;
+// Chart.js re-invokes this on that first post-layout paint and on every
+// resize, so returning `undefined` there just skips one draw.
+function sparklineGradient(color, topOpacityHex) {
+  return (context) => {
+    const chart = context.chart;
+    const { ctx, chartArea } = chart;
+    if (!chartArea) return undefined;
+    const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+    gradient.addColorStop(0, color + topOpacityHex);
+    gradient.addColorStop(1, color + '00');
+    return gradient;
+  };
+}
+
 function renderSparkline(series, color) {
   const labels = series.map(p => p.date.slice(5)); // MM-DD
   const values = series.map(p => p.count);
@@ -486,10 +506,11 @@ function renderSparkline(series, color) {
       datasets: [{
         data: values,
         borderColor: color,
-        backgroundColor: color + '22',
+        backgroundColor: sparklineGradient(color, '4D'), // ~30% opacity at top
         fill: true,
-        tension: 0.35,
+        tension: 0.4,
         pointRadius: 0,
+        pointHoverRadius: 4,
         borderWidth: 2,
       }],
     },
@@ -518,10 +539,11 @@ function renderRateSparkline(series, color) {
       datasets: [{
         data: values,
         borderColor: color,
-        backgroundColor: color + '22',
+        backgroundColor: sparklineGradient(color, '4D'), // ~30% opacity at top
         fill: true,
-        tension: 0.35,
+        tension: 0.4,
         pointRadius: 0,
+        pointHoverRadius: 4,
         borderWidth: 2,
         spanGaps: true,
       }],
