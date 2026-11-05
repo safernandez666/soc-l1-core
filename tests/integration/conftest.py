@@ -161,6 +161,26 @@ def lab_api_key() -> str | None:
 
 
 @pytest.fixture
+def lab_api_auth() -> tuple[str, str] | None:
+    """The lab deployment's basic-auth credentials for the soar-api.
+
+    The API requires an authenticated session on every route now (see
+    ``api/main.py``'s ``require_authentication``), so a run without these
+    gets 401 on the approve call. Same env var names the API itself reads --
+    ``UI_AUTH_USERNAME``/``UI_AUTH_PASSWORD`` -- so a lab operator sets them
+    once, in ``lab/.env.lab``, for both sides.
+    """
+    user = _env("UI_AUTH_USERNAME")
+    password = _env("UI_AUTH_PASSWORD")
+    if not user or not password:
+        pytest.skip(
+            "UI_AUTH_USERNAME/UI_AUTH_PASSWORD are not set -- the lab API "
+            "requires an authenticated session; see lab/docker-compose.lab.yml"
+        )
+    return (user, password)
+
+
+@pytest.fixture
 async def lab_redis_client():
     """A real, connected ``core.cache.RedisClient`` against the lab's Redis.
 

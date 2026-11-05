@@ -127,6 +127,41 @@ services:
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://soc:change-me-lab-rabbitmq-password@rabbitmq:5672/soc-vhost}
       POSTGRES_DSN: ${POSTGRES_DSN:-postgresql://soc:change-me-lab-audit-password@postgres:5432/soc_audit}
       SOC_L1_API_KEY: ${SOC_L1_API_KEY:-}
+      # *** REQUIRED since the API gained real authentication. ***
+      # api/main.py gates every route on core/auth.py, which fails CLOSED: if
+      # the active mode is not configured, every request (UI included) is
+      # answered with 503 naming what is missing -- it never falls back to
+      # open access. For this lab, set these two in lab/.env.lab:
+      #
+      #   UI_AUTH_USERNAME=<operator>
+      #   UI_AUTH_PASSWORD=<password>
+      #
+      # and the whole stack keeps working with the browser's native Basic
+      # prompt (then a signed session cookie). The tests/integration lab
+      # e2e reads the SAME two variables, so one setting covers both.
+      AUTH_MODE: ${AUTH_MODE:-basic}
+      UI_AUTH_USERNAME: ${UI_AUTH_USERNAME:-}
+      UI_AUTH_PASSWORD: ${UI_AUTH_PASSWORD:-}
+      # Optional: signs the session cookie. Unset in basic mode, the cookie is
+      # signed with UI_AUTH_PASSWORD (a real secret, not a constant).
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
+      # Lets cookies be marked Secure, and derives the OIDC redirect URI,
+      # once this is served over HTTPS (e.g. http://192.168.1.57:8100 -> no).
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-}
+      # AUTH_MODE=oidc instead (any OpenID Connect provider -- Entra ID,
+      # Keycloak, Okta, Authentik; see core/auth.py's module docstring).
+      # Access is denied until at least one group mapping is configured.
+      OIDC_AUTHORIZE_URL: ${OIDC_AUTHORIZE_URL:-}
+      OIDC_TOKEN_URL: ${OIDC_TOKEN_URL:-}
+      OIDC_TENANT_ID: ${OIDC_TENANT_ID:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-}
+      OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-}
+      OIDC_GROUP_ADMINS: ${OIDC_GROUP_ADMINS:-}
+      OIDC_GROUP_READONLY: ${OIDC_GROUP_READONLY:-}
     ports:
       # Bound to all interfaces -- this whole stack now runs inside the lab
       # network (CT400), not on a developer's machine, specifically so a

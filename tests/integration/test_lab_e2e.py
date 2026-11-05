@@ -169,14 +169,25 @@ async def poll_until_incident_created(
     )
 
 
-async def approve_incident(api_base_url: str, incident_id: str, api_key: str | None = None) -> dict:
+async def approve_incident(
+    api_base_url: str,
+    incident_id: str,
+    api_key: str | None = None,
+    auth: tuple[str, str] | None = None,
+) -> dict:
     """Call the real ``POST /incidents/{id}/approve`` route (approve-all
     shape: no body, no ``action_index`` -- see ``api/main.py``).
+
+    *auth* are the deployment's basic-auth credentials. Required since the API
+    gained real authentication (``api/main.py``'s ``require_authentication``):
+    without them this route answers 401, or 503 if the lab host never got
+    ``UI_AUTH_USERNAME``/``UI_AUTH_PASSWORD`` set at all. *api_key* is the
+    separate, narrower shared-secret header, unrelated to the session.
     """
     headers = {"X-SOC-L1-API-KEY": api_key} if api_key else {}
     async with httpx.AsyncClient(timeout=10.0) as client:
         resp = await client.post(
-            f"{api_base_url}/incidents/{incident_id}/approve", headers=headers
+            f"{api_base_url}/incidents/{incident_id}/approve", headers=headers, auth=auth
         )
         resp.raise_for_status()
         return resp.json()
@@ -228,7 +239,12 @@ async def poll_until_action_executed(
 
 @pytest.mark.asyncio
 async def test_rdp_bruteforce_alert_flows_to_ad_disable_user(
-    lab_wazuh_client, lab_ad_test_user, lab_redis_client, lab_api_base_url, lab_api_key
+    lab_wazuh_client,
+    lab_ad_test_user,
+    lab_redis_client,
+    lab_api_base_url,
+    lab_api_key,
+    lab_api_auth,
 ):
     """RDP brute-force alert -> triage/enrichment/narration -> approval ->
     AD ``disable_user`` execution, driven entirely through the real HTTP and
@@ -257,7 +273,9 @@ async def test_rdp_bruteforce_alert_flows_to_ad_disable_user(
     assert incident.raw.get("account_resolution") == "exact"
     assert (incident.raw.get("user_context") or {}).get("upn")
 
-    await approve_incident(lab_api_base_url, incident.id, api_key=lab_api_key)
+    await approve_incident(
+        lab_api_base_url, incident.id, api_key=lab_api_key, auth=lab_api_auth
+    )
     executed = await poll_until_action_executed(lab_redis_client, incident.id, timeout=30)
     assert executed.action == "disable_user"
     assert executed.status != "simulated", (
