@@ -80,6 +80,33 @@
 .mitre-kanban-card .nm{display:block;color:var(--color-gray-500);margin-top:1px}
 [data-theme="dark"] .mitre-kanban-card .nm{color:var(--color-gray-400)}
 .mitre-kanban-col-empty{font-size:11px;color:var(--color-gray-400);padding:6px 8px;text-align:center}
+
+/* Technique detail overlay/panel. Same shape as incidents.html's
+   .inc-overlay/.inc-slideover (overlay + slide-in panel + head + close
+   button + scrollable body), rebuilt from this page's own CSS tokens. */
+.mitre-overlay{position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:1000;display:none}
+.mitre-overlay.open{display:block}
+.mitre-detail{position:fixed;top:0;right:0;height:100%;width:100%;max-width:480px;
+  background:var(--color-white);border-left:1px solid var(--color-gray-200);
+  box-shadow:-24px 0 48px rgba(0,0,0,.18);transform:translateX(100%);
+  transition:transform .22s ease;z-index:1001;display:flex;flex-direction:column}
+.mitre-detail.open{transform:translateX(0)}
+[data-theme="dark"] .mitre-detail{background:var(--color-gray-dark);border-left-color:var(--color-gray-800)}
+.mitre-detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
+  padding:18px 20px;border-bottom:1px solid var(--color-gray-200);flex-shrink:0}
+[data-theme="dark"] .mitre-detail-head{border-bottom-color:var(--color-gray-800)}
+.mitre-detail-head h3{font-size:16px;margin:0 0 4px;color:var(--color-gray-800)}
+[data-theme="dark"] .mitre-detail-head h3{color:var(--color-white)}
+.mitre-detail-close{background:none;border:none;font-size:24px;line-height:1;cursor:pointer;
+  color:var(--color-gray-400);flex-shrink:0}
+.mitre-detail-close:hover{color:var(--color-gray-700)}
+.mitre-detail-body{padding:18px 20px;overflow-y:auto;flex:1}
+.mitre-detail-block{margin-bottom:18px}
+.mitre-detail-block h4{font-size:12px;font-weight:600;color:var(--color-gray-700);margin-bottom:6px;
+  text-transform:uppercase;letter-spacing:.03em}
+[data-theme="dark"] .mitre-detail-block h4{color:var(--color-gray-300)}
+.mitre-detail-desc{font-size:13.5px;line-height:1.5;color:var(--color-gray-600)}
+[data-theme="dark"] .mitre-detail-desc{color:var(--color-gray-300)}
 </style>
 </head>
 <body>
@@ -161,6 +188,17 @@
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
+<div class="mitre-overlay" id="mitreOverlay" onclick="closeTechniqueDetail()"></div>
+<div class="mitre-detail" id="mitreDetail" role="dialog" aria-modal="true" aria-labelledby="mitreDetailTitle">
+  <div class="mitre-detail-head">
+    <div>
+      <h3 id="mitreDetailTitle">Técnica</h3>
+    </div>
+    <button type="button" class="mitre-detail-close" onclick="closeTechniqueDetail()" aria-label="Cerrar">&times;</button>
+  </div>
+  <div class="mitre-detail-body" id="mitreDetailBody"></div>
+</div>
+
 <script src="/static/sidebar.js"></script>
 <script>
 function escapeHtml(s) {
@@ -180,6 +218,13 @@ let techniqueById = {};
 // human-readable name in the data, so labels are derived from the slug
 // (see tacticLabel) instead of a hand-typed slug->name map that could drift.
 let mitreMatrixData = null;
+
+// Kept around (alongside techniqueById/mitreMatrixData) from the last
+// loadCoverage() so the Kanban view, the matrix view and the technique
+// detail panel all derive covered/by-plugin state from the exact same
+// /mitre/coverage response -- never recomputed or diverged per view.
+let lastCoveredSet = new Set();
+let lastByPlugin = {};
 
 async function loadMatrix() {
   try {
@@ -205,7 +250,7 @@ function renderMatrixCell(tech, coveredSet) {
   const tactics = (tech.tactics || []).join(', ');
   const tooltip = tactics ? `${tech.name} (${tactics})` : tech.name;
   const cls = covered ? 'mitre-matrix-cell covered' : 'mitre-matrix-cell';
-  return `<div class="${cls}" title="${escapeHtml(tooltip)}">${escapeHtml(label)}</div>`;
+  return `<div class="${cls}" title="${escapeHtml(tooltip)}" onclick="openTechniqueDetail('${escapeHtml(tech.id)}')">${escapeHtml(label)}</div>`;
 }
 
 // Lightweight Kanban card: id, name and a covered/not-covered dot, using
@@ -214,7 +259,7 @@ function renderMatrixCell(tech, coveredSet) {
 function renderKanbanCard(tech, coveredSet) {
   const covered = coveredSet.has(tech.id);
   const cls = covered ? 'mitre-kanban-card covered' : 'mitre-kanban-card';
-  return `<div class="${cls}">
+  return `<div class="${cls}" onclick="openTechniqueDetail('${escapeHtml(tech.id)}')">
     <span class="dot" aria-hidden="true"></span>
     <span>
       <span class="id">${escapeHtml(tech.id)}</span>
@@ -260,6 +305,67 @@ function setView(view) {
   document.getElementById('mitreMatrixView').style.display = view === 'matrix' ? '' : 'none';
   document.getElementById('mitreKanbanView').style.display = view === 'kanban' ? '' : 'none';
 }
+
+// Technique synopsis panel -- shown from either a Kanban card or a matrix
+// cell. Same overlay+slideover shape as incidents.html's detail panel.
+function openTechniqueDetail(id) {
+  const tech = techniqueById[id];
+  const titleEl = document.getElementById('mitreDetailTitle');
+  const bodyEl = document.getElementById('mitreDetailBody');
+
+  if (!tech) {
+    titleEl.textContent = id;
+    bodyEl.innerHTML = '<div class="empty">No se encontró información para esta técnica.</div>';
+  } else {
+    titleEl.textContent = `${tech.id} · ${tech.name}`;
+    const tactics = (tech.tactics || []).map(tacticLabel).join(', ') || '—';
+    const covered = lastCoveredSet.has(tech.id);
+    const coveringPlugins = Object.keys(lastByPlugin).filter(pid => (lastByPlugin[pid] || []).includes(tech.id));
+    const coverageHtml = covered
+      ? `<span style="color:var(--color-success-700);font-weight:600;">Cubierta</span> por: ${escapeHtml(coveringPlugins.join(', ') || '—')}`
+      : '<span style="color:var(--color-gray-500);">No cubierta por ningún plugin habilitado</span>';
+    const descHtml = tech.description
+      ? escapeHtml(tech.description)
+      : 'Sin sinopsis disponible para esta técnica.';
+
+    bodyEl.innerHTML = `
+      <div class="mitre-detail-block">
+        <h4>ID</h4>
+        <div class="mitre-detail-desc">${escapeHtml(tech.id)}</div>
+      </div>
+      <div class="mitre-detail-block">
+        <h4>Nombre</h4>
+        <div class="mitre-detail-desc">${escapeHtml(tech.name)}</div>
+      </div>
+      <div class="mitre-detail-block">
+        <h4>Táctica(s)</h4>
+        <div class="mitre-detail-desc">${escapeHtml(tactics)}</div>
+      </div>
+      <div class="mitre-detail-block">
+        <h4>Cobertura</h4>
+        <div class="mitre-detail-desc">${coverageHtml}</div>
+      </div>
+      <div class="mitre-detail-block">
+        <h4>Sinopsis</h4>
+        <div class="mitre-detail-desc">${descHtml}</div>
+      </div>
+    `;
+  }
+
+  document.getElementById('mitreOverlay').classList.add('open');
+  document.getElementById('mitreDetail').classList.add('open');
+}
+
+function closeTechniqueDetail() {
+  document.getElementById('mitreOverlay').classList.remove('open');
+  document.getElementById('mitreDetail').classList.remove('open');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('mitreDetail').classList.contains('open')) {
+    closeTechniqueDetail();
+  }
+});
 
 // Renders one column per tactic with every technique that lists it under
 // its own "tactics" array -- a technique belonging to N tactics is rendered
@@ -316,6 +422,8 @@ async function loadCoverage() {
     const coveredCount = data.covered_count ?? covered.length;
     const byPlugin = data.by_plugin || {};
     const coveredSet = new Set(covered);
+    lastCoveredSet = coveredSet;
+    lastByPlugin = byPlugin;
 
     statsBox.innerHTML = `
       <div class="mitre-stat"><div class="n">${coveredCount} / ${total}</div><div class="l">Técnicas cubiertas</div></div>
