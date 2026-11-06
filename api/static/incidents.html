@@ -5,15 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
 <title>SOC L1 — Incidentes</title>
-<meta name="theme-color" content="#020617">
+<meta name="theme-color" content="#0F0E17">
+<script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0F0E17':'#FFFFFE';})()</script>
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
-<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}</script>
 <style>
 .inc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
 .inc-updated{font-size:12px;color:var(--color-gray-400)}
 .inc-filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .inc-filters .form-row{margin-bottom:0}
+.inc-pending-filter{display:flex;align-items:center;gap:8px;min-height:38px}
+.inc-pending-filter label{margin:0}
+.inc-sort-note{width:100%;margin:0;font-size:12px;color:var(--color-gray-400)}
+#incMsg{margin-bottom:12px}
+#incMsg:empty{display:none}
+.inc-overlay[hidden],.inc-slideover[hidden]{display:none}
+.inc-slideover-close{min-width:44px;min-height:44px}
+.inc-slideover button:focus-visible,.inc-bulk-dialog button:focus-visible{outline:2px solid var(--color-soc-focus);outline-offset:2px}
+.inc-detail-notice{margin:12px 22px 0}
+.inc-detail-notice:empty{display:none}
+.inc-title-cell,.inc-kv,.inc-narrative,.inc-timeline-meta,.inc-review,.inc-bulk-dialog{overflow-wrap:anywhere;word-break:break-word}
+.inc-review{margin-bottom:20px;padding:14px;border-radius:var(--radius-xl,12px);background:var(--color-brand-50)}
+[data-theme="dark"] .inc-review{background:#ffffff0d}
+.inc-review h3{margin:0 0 10px;font-size:14px;color:var(--color-gray-800)}
+[data-theme="dark"] .inc-review h3{color:var(--color-white)}
+.inc-review-list,.inc-bulk-list{margin:10px 0;padding-left:20px;font-size:12.5px;color:var(--color-gray-600)}
+[data-theme="dark"] .inc-review-list,[data-theme="dark"] .inc-bulk-list{color:var(--color-gray-300)}
+.inc-review-list li,.inc-bulk-list li{margin-bottom:10px}
+.inc-review-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.inc-bulk-dialog{width:min(680px,calc(100% - 32px));max-height:85vh;padding:0;border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);background:var(--color-white);color:var(--color-gray-700)}
+[data-theme="dark"] .inc-bulk-dialog{border-color:var(--color-gray-700);background:var(--color-gray-dark);color:var(--color-gray-300)}
+.inc-bulk-dialog::backdrop{background:rgba(16,24,40,.55)}
+.inc-bulk-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px;border-bottom:1px solid var(--color-gray-200)}
+[data-theme="dark"] .inc-bulk-dialog-head{border-bottom-color:var(--color-gray-800)}
+.inc-bulk-dialog-head h2{margin:0;font-size:17px}
+.inc-bulk-dialog-body{padding:20px 22px;overflow-y:auto}
+.inc-bulk-dialog-footer{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:16px 22px;border-top:1px solid var(--color-gray-200)}
+[data-theme="dark"] .inc-bulk-dialog-footer{border-top-color:var(--color-gray-800)}
 /* "Cargar más" -- misma fila, pie de la tabla: cuenta a la izquierda
    ("Mostrando X de Y", leída de X-Total-Count), botón reusando .btn/
    .btn-secondary (el mismo estilo que "Actualizar" arriba, nada nuevo). */
@@ -30,7 +58,7 @@
 [data-theme="dark"] .inc-page-btn{border-color:var(--color-gray-800);background:transparent;color:var(--color-gray-300)}
 .inc-page-btn:hover:not(:disabled):not(.active){background:var(--color-gray-50)}
 [data-theme="dark"] .inc-page-btn:hover:not(:disabled):not(.active){background:#ffffff0d}
-.inc-page-btn.active{background:var(--color-brand-400);border-color:var(--color-brand-400);color:var(--color-gray-950);cursor:default}
+.inc-page-btn.active{background:var(--color-brand-400);border-color:var(--color-brand-400);color:var(--color-soc-on-accent);cursor:default}
 .inc-page-btn:disabled{opacity:.4;cursor:not-allowed}
 .inc-page-ellipsis{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;color:var(--color-gray-400);font-size:13px}
 .inc-row{cursor:pointer}
@@ -39,19 +67,12 @@
 /* Foco visible: cada fila es activable por teclado (role=button+tabindex=0
    más abajo), así que necesita su propio anillo de foco -- una <tr> no trae
    ninguno por defecto. */
-.inc-row:focus-visible{outline:2px solid var(--color-brand-500);outline-offset:-2px}
+.inc-row:focus-visible{outline:2px solid var(--color-soc-focus);outline-offset:-2px}
 
-/* Reflow responsive de la tabla de incidentes (7 columnas: clipea sin forma
-   de hacer scroll visible por debajo de ~700px). La cabecera sidebar.css usa
-   900px para colapsar el nav -- esto es un problema distinto (contenido de
-   tabla, no layout del shell), así que un breakpoint más angosto es
-   correcto: a 900px la tabla todavía entra con el nav colapsado. Técnica
-   estándar "tabla como tarjetas apiladas": thead desaparece, cada <tr> pasa
-   a ser una tarjeta con borde propio, y cada <td> se divide en
-   label/valor -- el label es el <span class="inc-cell-label"> que ya viaja
-   en el HTML (ver loadIncidents), oculto en desktop y mostrado sólo acá. */
+/* La sidebar reduce el ancho útil antes de que el viewport sea angosto:
+   por eso la tabla pasa a tarjetas a 1100px, no recién en un teléfono. */
 .inc-cell-label { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 1100px) {
   .inc-table-wrap table, .inc-table-wrap tbody, .inc-table-wrap tr, .inc-table-wrap td {
     display: block;
     width: 100%;
@@ -99,7 +120,7 @@ th.inc-sortable{cursor:pointer;user-select:none}
 th.inc-sortable:hover{color:var(--color-gray-700)}
 [data-theme="dark"] th.inc-sortable:hover{color:var(--color-white)}
 .inc-sort-arrow{display:inline-block;margin-left:4px;opacity:.35}
-.inc-sort-arrow.active{opacity:1;color:var(--color-brand-500)}
+.inc-sort-arrow.active{opacity:1;color:var(--color-soc-focus)}
 
 /* Selección masiva: aparece solo con algo seleccionado, nunca ocupa
    espacio en el estado por defecto. */
@@ -117,21 +138,21 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 .prio-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .prio-tag{background:#ffffff12;color:var(--color-gray-300)}
 .prio-tag.critical{background:var(--color-error-50);color:var(--color-error-700)}
-[data-theme="dark"] .prio-tag.critical{background:#023e7d26;color:#0466c8}
-.prio-tag.high{background:#0028551a;color:#002855}
-[data-theme="dark"] .prio-tag.high{background:#0353a426;color:var(--color-warning-400)}
+[data-theme="dark"] .prio-tag.critical{background:var(--color-error-50);color:var(--color-error-300)}
+.prio-tag.high{background:var(--color-warning-50);color:var(--color-warning-700)}
+[data-theme="dark"] .prio-tag.high{background:var(--color-warning-50);color:var(--color-warning-400)}
 
 /* Risk score tag -- same severity palette as .prio-tag above, just keyed
    off the numeric risk_score instead of the priority string: >=70 reads
    as critical (error tones), 40-69 as elevated (warning tones), <40 is
    the shared neutral gray every unmarked tag already uses. No new colors,
-   same tiers/hex as .prio-tag.critical / .prio-tag.high. */
+   same tiers/tokens as .prio-tag.critical / .prio-tag.high. */
 .risk-tag{display:inline-block;min-width:28px;text-align:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .risk-tag{background:#ffffff12;color:var(--color-gray-300)}
 .risk-tag.high{background:var(--color-error-50);color:var(--color-error-700)}
-[data-theme="dark"] .risk-tag.high{background:#023e7d26;color:#0466c8}
-.risk-tag.mid{background:#0028551a;color:#002855}
-[data-theme="dark"] .risk-tag.mid{background:#0353a426;color:var(--color-warning-400)}
+[data-theme="dark"] .risk-tag.high{background:var(--color-error-50);color:var(--color-error-300)}
+.risk-tag.mid{background:var(--color-warning-50);color:var(--color-warning-700)}
+[data-theme="dark"] .risk-tag.mid{background:var(--color-warning-50);color:var(--color-warning-400)}
 
 /* Status tags: resolved/contained reuse the success tokens, everything
    else (open/in_progress) is the same neutral gray as an unmarked
@@ -139,14 +160,13 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 .status-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .status-tag{background:#ffffff12;color:var(--color-gray-300)}
 .status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-700)}
-[data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:#0466c833;color:#7d8597}
+[data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:var(--color-success-50);color:var(--color-success-300)}
 .status-tag.closed{background:transparent;color:var(--color-gray-400)}
 
 /* Pending-approval indicator -- reuses the same warning palette as the
-   "high" priority tag above, for the same reason (no dedicated warning-50/
-   700 custom properties exist yet). */
-.pending-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#0028551a;color:#002855}
-[data-theme="dark"] .pending-badge{background:#0353a426;color:var(--color-warning-400)}
+   "high" priority tag above. */
+.pending-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--color-warning-50);color:var(--color-warning-700)}
+[data-theme="dark"] .pending-badge{background:var(--color-warning-50);color:var(--color-warning-400)}
 
 /* Detail slide-over. Visual/structural pattern (overlay + card + head +
    close button + scrollable body) follows the read-only reference at
@@ -163,10 +183,11 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 [data-theme="dark"] .inc-slideover{background:var(--color-gray-dark);border-left-color:var(--color-gray-800)}
 .inc-slideover-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
   padding:20px 22px;border-bottom:1px solid var(--color-gray-200);flex-shrink:0}
+.inc-slideover-head>div{min-width:0;overflow-wrap:anywhere}
 [data-theme="dark"] .inc-slideover-head{border-bottom-color:var(--color-gray-800)}
-.inc-slideover-head h2{font-size:17px;margin:0 0 4px;color:var(--color-gray-800)}
+.inc-slideover-head h2{font-size:17px;margin:0 0 4px;color:var(--color-gray-800);overflow-wrap:anywhere}
 [data-theme="dark"] .inc-slideover-head h2{color:var(--color-white)}
-.inc-slideover-close{background:none;border:none;font-size:26px;line-height:1;cursor:pointer;color:var(--color-gray-400);flex-shrink:0}
+.inc-slideover-close{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:0 0 44px;background:none;border:none;font-size:26px;line-height:1;cursor:pointer;color:var(--color-gray-400)}
 .inc-slideover-close:hover{color:var(--color-gray-700)}
 .inc-slideover-body{padding:20px 22px;overflow-y:auto;flex:1}
 .inc-block{margin-bottom:20px}
@@ -184,7 +205,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 .inc-action-result{margin-top:8px;font-size:12.5px;color:var(--color-gray-500)}
 [data-theme="dark"] .inc-action-result{color:var(--color-gray-400)}
 .inc-action-result.err{color:var(--color-error-700)}
-[data-theme="dark"] .inc-action-result.err{color:#0466c8}
+[data-theme="dark"] .inc-action-result.err{color:var(--color-error-300)}
 /* Detalle técnico crudo del error -- se conserva para debugging pero
    visualmente de-enfatizado respecto de la frase analista-friendly de
    arriba (ver friendlyActionError). */
@@ -212,11 +233,11 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
   border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid transparent}
 .inc-timeline-icon svg{width:16px;height:16px}
 .inc-timeline-icon-done{background:var(--color-brand-50);color:var(--color-brand-600)}
-[data-theme="dark"] .inc-timeline-icon-done{background:#0353a433;color:var(--color-brand-300)}
+[data-theme="dark"] .inc-timeline-icon-done{background:var(--color-brand-50);color:var(--color-brand-300)}
 .inc-timeline-icon-success{background:var(--color-success-50);color:var(--color-success-600)}
-[data-theme="dark"] .inc-timeline-icon-success{background:#0466c833;color:#7d8597}
+[data-theme="dark"] .inc-timeline-icon-success{background:var(--color-success-50);color:var(--color-success-300)}
 .inc-timeline-icon-error{background:var(--color-error-50);color:var(--color-error-600)}
-[data-theme="dark"] .inc-timeline-icon-error{background:#023e7d26;color:#0466c8}
+[data-theme="dark"] .inc-timeline-icon-error{background:var(--color-error-50);color:var(--color-error-300)}
 .inc-timeline-icon-info{background:var(--color-gray-100);color:var(--color-gray-500)}
 [data-theme="dark"] .inc-timeline-icon-info{background:#ffffff12;color:var(--color-gray-400)}
 .inc-timeline-icon-pending{background:var(--color-white);color:var(--color-gray-400);border-color:var(--color-gray-200)}
@@ -276,15 +297,14 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
     <p>
       Cola de trabajo del analista SOC L1: todo lo que entró, el tratamiento
       que ya recibió (enriquecimiento, narrativa) y qué acciones quedan por
-      aprobar o rechazar (<code>GET /incidents</code>). Esta página no se
-      actualiza sola -- usá "Actualizar".
+      aprobar o rechazar. Esta página no se actualiza sola -- usá "Actualizar".
     </p>
-    <div id="incMsg"></div>
+    <div id="incMsg" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="inc-filters">
       <div class="form-row">
         <div>
           <label for="incFilterStatus">Estado</label>
-          <select id="incFilterStatus" onchange="loadIncidents()">
+          <select id="incFilterStatus" onchange="changeFilters()">
             <option value="">Todos</option>
             <option value="open">Abierto</option>
             <option value="in_progress">En progreso</option>
@@ -295,7 +315,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
         </div>
         <div>
           <label for="incFilterPriority">Prioridad</label>
-          <select id="incFilterPriority" onchange="loadIncidents()">
+          <select id="incFilterPriority" onchange="changeFilters()">
             <option value="">Todos</option>
             <option value="critical">Crítica</option>
             <option value="high">Alta</option>
@@ -303,13 +323,18 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
             <option value="low">Baja</option>
           </select>
         </div>
+        <div class="inc-pending-filter">
+          <input type="checkbox" id="incFilterPending" onchange="changeFilters()">
+          <label for="incFilterPending">Sólo con aprobaciones pendientes</label>
+        </div>
       </div>
+      <p class="inc-sort-note">Risk score y Hace ordenan sólo la página actual.</p>
     </div>
     <div class="inc-bulk-bar" id="incBulkBar" hidden>
       <span id="incBulkCount"></span>
       <button type="button" class="btn btn-success btn-sm" id="incBulkApproveBtn" onclick="bulkApprove()">Aprobar pendientes seleccionados</button>
-      <button type="button" class="btn btn-danger btn-sm" onclick="bulkReject()">Rechazar seleccionados</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="clearSelection()">Cancelar selección</button>
+      <button type="button" class="btn btn-danger btn-sm" id="incBulkRejectBtn" onclick="bulkReject()">Rechazar seleccionados</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="incBulkClearBtn" onclick="clearSelection()">Cancelar selección</button>
     </div>
     <div class="inc-table-wrap" style="overflow-x:auto;">
       <table>
@@ -339,26 +364,59 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 </div><!-- /app-shell -->
 
 <!-- Detail slide-over -->
-<div class="inc-overlay" id="incOverlay" onclick="closeDetail()"></div>
-<div class="inc-slideover" id="incSlideover" role="dialog" aria-modal="true" aria-labelledby="incDetailTitle">
+<div class="inc-overlay" id="incOverlay" onclick="closeDetail()" hidden aria-hidden="true"></div>
+<div class="inc-slideover" id="incSlideover" role="dialog" aria-labelledby="incDetailTitle" hidden aria-hidden="true">
   <div class="inc-slideover-head">
     <div>
       <h2 id="incDetailTitle">Incidente</h2>
       <span class="inc-updated" id="incDetailId"></span>
     </div>
-    <button type="button" class="inc-slideover-close" onclick="closeDetail()" aria-label="Cerrar">&times;</button>
+    <button type="button" class="inc-slideover-close" id="incDetailClose" onclick="closeDetail()" aria-label="Cerrar detalle">&times;</button>
   </div>
+  <div class="inc-detail-notice" id="incDetailMsg" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="inc-slideover-body" id="incDetailBody"></div>
 </div>
 
+<dialog class="inc-bulk-dialog" id="incBulkDialog" aria-labelledby="incBulkTitle">
+  <div class="inc-bulk-dialog-head">
+    <h2 id="incBulkTitle" tabindex="-1">Revisar operación</h2>
+    <button type="button" class="inc-slideover-close" id="incBulkClose" onclick="closeBulkReview()" aria-label="Cerrar revisión">&times;</button>
+  </div>
+  <div class="inc-bulk-dialog-body">
+    <div id="incBulkMsg" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="incBulkBody"></div>
+  </div>
+  <div class="inc-bulk-dialog-footer">
+    <button type="button" class="btn btn-ghost btn-sm" id="incBulkCancel" onclick="closeBulkReview()">Cancelar</button>
+    <button type="button" class="btn btn-primary btn-sm" id="incBulkConfirm" onclick="confirmBulkReview()">Confirmar</button>
+  </div>
+</dialog>
+
 <script src="/static/sidebar.js"></script>
 <script>
+function setLiveMessage(id, text, isError) {
+  const el = document.getElementById(id);
+  el.className = text ? (isError ? 'error' : 'success') : '';
+  el.textContent = text || '';
+  el.setAttribute('role', isError ? 'alert' : 'status');
+  el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+}
+
 function showMsg(text, isError) {
-  const el = document.getElementById('incMsg');
-  el.className = isError ? 'error' : 'success';
-  el.textContent = text;
-  el.style.display = 'block';
-  setTimeout(() => { el.style.display = 'none'; }, 5000);
+  setLiveMessage('incMsg', text, isError);
+}
+
+function showDetailMsg(text, isError) {
+  setLiveMessage('incDetailMsg', text, isError);
+}
+
+function showBulkMsg(text, isError) {
+  setLiveMessage('incBulkMsg', text, isError);
+}
+
+async function responseError(response, fallback) {
+  const data = await response.json().catch(() => ({}));
+  return data.detail || `${fallback} (HTTP ${response.status})`;
 }
 
 function riskTag(score) {
@@ -395,7 +453,30 @@ function incFilterParams() {
   const priority = document.getElementById('incFilterPriority').value;
   if (status) params.set('status', status);
   if (priority) params.set('priority', priority);
+  if (document.getElementById('incFilterPending').checked) params.set('pending_approval', 'true');
   return params;
+}
+
+function updateIncidentUrl(id, push) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set('incident', id); else url.searchParams.delete('incident');
+  const method = push ? 'pushState' : 'replaceState';
+  window.history[method]({ incident: id || null }, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
+function syncPendingFilterFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  document.getElementById('incFilterPending').checked = params.get('pending') === '1';
+}
+
+function changeFilters() {
+  const url = new URL(window.location.href);
+  if (document.getElementById('incFilterPending').checked) url.searchParams.set('pending', '1');
+  else url.searchParams.delete('pending');
+  url.searchParams.delete('incident');
+  window.history.replaceState({ incident: null }, '', `${url.pathname}${url.search}${url.hash}`);
+  if (_openIncidentId) closeDetail({ updateUrl: false });
+  loadIncidents();
 }
 
 // Con alertas repetitivas (misma regla disparando seguido) el título y la
@@ -496,54 +577,171 @@ function clearSelection() {
   updateBulkBar();
 }
 
+function pendingActions(incident) {
+  return (incident.actions_executed || [])
+    .map((entry, index) => ({ entry, index }))
+    .filter(item => item.entry.status === 'pending_approval');
+}
+
 function updateBulkBar() {
   const bar = document.getElementById('incBulkBar');
   const count = _incSelected.size;
-  document.getElementById('incBulkCount').textContent = count ? `${count} seleccionado${count === 1 ? '' : 's'}` : '';
+  const currentIds = new Set(_incidents.map(inc => inc.id));
+  const otherPages = Array.from(_incSelected).filter(id => !currentIds.has(id)).length;
+  const suffix = otherPages ? ` (${otherPages} de otras páginas)` : '';
+  document.getElementById('incBulkCount').textContent = count ? `${count} seleccionado${count === 1 ? '' : 's'}${suffix}` : '';
   bar.hidden = count === 0;
-  const hasPending = _incidents.some(i => _incSelected.has(i.id) && i.has_pending_approval);
-  document.getElementById('incBulkApproveBtn').hidden = !hasPending;
 }
 
-// Aprobar/rechazar en lote llaman al mismo endpoint por-incidente que ya
-// usa el panel de detalle (approveAction/rejectIncident más abajo), uno
-// por uno -- no existe (ni se agrega acá) un endpoint de aprobación o
-// rechazo masivo en el backend; esto es la persona apretando "Aprobar"/
-// "Rechazar" N veces seguidas, no una vía nueva que salte los guardrails.
-async function bulkApprove() {
-  const targets = _incidents.filter(i => _incSelected.has(i.id) && i.has_pending_approval);
-  if (!targets.length) return;
-  if (!confirm(`¿Aprobar todas las acciones pendientes de ${targets.length} incidente${targets.length === 1 ? '' : 's'}?`)) return;
-  let ok = 0, fail = 0;
-  for (const inc of targets) {
-    try {
-      const r = await fetch(`/incidents/${encodeURIComponent(inc.id)}/approve`, { method: 'POST' });
-      if (r.ok) ok++; else fail++;
-    } catch (e) { fail++; }
+let _bulkReview = null;
+let _bulkBusy = false;
+let _bulkReturnFocus = null;
+
+function setBulkBusy(busy) {
+  _bulkBusy = busy;
+  for (const id of ['incBulkApproveBtn', 'incBulkRejectBtn', 'incBulkClearBtn', 'incBulkClose', 'incBulkCancel', 'incBulkConfirm']) {
+    document.getElementById(id).disabled = busy;
   }
-  showMsg(fail ? `Aprobadas ${ok}, fallaron ${fail}` : `Aprobadas ${ok} incidente${ok === 1 ? '' : 's'}`, fail > 0);
-  clearSelection();
-  loadIncidents();
 }
 
-async function bulkReject() {
-  const targets = _incidents.filter(i => _incSelected.has(i.id));
-  if (!targets.length) return;
-  if (!confirm(`¿Rechazar y cerrar ${targets.length} incidente${targets.length === 1 ? '' : 's'}? Esta acción no se puede deshacer.`)) return;
-  let ok = 0, fail = 0;
-  for (const inc of targets) {
+async function fetchSelectedDetails(ids) {
+  return Promise.all(ids.map(async id => {
     try {
-      const r = await fetch(`/incidents/${encodeURIComponent(inc.id)}/reject`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'Rechazado en lote desde la cola de incidentes' }),
-      });
-      if (r.ok) ok++; else fail++;
-    } catch (e) { fail++; }
+      const response = await fetch(`/incidents/${encodeURIComponent(id)}`);
+      if (!response.ok) return { id, error: await responseError(response, 'No se pudo cargar el incidente') };
+      return { id, incident: await response.json() };
+    } catch (error) {
+      return { id, error: `Error de conexión: ${error.message}` };
+    }
+  }));
+}
+
+function bulkApprove() {
+  prepareBulkReview('approve');
+}
+
+function bulkReject() {
+  prepareBulkReview('reject');
+}
+
+async function prepareBulkReview(kind) {
+  if (_bulkBusy || !_incSelected.size) return;
+  _bulkReturnFocus = document.activeElement;
+  setBulkBusy(true);
+  showMsg(`Cargando el detalle de ${_incSelected.size} incidentes seleccionados…`, false);
+  const results = await fetchSelectedDetails(Array.from(_incSelected));
+  const loaded = results.filter(item => item.incident);
+  const failed = results.filter(item => item.error);
+  _bulkReview = { kind, loaded, failed };
+  setBulkBusy(false);
+  showMsg('', false);
+  renderBulkReview();
+  document.getElementById('incBulkDialog').showModal();
+  document.getElementById('incBulkTitle').focus();
+}
+
+function renderBulkReview() {
+  if (!_bulkReview) return;
+  const { kind, loaded, failed } = _bulkReview;
+  const eligible = kind === 'approve' ? loaded.filter(item => pendingActions(item.incident).length) : loaded;
+  _bulkReview.eligible = eligible;
+  const actionCount = eligible.reduce((sum, item) => sum + pendingActions(item.incident).length, 0);
+  const failedText = failed.length
+    ? `<div class="error" role="alert">No se pudieron cargar ${failed.length} seleccionados: ${failed.map(item => `${escapeHtml(item.id)} (${escapeHtml(item.error)})`).join('; ')}. No se incluirán en esta operación y seguirán seleccionados.</div>`
+    : '';
+
+  let html = failedText;
+  if (kind === 'approve') {
+    const skipped = loaded.length - eligible.length;
+    html += `<p><b>${actionCount} ${actionCount === 1 ? 'acción' : 'acciones'} pendiente${actionCount === 1 ? '' : 's'}</b> en ${eligible.length} incidente${eligible.length === 1 ? '' : 's'}.</p>
+      <p>La aprobación las deja en cola para el ejecutor; no significa que ya se hayan ejecutado.</p>
+      ${skipped ? `<p>${skipped} incidente${skipped === 1 ? '' : 's'} sin acciones pendientes no se incluirá${skipped === 1 ? '' : 'n'}.</p>` : ''}
+      <ul class="inc-bulk-list">${eligible.flatMap(item => pendingActions(item.incident).map(({ entry }) => {
+        const action = entry.action || {};
+        return `<li><b>${escapeHtml(item.incident.title || item.id)}</b> (${escapeHtml(item.id)})<br>
+          Tipo: ${escapeHtml(action.action_type || '—')} · Objetivo: ${escapeHtml(action.target || '—')} · Proveedor: ${escapeHtml(action.provider_id || '—')}</li>`;
+      })).join('')}</ul>`;
+  } else {
+    html += `<p>Se cerrarán <b>${loaded.length} incidente${loaded.length === 1 ? '' : 's'}</b> y se rechazarán todas sus acciones pendientes. Esta acción no se puede deshacer.</p>
+      <ul class="inc-bulk-list">${loaded.map(item => `<li><b>${escapeHtml(item.incident.title || item.id)}</b> (${escapeHtml(item.id)})<br>Se cerrará el incidente completo.</li>`).join('')}</ul>`;
   }
-  showMsg(fail ? `Rechazados ${ok}, fallaron ${fail}` : `Rechazados ${ok} incidente${ok === 1 ? '' : 's'}`, fail > 0);
-  clearSelection();
-  loadIncidents();
+  document.getElementById('incBulkBody').innerHTML = html;
+  showBulkMsg('', false);
+  const confirm = document.getElementById('incBulkConfirm');
+  confirm.disabled = !eligible.length;
+  confirm.className = `btn btn-sm ${kind === 'approve' ? 'btn-success' : 'btn-danger'}`;
+  confirm.textContent = kind === 'approve' ? `Aprobar ${actionCount} ${actionCount === 1 ? 'acción' : 'acciones'}` : `Rechazar ${loaded.length} incidente${loaded.length === 1 ? '' : 's'}`;
+}
+
+function restoreBulkFocus() {
+  if (_bulkReturnFocus && _bulkReturnFocus.isConnected && !_bulkReturnFocus.closest('[hidden]')) {
+    _bulkReturnFocus.focus();
+  } else {
+    document.getElementById('incRefreshBtn').focus();
+  }
+  _bulkReturnFocus = null;
+}
+
+function closeBulkReview() {
+  if (_bulkBusy) return;
+  _bulkReview = null;
+  const dialog = document.getElementById('incBulkDialog');
+  if (dialog.open) dialog.close();
+}
+
+async function confirmBulkReview() {
+  if (!_bulkReview || _bulkBusy) return;
+  const review = _bulkReview;
+  const targets = review.eligible || [];
+  if (!targets.length) return;
+  setBulkBusy(true);
+  showBulkMsg('Procesando los incidentes revisados…', false);
+  const succeeded = [];
+  const failed = [...review.failed];
+  let approvedActions = 0;
+
+  for (const item of targets) {
+    try {
+      const options = review.kind === 'approve'
+        ? { method: 'POST' }
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reason: 'Rechazado en lote desde la cola de incidentes' }),
+          };
+      const response = await fetch(`/incidents/${encodeURIComponent(item.id)}/${review.kind === 'approve' ? 'approve' : 'reject'}`, options);
+      if (!response.ok) {
+        failed.push({ id: item.id, error: await responseError(response, 'No se pudo completar la operación') });
+        continue;
+      }
+      const data = await response.json().catch(() => ({}));
+      approvedActions += data.count || 0;
+      succeeded.push(item.id);
+    } catch (error) {
+      failed.push({ id: item.id, error: `Error de conexión: ${error.message}` });
+    }
+  }
+
+  for (const item of review.loaded) {
+    if (review.kind === 'reject' || review.eligible.includes(item)) {
+      if (succeeded.includes(item.id)) _incSelected.delete(item.id);
+    } else {
+      _incSelected.delete(item.id);
+    }
+  }
+  setBulkBusy(false);
+  _bulkReview = null;
+  document.getElementById('incBulkDialog').close();
+  updateBulkBar();
+
+  const successText = review.kind === 'approve'
+    ? `${approvedActions} ${approvedActions === 1 ? 'acción' : 'acciones'} aprobada${approvedActions === 1 ? '' : 's'} y en cola en ${succeeded.length} incidente${succeeded.length === 1 ? '' : 's'}; todavía no ejecutada${approvedActions === 1 ? '' : 's'}.`
+    : `${succeeded.length} incidente${succeeded.length === 1 ? '' : 's'} rechazado${succeeded.length === 1 ? '' : 's'} y cerrado${succeeded.length === 1 ? '' : 's'}.`;
+  const failureText = failed.length
+    ? ` Fallaron ${failed.length}: ${failed.map(item => `${item.id} (${item.error})`).join('; ')}. Esos IDs siguen seleccionados para reintentar.`
+    : '';
+  showMsg(successText + failureText, failed.length > 0);
+  await loadIncidents({ keepPage: true });
 }
 
 // Construye "< 1 2 ... 8 9 10 >" (estilo "Outlined Pagination" de la
@@ -606,13 +804,14 @@ async function loadIncidents(opts) {
 
     const r = await fetch(`/incidents?${params.toString()}`);
     if (!r.ok) {
-      body.innerHTML = `<tr><td colspan="8" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
+      body.innerHTML = `<tr><td colspan="8" class="error" role="alert">No se pudo cargar la cola de incidentes (HTTP ${r.status}). Probá con "Actualizar".</td></tr>`;
       document.getElementById('incPageNav').innerHTML = '';
       document.getElementById('incPageCount').textContent = '';
       return;
     }
     _incidents = await r.json();
     _incTotal = parseInt(r.headers.get('X-Total-Count') || String(_incidents.length), 10);
+    updateBulkBar();
 
     if (!_incidents.length) {
       body.innerHTML = '<tr><td colspan="8" class="empty">No hay incidentes para este filtro.</td></tr>';
@@ -720,19 +919,16 @@ function renderActions(incident) {
   const pendingIndices = executed
     .map((a, i) => (a.status === 'pending_approval' ? i : -1))
     .filter(i => i >= 0);
+  const disabled = _detailReview || _detailBusy ? 'disabled' : '';
 
   let html = '';
   if (pendingIndices.length > 1) {
     html += `<div class="inc-approve-bar">
-      <button type="button" class="btn btn-success btn-sm" onclick="approveAction(null)">Aprobar todas (${pendingIndices.length})</button>
+      <button type="button" class="btn btn-success btn-sm" id="incApproveAll" onclick="requestApprovalReview(null)" ${disabled}>Aprobar todas (${pendingIndices.length})</button>
     </div>`;
   }
 
   html += '<div class="inc-timeline">';
-
-  // Primer nodo, siempre completo: el incidente ya existe, así que esto ya
-  // pasó -- a diferencia de los pasos futuros de un envío, no hay nada que
-  // esperar acá.
   html += `<div class="inc-timeline-node">
     <div class="inc-timeline-rail">
       <span class="inc-timeline-icon inc-timeline-icon-done">${timelineIconSvg('incident_created')}</span>
@@ -761,7 +957,7 @@ function renderActions(incident) {
       let extra = '';
       if (isPending) {
         extra = `<div class="inc-action-result">
-          <button type="button" class="btn btn-success btn-sm" onclick="approveAction(${i})">Aprobar</button>
+          <button type="button" class="btn btn-success btn-sm" id="incApproveAction-${i}" onclick="requestApprovalReview(${i})" ${disabled}>Aprobar</button>
         </div>`;
       } else if (isTerminal) {
         let msg = '';
@@ -796,6 +992,46 @@ function renderActions(incident) {
   return html;
 }
 
+let _incidentDetail = null;
+let _detailReview = null;
+let _detailBusy = false;
+let _detailReturnFocus = null;
+let _detailLoadToken = 0;
+
+function renderDetailReview(incident) {
+  if (!_detailReview) return '';
+  const review = _detailReview;
+  const incidentLine = `<div class="inc-kv">Incidente: <b>${escapeHtml(incident.title || incident.id)}</b><br><code>${escapeHtml(incident.id)}</code></div>`;
+  if (review.kind === 'reject') {
+    const count = pendingActions(incident).length;
+    return `<section class="inc-review" aria-labelledby="incDetailReviewTitle">
+      <h3 id="incDetailReviewTitle" tabindex="-1">Revisar rechazo</h3>
+      ${incidentLine}
+      <p>Se cerrará el incidente completo y se rechazará${count === 1 ? '' : 'n'} ${count} ${count === 1 ? 'acción' : 'acciones'} pendiente${count === 1 ? '' : 's'}. Esta acción no se puede deshacer.</p>
+      <div class="inc-review-actions">
+        <button type="button" class="btn btn-danger btn-sm" id="incDetailConfirm" onclick="confirmDetailReview()">Confirmar rechazo y cierre</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="cancelDetailReview()">Cancelar</button>
+      </div>
+    </section>`;
+  }
+
+  const pending = pendingActions(incident);
+  const selected = review.actionIndex === null ? pending : pending.filter(item => item.index === review.actionIndex);
+  return `<section class="inc-review" aria-labelledby="incDetailReviewTitle">
+    <h3 id="incDetailReviewTitle" tabindex="-1">Revisar aprobación</h3>
+    ${incidentLine}
+    <p><b>${selected.length} ${selected.length === 1 ? 'acción' : 'acciones'}</b> quedará${selected.length === 1 ? '' : 'n'} aprobada${selected.length === 1 ? '' : 's'} y en cola. La ejecución ocurre después, por separado.</p>
+    <ul class="inc-review-list">${selected.map(({ entry }) => {
+      const action = entry.action || {};
+      return `<li>Tipo: <b>${escapeHtml(action.action_type || '—')}</b><br>Objetivo: ${escapeHtml(action.target || '—')}<br>Proveedor: ${escapeHtml(action.provider_id || '—')}</li>`;
+    }).join('')}</ul>
+    <div class="inc-review-actions">
+      <button type="button" class="btn btn-success btn-sm" id="incDetailConfirm" onclick="confirmDetailReview()" ${selected.length ? '' : 'disabled'}>Confirmar aprobación</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="cancelDetailReview()">Cancelar</button>
+    </div>
+  </section>`;
+}
+
 function renderDetail(incident) {
   document.getElementById('incDetailTitle').textContent = incident.title || incident.id;
   document.getElementById('incDetailId').textContent = incident.id;
@@ -803,8 +1039,10 @@ function renderDetail(incident) {
   const basis = (incident.risk_score_basis || []).map(b => `<li>${escapeHtml(b)}</li>`).join('');
   const sources = (incident.enrichment_sources || []).map(s => `<span class="mitre-tag">${escapeHtml(s)}</span>`).join('') || '<span class="muted">Sin fuentes de enriquecimiento</span>';
   const mitre = (incident.mitre_techniques || []).map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('');
+  const disabled = _detailReview || _detailBusy ? 'disabled' : '';
 
   const body = `
+    ${renderDetailReview(incident)}
     <div class="inc-block">
       <div class="inc-kv">${prioTag(incident.priority)} ${statusTag(incident.status)}</div>
       <div class="inc-kv">Categoría: <b>${escapeHtml(incident.category || '—')}</b></div>
@@ -831,86 +1069,207 @@ function renderDetail(incident) {
     </div>
 
     <div class="inc-danger-zone">
-      <button type="button" class="btn btn-danger btn-sm" onclick="rejectIncident()">Rechazar incidente</button>
+      <button type="button" class="btn btn-danger btn-sm" id="incRejectIncident" onclick="requestRejectReview()" ${disabled}>Rechazar incidente</button>
     </div>
   `;
   document.getElementById('incDetailBody').innerHTML = body;
 }
 
-async function openDetail(id) {
+async function openDetail(id, options) {
+  const opts = options || {};
+  const slideover = document.getElementById('incSlideover');
+  if (slideover.hidden) _detailReturnFocus = document.activeElement;
   _openIncidentId = id;
-  document.getElementById('incOverlay').classList.add('open');
-  document.getElementById('incSlideover').classList.add('open');
-  document.getElementById('incDetailBody').innerHTML = '<div class="loading">Cargando...</div>';
+  _incidentDetail = null;
+  _detailReview = null;
+  _detailBusy = false;
+  showDetailMsg('', false);
+  document.getElementById('incDetailTitle').textContent = 'Incidente';
+  document.getElementById('incDetailId').textContent = id;
+  document.getElementById('incDetailBody').innerHTML = '<div class="loading" role="status">Cargando detalle…</div>';
+
+  const overlay = document.getElementById('incOverlay');
+  overlay.hidden = false;
+  overlay.setAttribute('aria-hidden', 'false');
+  overlay.classList.add('open');
+  slideover.hidden = false;
+  slideover.setAttribute('aria-hidden', 'false');
+  slideover.setAttribute('aria-modal', 'true');
+  slideover.classList.add('open');
+  document.querySelector('.app-shell').inert = true;
+  document.body.style.overflow = 'hidden';
+  document.getElementById('incDetailClose').focus();
+  if (opts.updateUrl !== false) updateIncidentUrl(id, true);
   await refreshDetail();
 }
 
 async function refreshDetail() {
   if (!_openIncidentId) return;
+  const id = _openIncidentId;
+  const token = ++_detailLoadToken;
   try {
-    const r = await fetch(`/incidents/${encodeURIComponent(_openIncidentId)}`);
-    if (!r.ok) {
-      document.getElementById('incDetailBody').innerHTML = `<div class="error">Error cargando el incidente (HTTP ${r.status})</div>`;
+    const response = await fetch(`/incidents/${encodeURIComponent(id)}`);
+    if (token !== _detailLoadToken || id !== _openIncidentId) return;
+    if (response.status === 404) {
+      _incidentDetail = null;
+      document.getElementById('incDetailTitle').textContent = 'Incidente no encontrado';
+      document.getElementById('incDetailBody').innerHTML = `<div class="error" role="alert">No se encontró <strong>${escapeHtml(id)}</strong>. Verificá el enlace o volvé a la cola; el incidente puede haber vencido.</div>`;
       return;
     }
-    const incident = await r.json();
+    if (!response.ok) {
+      document.getElementById('incDetailBody').innerHTML = `<div class="error" role="alert">No se pudo cargar el incidente (HTTP ${response.status}). Cerrá el detalle y volvé a intentarlo.</div>`;
+      return;
+    }
+    const incident = await response.json();
+    if (token !== _detailLoadToken || id !== _openIncidentId) return;
+    _incidentDetail = incident;
     renderDetail(incident);
-  } catch (e) {
-    document.getElementById('incDetailBody').innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  } catch (error) {
+    if (token !== _detailLoadToken || id !== _openIncidentId) return;
+    document.getElementById('incDetailBody').innerHTML = `<div class="error" role="alert">Error de conexión: ${escapeHtml(error.message)}. Cerrá el detalle y volvé a intentarlo.</div>`;
   }
 }
 
-function closeDetail() {
-  document.getElementById('incOverlay').classList.remove('open');
-  document.getElementById('incSlideover').classList.remove('open');
+function closeDetail(options) {
+  const opts = options || {};
+  const slideover = document.getElementById('incSlideover');
+  if (slideover.hidden) return;
+  ++_detailLoadToken;
   _openIncidentId = null;
+  _incidentDetail = null;
+  _detailReview = null;
+  slideover.classList.remove('open');
+  slideover.hidden = true;
+  slideover.setAttribute('aria-hidden', 'true');
+  slideover.removeAttribute('aria-modal');
+  const overlay = document.getElementById('incOverlay');
+  overlay.classList.remove('open');
+  overlay.hidden = true;
+  overlay.setAttribute('aria-hidden', 'true');
+  document.querySelector('.app-shell').inert = false;
+  document.body.style.overflow = '';
+  if (opts.updateUrl !== false) updateIncidentUrl(null, false);
+  if (_detailReturnFocus && _detailReturnFocus.isConnected) _detailReturnFocus.focus();
+  _detailReturnFocus = null;
 }
 
-async function approveAction(actionIndex) {
-  if (!_openIncidentId) return;
-  const url = (actionIndex === null || actionIndex === undefined)
-    ? `/incidents/${encodeURIComponent(_openIncidentId)}/approve`
-    : `/incidents/${encodeURIComponent(_openIncidentId)}/approve?action_index=${actionIndex}`;
+function requestApprovalReview(actionIndex) {
+  if (!_incidentDetail || _detailBusy) return;
+  _detailReview = { kind: 'approve', actionIndex, triggerId: actionIndex === null ? 'incApproveAll' : `incApproveAction-${actionIndex}` };
+  showDetailMsg('', false);
+  renderDetail(_incidentDetail);
+  document.getElementById('incDetailReviewTitle').focus();
+}
+
+function requestRejectReview() {
+  if (!_incidentDetail || _detailBusy) return;
+  _detailReview = { kind: 'reject', triggerId: 'incRejectIncident' };
+  showDetailMsg('', false);
+  renderDetail(_incidentDetail);
+  document.getElementById('incDetailReviewTitle').focus();
+}
+
+function cancelDetailReview() {
+  if (!_incidentDetail || _detailBusy || !_detailReview) return;
+  const triggerId = _detailReview.triggerId;
+  _detailReview = null;
+  renderDetail(_incidentDetail);
+  const trigger = document.getElementById(triggerId);
+  if (trigger) trigger.focus();
+}
+
+function setDetailBusy(busy) {
+  _detailBusy = busy;
+  document.getElementById('incSlideover').querySelectorAll('button').forEach(button => { button.disabled = busy; });
+}
+
+async function confirmDetailReview() {
+  if (!_openIncidentId || !_incidentDetail || !_detailReview || _detailBusy) return;
+  const id = _openIncidentId;
+  const review = _detailReview;
+  const operationToken = _detailLoadToken;
+  setDetailBusy(true);
+  showDetailMsg('Procesando la decisión revisada…', false);
+  const url = review.kind === 'approve'
+    ? `/incidents/${encodeURIComponent(id)}/approve${review.actionIndex === null ? '' : `?action_index=${review.actionIndex}`}`
+    : `/incidents/${encodeURIComponent(id)}/reject`;
+  const options = review.kind === 'approve'
+    ? { method: 'POST' }
+    : {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Rechazado manualmente desde la cola de incidentes' }),
+      };
+
   try {
-    const r = await fetch(url, { method: 'POST' });
-    const data = await r.json().catch(() => ({}));
-    if (r.ok) {
-      showMsg(`Aprobado (${data.count ?? 0})`, false);
-      await refreshDetail();
-      loadIncidents();
-    } else {
-      showMsg(data.detail || `Error aprobando (HTTP ${r.status})`, true);
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      const message = await responseError(response, review.kind === 'approve' ? 'No se pudo aprobar' : 'No se pudo rechazar');
+      if (operationToken === _detailLoadToken && _openIncidentId === id) {
+        setDetailBusy(false);
+        showDetailMsg(message, true);
+        document.getElementById('incDetailConfirm').focus();
+      }
+      showMsg(message, true);
+      return;
     }
-  } catch (e) {
-    showMsg(`Error de conexión: ${e.message}`, true);
+    const data = await response.json().catch(() => ({}));
+    const message = review.kind === 'approve'
+      ? `${data.count ?? 0} ${data.count === 1 ? 'acción' : 'acciones'} aprobada${data.count === 1 ? '' : 's'} y en cola; todavía no ejecutada${data.count === 1 ? '' : 's'}.`
+      : 'Incidente rechazado y cerrado; sus acciones pendientes quedaron rechazadas.';
+    if (operationToken === _detailLoadToken && _openIncidentId === id) {
+      _detailReview = null;
+      setDetailBusy(false);
+      showDetailMsg(message, false);
+      await refreshDetail();
+    }
+    showMsg(message, false);
+    await loadIncidents({ keepPage: true });
+  } catch (error) {
+    const message = `Error de conexión: ${error.message}`;
+    if (operationToken === _detailLoadToken && _openIncidentId === id) {
+      setDetailBusy(false);
+      showDetailMsg(message, true);
+      document.getElementById('incDetailConfirm').focus();
+    }
+    showMsg(message, true);
   }
 }
 
-async function rejectIncident() {
-  if (!_openIncidentId) return;
-  if (!confirm('¿Rechazar y cerrar este incidente? Esta acción cierra el incidente completo.')) return;
-  try {
-    const r = await fetch(`/incidents/${encodeURIComponent(_openIncidentId)}/reject`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: 'Rechazado manualmente desde la cola de incidentes' }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (r.ok) {
-      showMsg('Incidente rechazado y cerrado', false);
-      await refreshDetail();
-      loadIncidents();
-    } else {
-      showMsg(data.detail || `Error rechazando (HTTP ${r.status})`, true);
-    }
-  } catch (e) {
-    showMsg(`Error de conexión: ${e.message}`, true);
-  }
-}
-
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && document.getElementById('incSlideover').classList.contains('open')) {
+document.addEventListener('keydown', event => {
+  const slideover = document.getElementById('incSlideover');
+  if (slideover.hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
     closeDetail();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = Array.from(slideover.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    .filter(element => !element.hidden && element.getClientRects().length);
+  if (!focusable.length) {
+    event.preventDefault();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !slideover.contains(document.activeElement))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+const bulkDialog = document.getElementById('incBulkDialog');
+bulkDialog.addEventListener('cancel', event => {
+  if (_bulkBusy) event.preventDefault();
+});
+bulkDialog.addEventListener('close', () => {
+  if (!_bulkBusy) {
+    _bulkReview = null;
+    restoreBulkFocus();
   }
 });
 
@@ -931,7 +1290,18 @@ document.getElementById('incTableBody').addEventListener('keydown', e => {
   row.click();
 });
 
+window.addEventListener('popstate', () => {
+  syncPendingFilterFromUrl();
+  const id = new URLSearchParams(window.location.search).get('incident');
+  if (id) openDetail(id, { updateUrl: false });
+  else closeDetail({ updateUrl: false });
+  loadIncidents();
+});
+
+syncPendingFilterFromUrl();
 loadIncidents();
+const initialIncidentId = new URLSearchParams(window.location.search).get('incident');
+if (initialIncidentId) openDetail(initialIncidentId, { updateUrl: false });
 </script>
 </body>
 </html>

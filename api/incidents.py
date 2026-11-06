@@ -10,9 +10,9 @@ is backed by two routes here:
 Both reuse ``api/incidents_store.fetch_all_incidents`` (the same Redis
 ``KEYS incident:*`` scan ``api/dashboard.py``'s ``dashboard_kpis`` uses) --
 no new datastore, no pagination machinery beyond simple Python list
-slicing. ``GET /incidents`` filters (``status``/``priority``, exact match)
-and sorts in Python after the scan, same "simple is fine at ~300
-incidents/day" judgment already applied to the dashboard.
+slicing. ``GET /incidents`` filters (``status``/``priority``, exact match,
+and optional ``pending_approval``) and sorts in Python after the scan, same
+"simple is fine at ~300 incidents/day" judgment already applied to the dashboard.
 
 Pagination (added once the live queue crossed ~95 open incidents and the
 frontend was rendering every one of them into a single unbroken table --
@@ -37,7 +37,7 @@ query params.
   bare list, exactly as before, so every existing caller (including the
   filter tests below) that does ``resp.json()`` and expects a list keeps
   working with zero changes. Pagination metadata (the total count AFTER
-  status/priority filtering but BEFORE limit/offset, and whether more
+  status/priority/pending_approval filtering but BEFORE limit/offset, and whether more
   pages exist) travels on RESPONSE HEADERS instead -- ``X-Total-Count``
   and ``X-Has-More`` -- the same REST pattern GitHub's and other APIs use
   for list endpoints that keep a bare-array body. This was preferred over
@@ -116,15 +116,17 @@ async def list_incidents(
     request: Request,
     status: str | None = None,
     priority: str | None = None,
+    pending_approval: bool = False,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[dict]:
     """Lightweight incident summaries for the queue table.
 
     Optional ``status``/``priority`` query params filter by EXACT match
-    against the stored ``Incident.status``/``Incident.priority`` strings
-    BEFORE sorting/pagination. Always sorted newest-first by
-    ``created_at``.
+    against the stored ``Incident.status``/``Incident.priority`` strings.
+    ``pending_approval=true`` keeps only incidents with a pending action.
+    All filters run BEFORE sorting/pagination. Always sorted newest-first
+    by ``created_at``.
 
     ``limit``/``offset`` page through the (filtered, sorted) result.
     ``limit`` defaults to ``_DEFAULT_LIMIT`` and is clamped to
@@ -133,7 +135,7 @@ async def list_incidents(
     shape); pagination metadata rides on headers instead:
 
     * ``X-Total-Count`` -- the number of incidents matching the
-      status/priority filter, BEFORE limit/offset is applied.
+      status/priority/pending_approval filters, BEFORE limit/offset is applied.
     * ``X-Has-More`` -- ``"true"``/``"false"``, whether ``offset + limit``
       is still short of the total.
     """
@@ -144,6 +146,8 @@ async def list_incidents(
         incidents = [i for i in incidents if i.get("status") == status]
     if priority is not None:
         incidents = [i for i in incidents if i.get("priority") == priority]
+    if pending_approval:
+        incidents = [i for i in incidents if _has_pending_approval(i)]
 
     incidents.sort(key=_sort_key, reverse=True)
 

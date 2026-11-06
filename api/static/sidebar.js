@@ -40,13 +40,39 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>';
   var REOPEN_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';
-  var SEARCH_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
   var BELL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
-  /* Tema único oscuro: cada página fija <html data-theme="dark"> de forma
-     estática. Antes había un toggle claro/oscuro acá (soc.theme en
-     localStorage); se eliminó junto con el modo claro. */
+  var SUN_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+  var MOON_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  var THEME_KEY = "soc.theme";
+
+  function isDark() {
+    return document.documentElement.getAttribute("data-theme") === "dark";
+  }
+
+  function applyThemeButton(btn) {
+    btn.innerHTML = isDark() ? SUN_ICON : MOON_ICON;
+    var label = isDark() ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+  }
+
+  function toggleTheme(btn) {
+    var theme = isDark() ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (e) {
+      /* Sin localStorage, el tema sigue funcionando durante esta página. */
+    }
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = theme === "dark" ? "#0F0E17" : "#FFFFFE";
+    if (btn) applyThemeButton(btn);
+    document.dispatchEvent(new CustomEvent("soc:themechange", { detail: { theme: theme } }));
+  }
+  window.toggleTheme = toggleTheme;
 
   function init() {
     var sidebar = document.querySelector(".sidebar");
@@ -103,13 +129,7 @@
     }
   }
 
-  /* Topbar compartida (buscador + campana de notificaciones + identidad).
-   *
-   * Mismo mecanismo que el resto de este archivo: se inyecta como primer
-   * hijo de `.app-main`, antes de `.container`, así ninguna página necesita
-   * tocar su propio HTML (ya incluyen sidebar.js y sidebar.css). La
-   * identidad de usuario que antes armaba marcarPerfil() dentro de
-   * `.sidebar-foot` ahora se inserta en `.topbar-user` (ver más abajo). */
+  /* Topbar compartida (pendientes de aprobación + identidad). */
   function buildTopbar() {
     var main = document.querySelector(".app-main");
     if (!main || main.querySelector(".app-topbar")) return;
@@ -118,35 +138,28 @@
     var bar = document.createElement("div");
     bar.className = "app-topbar";
 
-    // Deshabilitado a propósito: no hay búsqueda real conectada todavía
-    // (ver /incidents, que solo filtra por estado/prioridad). Antes era un
-    // input totalmente interactivo que no hacía nada al escribir y apretar
-    // Enter -- mismo tratamiento honesto que "Idioma" en el menú de
-    // usuario (ver buildUserMenu): deshabilitado de verdad, con un title
-    // que explica por qué, en vez de parecer que funciona y no hacer nada.
-    var search = document.createElement("div");
-    search.className = "topbar-search topbar-search-disabled";
-    search.innerHTML = SEARCH_ICON +
-      '<input type="text" class="topbar-search-input" placeholder="Buscar incidentes (todavía no disponible)" ' +
-      'aria-label="Buscar incidentes (todavía no disponible)" disabled ' +
-      'title="Todavía no hay búsqueda conectada a los incidentes reales.">';
-
     var actions = document.createElement("div");
     actions.className = "topbar-actions";
 
+    var themeBtn = document.createElement("button");
+    themeBtn.type = "button";
+    themeBtn.className = "topbar-theme-btn";
+    applyThemeButton(themeBtn);
+    themeBtn.addEventListener("click", function () { toggleTheme(themeBtn); });
+
     var bell = document.createElement("a");
     bell.className = "topbar-bell";
-    bell.href = "/static/incidents.html";
-    bell.title = "Incidentes pendientes de aprobación";
-    bell.setAttribute("aria-label", "Notificaciones");
+    bell.href = "/static/incidents.html?pending=1";
+    bell.title = "Incidentes con acciones pendientes de aprobación";
+    bell.setAttribute("aria-label", "Ver incidentes con acciones pendientes de aprobación");
     bell.innerHTML = BELL_ICON + '<span class="topbar-bell-badge" id="topbarBellBadge" hidden></span>';
 
     var userSlot = document.createElement("div");
     userSlot.className = "topbar-user";
 
+    actions.appendChild(themeBtn);
     actions.appendChild(bell);
     actions.appendChild(userSlot);
-    bar.appendChild(search);
     bar.appendChild(actions);
 
     if (container) main.insertBefore(bar, container);

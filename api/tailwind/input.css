@@ -5,14 +5,9 @@
  * largo. Define las clases semánticas que usa la app (sidebar, .section,
  * .btn, .toggle-switch, .tag, .status-*, etc.).
  *
- * Tema ÚNICO oscuro. Antes había claro/oscuro con toggle; el usuario pidió
- * esta paleta (fondo casi negro) como único modo y se eliminó el toggle.
- * Cada página fija <html data-theme="dark"> de forma estática, así todas
- * las reglas [data-theme="dark"] (en este archivo y en los <style> de cada
- * página, ya verificadas en WCAG) quedan siempre activas sin reescribirlas.
- * Las reglas "claras" que quedan abajo son el valor base que esas
- * sobreescriben; se conservan para no abrir regresiones en una pasada
- * enorme -- limpiarlas es una tarea aparte.
+ * Temas claro y oscuro con Happy Hues 17. Cada página restaura soc.theme
+ * antes del primer paint; oscuro es el fallback y las reglas base son claras.
+ * El selector compartido vive junto a la campana de sidebar.js.
  *
  * Compilar:  npx @tailwindcss/cli@4 -i input.css -o ../static/tailwind.css --minify
  * =========================================================================== */
@@ -62,8 +57,7 @@
     U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* Las páginas fijan html[data-theme="dark"]; el variant dark de TW se engancha
- * a ese atributo (no a la clase .dark). */
+/* El variant dark de TW se engancha al atributo (no a la clase .dark). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Escanear los HTML servidos para incluir las utilidades usadas sueltas. */
@@ -74,81 +68,75 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
 
-  /* ---------------------------------------------------------------------
-   * Paleta pedida por el usuario, literal:
-   *   --color-soc-bg     #020617   fondo de página
-   *   --color-soc-panel  #0F172A   tarjetas / sidebar / topbar
-   *   --color-soc-accent #22D3EE   acento (links, nav activa, botón primario)
-   *   --color-soc-text   #F1F5F9   texto principal
-   *   --color-soc-muted  #94A3B8   texto secundario / labels
-   * Esos cinco hex son exactamente slate-950/900/100/400 y cyan-400 de
-   * Tailwind, así que los demás escalones de gray-N y brand-N (que toda la
-   * app ya referencia por nombre) se completan con la escala slate y cyan
-   * REAL de Tailwind -- ningún tono inventado, y los cinco pedidos caen en
-   * su escalón exacto (gray-950/900/100/400, brand-400).
-   *
-   * Semántica de gray-* en un tema que SÓLO es oscuro:
-   *   25-200  washes de texto a baja opacidad (tintes de tarjeta, bordes
-   *           suaves, hover) -- antes eran washes sobre blanco
-   *   300     texto secundario legible (slate-300)
-   *   400/500 texto apagado = soc-muted
-   *   600     texto en reglas sin variante dark (.tag) -> claro
-   *   700/800 superficies/bordes intermedios (slate-700/800)
-   *   900     panel = soc-panel;  950 = fondo = soc-bg;  dark = panel
-   *
-   * Severidad (success/warning/error): se MANTIENEN los tonos navy de la
-   * paleta anterior, pedido explícito del usuario -- esta paleta no trae
-   * colores de estado y derivar todo del cyan borraría la distinción entre
-   * estados. Siguen la regla "más saturado/vívido = más grave" del tema
-   * oscuro (ver el bloque [data-theme="dark"] al final).
-   * --------------------------------------------------------------------- */
-  --color-soc-bg: #020617;
-  --color-soc-panel: #0f172a;
-  --color-soc-accent: #22d3ee;
-  --color-soc-text: #f1f5f9;
-  --color-soc-muted: #94a3b8;
+  /* Happy Hues 13: negro violáceo y blanco para superficies, naranja para
+   * acciones, coral para separadores y magenta oscuro para enlaces claros. */
+  --color-soc-bg: #fffffe;
+  --color-soc-panel: #fffffe;
+  --color-soc-accent: #ff8906;
+  --color-soc-text: #0f0e17;
+  --color-soc-muted: #5f5c66;
+  --color-soc-link: #c42560;
+  --color-soc-focus: #0f0e17;
+  --color-soc-on-accent: #0f0e17;
+  --color-white: #fffffe;
 
-  /* Marca = cyan de Tailwind. 25-200 son el acento con alpha (tintes de
-     fondo: nav activa, chips); 300+ sólidos. 400 es el acento pedido. */
-  --color-brand-25:  #22d3ee0f; --color-brand-50:  #22d3ee1a; --color-brand-100: #22d3ee29;
-  --color-brand-200: #22d3ee47; --color-brand-300: #67e8f9;   --color-brand-400: #22d3ee;
-  --color-brand-500: #06b6d4;   --color-brand-600: #0891b2;   --color-brand-700: #0e7490;
-  --color-brand-800: #155e75;   --color-brand-900: #164e63;   --color-brand-950: #083344;
+  --color-brand-25:  #ff89060f; --color-brand-50:  #ff89061a; --color-brand-100: #ff890629;
+  --color-brand-200: #ff890647; --color-brand-300: #ffad4d;   --color-brand-400: #ff8906;
+  --color-brand-500: #ff8906;   --color-brand-600: #f25f4c;   --color-brand-700: #c42560;
+  --color-brand-800: #8f2048;   --color-brand-900: #661a35;   --color-brand-950: #0f0e17;
 
-  --color-gray-25:  #f1f5f908; --color-gray-50:  #f1f5f90d; --color-gray-100: #f1f5f914;
-  --color-gray-200: #f1f5f91f; --color-gray-300: #cbd5e1;   --color-gray-400: #94a3b8;
-  --color-gray-500: #94a3b8;   --color-gray-600: #cbd5e1;   --color-gray-700: #334155;
-  --color-gray-800: #1e293b;   --color-gray-900: #0f172a;   --color-gray-950: #020617;
-  --color-gray-dark: #0f172a;
+  --color-gray-25:  #0f0e1705; --color-gray-50:  #f25f4c0d; --color-gray-100: #f25f4c1a;
+  --color-gray-200: #f25f4c40; --color-gray-300: #0f0e17;   --color-gray-400: #5f5c66;
+  --color-gray-500: #5f5c66;   --color-gray-600: #0f0e17;   --color-gray-700: #0f0e17;
+  --color-gray-800: #0f0e17;   --color-gray-900: #0f0e17;   --color-gray-950: #fffffe;
+  --color-gray-dark: #fffffe;
 
-  /* Éxito -- 500 = el azul vívido de la paleta navy anterior. */
-  --color-success-25:  #0466c80d; --color-success-50:  #0466c81a; --color-success-100: #0466c829;
-  --color-success-200: #0466c847; --color-success-300: #7d8597;   --color-success-400: #0353a4;
-  --color-success-500: #0466c8;   --color-success-600: #0353a4;   --color-success-700: #023e7d;
-  --color-success-800: #002855;   --color-success-900: #001845;   --color-success-950: #001233;
+  --color-success-25:  #2ec4b60d; --color-success-50:  #2ec4b61a; --color-success-100: #2ec4b629;
+  --color-success-200: #2ec4b647; --color-success-300: #124e48;   --color-success-400: #1b746c;
+  --color-success-500: #2ec4b6;   --color-success-600: #249b8f;   --color-success-700: #124e48;
+  --color-success-800: #1b746c;   --color-success-900: #124e48;   --color-success-950: #092724;
 
-  /* Error -- los valores efectivos los fija el bloque [data-theme="dark"]. */
-  --color-error-25:  #0012330d; --color-error-50:  #0012331a; --color-error-100: #00123329;
-  --color-error-200: #00123347; --color-error-300: #0466c8;   --color-error-400: #023e7d;
-  --color-error-500: #001233;   --color-error-600: #001845;   --color-error-700: #001233;
-  --color-error-800: #001233;   --color-error-900: #001233;   --color-error-950: #001233;
+  --color-error-25:  #e71d360d; --color-error-50:  #e71d361a; --color-error-100: #e71d3629;
+  --color-error-200: #e71d3647; --color-error-300: #8d0f1e;   --color-error-400: #bc1427;
+  --color-error-500: #e71d36;   --color-error-600: #bc1427;   --color-error-700: #8d0f1e;
+  --color-error-800: #bc1427;   --color-error-900: #8d0f1e;   --color-error-950: #2f050a;
 
-  /* Advertencia -- ídem. */
-  --color-warning-25:  #0028550d; --color-warning-50:  #0028551a; --color-warning-100: #00285529;
-  --color-warning-200: #00285547; --color-warning-300: #023e7d;   --color-warning-400: #5c677d;
-  --color-warning-500: #002855;   --color-warning-600: #001845;   --color-warning-700: #001233;
-  --color-warning-800: #001233;   --color-warning-900: #001233;   --color-warning-950: #001233;
+  --color-warning-25:  #ff9f1c0d; --color-warning-50:  #ff9f1c1a; --color-warning-100: #ff9f1c29;
+  --color-warning-200: #ff9f1c47; --color-warning-300: #704100;   --color-warning-400: #704100;
+  --color-warning-500: #ff9f1c;   --color-warning-600: #e08300;   --color-warning-700: #704100;
+  --color-warning-800: #a86200;   --color-warning-900: #704100;   --color-warning-950: #382100;
 
-  /* Tipografía */
   --text-theme-xs: 12px; --text-theme-sm: 14px; --text-theme-xl: 20px;
+  --shadow-theme-xs: 0px 1px 2px 0px rgba(15,14,23,0.08);
+  --shadow-theme-sm: 0px 1px 3px 0px rgba(15,14,23,0.10), 0px 1px 2px 0px rgba(15,14,23,0.06);
+  --shadow-theme-md: 0px 4px 8px -2px rgba(15,14,23,0.12), 0px 2px 4px -2px rgba(15,14,23,0.08);
+  --shadow-theme-lg: 0px 12px 16px -4px rgba(15,14,23,0.14), 0px 4px 6px -2px rgba(15,14,23,0.08);
+  --shadow-focus-ring: 0px 0px 0px 3px #0f0e17;
+}
 
-  /* Sombras -- sobre fondo casi negro las sombras suaves de TailAdmin no se
-     ven; se dejan por compatibilidad de clases, con alpha más alto. */
+:root { color-scheme: light; }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-soc-bg: #0f0e17;
+  --color-soc-panel: #1b1924;
+  --color-soc-text: #fffffe;
+  --color-soc-muted: #c7c4d4;
+  --color-soc-link: #ff8906;
+  --color-soc-focus: #ff8906;
+  --color-white: #fffffe;
+  --color-gray-25: #fffffe08; --color-gray-50: #fffffe0d; --color-gray-100: #fffffe14;
+  --color-gray-200: #fffffe1f; --color-gray-300: #d8d5e2; --color-gray-400: #c7c4d4;
+  --color-gray-500: #c7c4d4; --color-gray-600: #fffffe; --color-gray-700: #ff890666;
+  --color-gray-800: #f25f4c40; --color-gray-900: #090811; --color-gray-950: #0f0e17;
+  --color-gray-dark: #1b1924;
+  --color-success-300: #7ce0d6; --color-success-400: #50d6c9; --color-success-700: #7ce0d6;
+  --color-error-300: #f17785; --color-error-400: #ec4a5d; --color-error-700: #f17785;
+  --color-warning-300: #ffc675; --color-warning-400: #ffb347; --color-warning-700: #ffc675;
   --shadow-theme-xs: 0px 1px 2px 0px rgba(0,0,0,0.25);
   --shadow-theme-sm: 0px 1px 3px 0px rgba(0,0,0,0.35), 0px 1px 2px 0px rgba(0,0,0,0.25);
   --shadow-theme-md: 0px 4px 8px -2px rgba(0,0,0,0.4), 0px 2px 4px -2px rgba(0,0,0,0.3);
   --shadow-theme-lg: 0px 12px 16px -4px rgba(0,0,0,0.45), 0px 4px 6px -2px rgba(0,0,0,0.3);
-  --shadow-focus-ring: 0px 0px 0px 4px rgba(34,211,238,0.22);
+  --shadow-focus-ring: 0px 0px 0px 3px #ff8906;
 }
 
 /* ---- Base -------------------------------------------------------------- */
@@ -159,7 +147,9 @@
   }
   [data-theme="dark"] body { @apply bg-gray-950 text-gray-300; }
   code { @apply font-mono; }
-  a { @apply text-brand-400; }
+  a { color: var(--color-soc-link); }
+  ::selection { background: var(--color-brand-400); color: var(--color-soc-on-accent); }
+  :focus-visible { outline: 2px solid var(--color-soc-focus); outline-offset: 3px; }
 }
 
 /* ---- Componentes: shell + clases que usa la app ------------------------ */
@@ -175,7 +165,7 @@
      ventana, con su propio scroll si el menú no entra. */
   .sidebar {
     @apply flex flex-col gap-6 w-[280px] shrink-0 sticky top-0 h-dvh overflow-y-auto
-           bg-gray-dark border-r border-gray-800 px-5 py-6;
+           bg-gray-dark border-r border-gray-200 px-5 py-6;
   }
   [data-theme="dark"] .sidebar { @apply bg-gray-dark border-gray-800; }
 
@@ -186,9 +176,9 @@
   .brand-block .shield { @apply w-9 h-9 shrink-0 rounded-lg; }
   .brand-platform {
     @apply inline-flex items-center gap-2.5 text-[17px] font-medium
-           tracking-tight text-white whitespace-nowrap;
+           tracking-tight text-soc-text whitespace-nowrap;
   }
-  [data-theme="dark"] .brand-platform { @apply text-white; }
+  [data-theme="dark"] .brand-platform { @apply text-soc-text; }
   /* login.html sigue poniendo el escudo DENTRO de .brand-platform (no usa
      .brand-block); sin este tamaño el SVG se dibuja a su ancho intrínseco. */
   .brand-platform .shield { @apply w-7 h-7 shrink-0 rounded-md; }
@@ -197,26 +187,32 @@
   .brand-version { @apply block text-[12px] text-gray-400 font-mono mt-0.5; }
 
   .side-nav { @apply flex flex-col gap-1; }
-  /* Encabezados de grupo (layout-three agrupa la navegación por secciones). */
+  /* Cada rótulo abre un grupo: separador propio, aire superior y jerarquía
+     menor que los enlaces, sin apariencia de opción clicable. */
   .side-nav-h {
-    @apply text-[11px] font-semibold tracking-wider uppercase text-gray-500
-           px-3 pt-4 pb-1.5 first:pt-0;
+    @apply text-[10.5px] font-bold tracking-widest uppercase text-gray-500;
+    margin: 14px 3px 4px;
+    padding: 12px 9px 5px;
+    border-top: 1px solid var(--color-gray-200);
   }
+  .side-nav-h:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  [data-theme="dark"] .side-nav-h { border-top-color: var(--color-gray-800); }
+  [data-theme="dark"] .side-nav-h:first-child { border-top: 0; }
   .side-nav a {
     @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium
            text-gray-400 no-underline transition-colors;
   }
   .side-nav a svg { @apply w-5 h-5 shrink-0 opacity-90; }
-  .side-nav a:hover { @apply bg-white/5 text-white; }
-  .side-nav a.active { @apply bg-brand-500/15 text-brand-400; }
+  .side-nav a:hover { @apply bg-gray-50 text-soc-text; }
+  .side-nav a.active { @apply bg-brand-500/15; color: var(--color-soc-link); }
   .side-nav a.active svg { @apply opacity-100; }
   [data-theme="dark"] .side-nav a { @apply text-gray-400; }
-  [data-theme="dark"] .side-nav a:hover { @apply bg-white/5 text-white; }
-  [data-theme="dark"] .side-nav a.active { @apply bg-brand-500/15 text-brand-400; }
+  [data-theme="dark"] .side-nav a:hover { @apply bg-white/5 text-soc-text; }
+  [data-theme="dark"] .side-nav a.active { @apply bg-brand-500/15; color: var(--color-soc-link); }
 
   .sidebar-spacer { @apply flex-1 min-h-4; }
 
-  .side-status { @apply flex flex-col gap-1 border-t border-gray-800 pt-4; }
+  .side-status { @apply flex flex-col gap-1 border-t border-gray-200 pt-4; }
   [data-theme="dark"] .side-status { @apply border-gray-800; }
   .side-status-h {
     @apply text-[10.5px] font-bold tracking-wider uppercase text-gray-400;
@@ -239,22 +235,22 @@
   .status-actions { @apply flex gap-1.5 mt-2 flex-wrap; }
   .icon-btn {
     @apply inline-flex items-center gap-1.5 text-[11.5px] font-medium px-2.5 py-1.5
-           rounded-lg border border-gray-800 bg-transparent text-gray-300 cursor-pointer transition;
+           rounded-lg border border-gray-200 bg-transparent text-gray-300 cursor-pointer transition;
   }
   .icon-btn svg { @apply w-3.5 h-3.5; }
-  .icon-btn:hover { @apply text-white; background: #ffffff0a; }
+  .icon-btn:hover { @apply text-soc-text bg-gray-50; }
   .icon-btn.is-spinning svg { animation: soar-spin .8s linear infinite; }
   @keyframes soar-spin { to { transform: rotate(360deg); } }
   [data-theme="dark"] .icon-btn { @apply bg-transparent border-gray-800 text-gray-300; }
-  [data-theme="dark"] .icon-btn:hover { @apply text-white; background: #ffffff0a; }
+  [data-theme="dark"] .icon-btn:hover { @apply text-soc-text; background: #ffffff0a; }
 
-  .sidebar-foot { @apply flex items-center gap-2 border-t border-gray-800 pt-4; }
+  .sidebar-foot { @apply flex items-center gap-2 border-t border-gray-200 pt-4; }
   [data-theme="dark"] .sidebar-foot { @apply border-gray-800; }
   .sidebar-foot .nav-exit { @apply flex-1; }
 
   .nav-exit {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-700
-           bg-gray-800 px-3 py-2 text-[13px] font-medium text-gray-300 cursor-pointer transition-colors;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200
+           bg-gray-50 px-3 py-2 text-[13px] font-medium text-gray-700 cursor-pointer transition-colors;
   }
   .nav-exit:hover { @apply border-error-500/30 bg-error-500/15 text-error-300; }
   .nav-exit svg { @apply w-4 h-4 shrink-0; }
@@ -267,32 +263,32 @@
 
   /* Header clásico (páginas sin shell) */
   .header {
-    @apply flex justify-between items-center bg-gray-dark border-b border-gray-800 px-8 py-5;
+    @apply flex justify-between items-center bg-gray-dark border-b border-gray-200 px-8 py-5;
   }
   [data-theme="dark"] .header { @apply bg-gray-dark border-gray-800; }
-  .header h1 { @apply flex items-center gap-2.5 text-[20px] font-semibold text-white; }
-  [data-theme="dark"] .header h1 { @apply text-white; }
+  .header h1 { @apply flex items-center gap-2.5 text-[20px] font-semibold text-soc-text; }
+  [data-theme="dark"] .header h1 { @apply text-soc-text; }
   .header .subtitle { @apply text-[13px] text-gray-500 mt-1; }
-  .header nav a { @apply ml-5 text-[13px] text-gray-500 no-underline hover:text-white; }
+  .header nav a { @apply ml-5 text-[13px] text-gray-500 no-underline hover:text-soc-text; }
 
   /* ---------- Card / section ---------- */
   .section {
-    @apply bg-gray-dark rounded-2xl border border-gray-800 p-6 mb-5 shadow-theme-xs;
+    @apply bg-gray-dark rounded-2xl border border-gray-200 p-6 mb-5 shadow-theme-xs;
   }
   [data-theme="dark"] .section { @apply bg-gray-dark border-gray-800; }
-  .section h2 { @apply text-[18px] font-semibold text-white mb-1; }
-  [data-theme="dark"] .section h2 { @apply text-white; }
-  .section h3 { @apply text-[15px] font-semibold text-white; }
-  [data-theme="dark"] .section h3 { @apply text-white; }
+  .section h2 { @apply text-[18px] font-semibold text-soc-text mb-1; }
+  [data-theme="dark"] .section h2 { @apply text-soc-text; }
+  .section h3 { @apply text-[15px] font-semibold text-soc-text; }
+  [data-theme="dark"] .section h3 { @apply text-soc-text; }
   .section p { @apply text-[13px] text-gray-500 mb-4; }
 
   /* ---------- Tablas ---------- */
   table { @apply w-full border-collapse text-[13px]; }
-  th, td { @apply text-left px-3 py-2.5 border-b border-gray-800; }
+  th, td { @apply text-left px-3 py-2.5 border-b border-gray-200; }
   th {
-    @apply bg-white/5 text-[12px] font-semibold uppercase tracking-wide text-gray-400;
+    @apply bg-gray-50 text-[12px] font-semibold uppercase tracking-wide text-gray-400;
   }
-  tr:hover { @apply bg-white/5; }
+  tr:hover { @apply bg-gray-50; }
   [data-theme="dark"] th { @apply bg-white/5 text-gray-400; }
   [data-theme="dark"] td { @apply border-gray-800; }
   [data-theme="dark"] tr:hover { @apply bg-white/5; }
@@ -302,22 +298,17 @@
     @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2.5
            text-[13px] font-medium no-underline cursor-pointer border-0 transition-colors;
   }
-  /* Texto OSCURO sobre cyan: blanco sobre #22d3ee da ~1.9:1 (ilegible);
-     slate-950 sobre #22d3ee da ~10:1. Es el par estándar de los temas
-     oscuros con acento cyan. */
-  .btn-primary { @apply bg-brand-400 text-gray-950 hover:bg-brand-300; }
-  /* Acciones destructivas: la señal es de FORMA (fondo pálido + borde), no
-     de matiz -- la paleta de severidad no tiene rojo (ver tokens). */
+  .btn-primary { @apply bg-brand-400 text-soc-on-accent hover:bg-brand-300; }
   .btn-danger { @apply bg-error-500/15 text-error-300 border border-error-500/30 hover:bg-error-500/25; }
   [data-theme="dark"] .btn-danger { @apply bg-error-500/15 text-error-300 border-error-500/30 hover:bg-error-500/25; }
   .btn-secondary {
-    @apply bg-gray-800 text-gray-300 border border-gray-700 hover:bg-gray-700;
+    @apply bg-white text-gray-700 border border-gray-200 hover:border-brand-700;
   }
   .btn-secondary:disabled { @apply opacity-60 cursor-progress; }
-  [data-theme="dark"] .btn-secondary { @apply bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700; }
-  .btn-success { @apply bg-success-500 text-white hover:bg-success-600; }
-  .btn-ghost { @apply bg-gray-800 text-gray-300 hover:bg-gray-700; }
-  [data-theme="dark"] .btn-ghost { @apply bg-gray-800 text-gray-300 hover:bg-gray-700; }
+  [data-theme="dark"] .btn-secondary { @apply bg-gray-800 text-gray-300 border-gray-700 hover:border-brand-400; }
+  .btn-success { @apply bg-success-500 text-soc-on-accent hover:bg-success-600; }
+  .btn-ghost { @apply bg-gray-50 text-gray-700 hover:text-soc-text; }
+  [data-theme="dark"] .btn-ghost { @apply bg-gray-800 text-gray-300 hover:text-soc-text; }
   .btn-sm { @apply px-3 py-1.5 text-[12px]; }
 
   /* ---------- Toggle switch ---------- */
@@ -325,7 +316,7 @@
   .toggle-switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute; cursor: pointer; inset: 0;
-    background-color: var(--color-gray-700); border-radius: 9999px; transition: .25s;
+    background-color: var(--color-gray-200); border-radius: 9999px; transition: .25s;
   }
   .slider::before {
     position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
@@ -340,14 +331,13 @@
   /* ---------- Form rows ---------- */
   .form-row { @apply flex flex-wrap gap-3 mb-3 items-end; }
   .form-row label { @apply block mb-1 text-[12px] font-medium text-gray-500; }
-  /* w-full: sin ancho explícito un input/select queda al ancho nativo del
-     navegador aunque su wrapper flex sea más ancho. Fondo = soc-bg (más
-     oscuro que la tarjeta) para que el campo se lea hundido dentro del panel. */
   .form-row input, .form-row select {
-    @apply w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-[13px] text-gray-300
-           transition-colors focus:border-brand-400 focus:outline-none;
+    @apply w-full rounded-lg border border-gray-200 bg-gray-950 px-3 py-2 text-[13px] text-gray-300
+           transition-colors focus:outline-none;
   }
-  .form-row input:focus, .form-row select:focus { box-shadow: var(--shadow-focus-ring); }
+  .form-row input:focus, .form-row select:focus {
+    border-color: var(--color-soc-focus); box-shadow: var(--shadow-focus-ring);
+  }
   .form-row input::placeholder { @apply text-gray-500; }
   [data-theme="dark"] .form-row input,
   [data-theme="dark"] .form-row select { @apply bg-gray-950 border-gray-700 text-gray-300; }
@@ -369,7 +359,7 @@
 
   /* ---------- Bloques de display / mensajes ---------- */
   .config-display {
-    @apply bg-white/5 rounded-xl p-4 text-[13px] leading-7 text-gray-300;
+    @apply bg-gray-50 rounded-xl p-4 text-[13px] leading-7 text-gray-300;
   }
   [data-theme="dark"] .config-display { @apply bg-white/5 text-gray-300; }
   .config-display .label { @apply inline-block w-[140px] font-semibold text-gray-500; }
@@ -384,22 +374,4 @@
   }
   [data-theme="dark"] .error { @apply bg-error-500/15 text-error-300; }
   [data-theme="dark"] .success { @apply bg-success-500/15 text-success-300; }
-}
-
-/* ===========================================================================
- * Valores efectivos de severidad (siempre activos: toda página fija
- * data-theme="dark"). Regla: "más saturado/vívido = más grave" contra un
- * fondo que ya es el tono más oscuro -- ver el comentario de los tokens.
- * Sin @layer = máxima prioridad.
- * =========================================================================== */
-[data-theme="dark"] {
-  --color-success-700: #7d8597;
-
-  --color-warning-500: #0353a4;
-  --color-warning-600: #023e7d;
-  --color-warning-700: #002855;
-
-  --color-error-500: #023e7d;
-  --color-error-600: #0466c8;
-  --color-error-700: #979dac;
 }

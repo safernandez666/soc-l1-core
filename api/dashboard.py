@@ -1103,16 +1103,17 @@ async def dashboard_incidents_by_status(request: Request, days: int = 30) -> dic
 
 @router.get("/dashboard/incidents-daily")
 async def dashboard_incidents_daily(request: Request, days: int = 14) -> dict:
-    """Daily created vs. resolved incident counts, for the "Incidentes por
-    día" line chart. "Created" buckets by ``created_at``, over the full
-    incident history (not just ones created in the window -- same reason
-    as ``/dashboard/new-assets``). "Resolved" is a documented proxy: this
-    model has no dedicated ``closed_at``/``resolved_at`` field, so a
-    closed incident is bucketed by ``updated_at`` -- the day it was LAST
-    touched, not necessarily the day it was first closed if something
-    edited it again afterward. Good enough for a trend line, not an
-    audit-grade resolution timestamp."""
-    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    """Daily created vs. resolved incident counts for the Statistics area
+    chart, with windows up to one year. Incidents are currently retained for
+    30 days, so older buckets can legitimately be empty. "Created" buckets
+    by ``created_at``, over the full incident history (not just ones created
+    in the window -- same reason as ``/dashboard/new-assets``). "Resolved"
+    is a documented proxy: this model has no dedicated ``closed_at`` or
+    ``resolved_at`` field, so a closed incident is bucketed by ``updated_at``
+    -- the day it was LAST touched, not necessarily the day it was first
+    closed if something edited it again afterward. Good enough for a trend,
+    not an audit-grade resolution timestamp."""
+    days = max(1, min(days, 365))
     redis_client = request.app.state.redis_client
     now = datetime.now(UTC)
     since_date = (now - timedelta(days=days - 1)).date()

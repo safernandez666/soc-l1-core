@@ -275,6 +275,49 @@ def test_has_pending_approval_true_only_when_a_pending_action_exists(api_test_cl
     assert by_id["INC-NO-PENDING"]["has_pending_approval"] is False
 
 
+def test_list_incidents_filter_by_pending_approval_before_pagination(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    for incident_id, minutes_ago, action_status in [
+        ("INC-PENDING-NEWEST", 0, "pending_approval"),
+        ("INC-PENDING-OLDER", 1, "pending_approval"),
+        ("INC-APPROVED", 2, "approved"),
+        ("INC-SUCCESS", 3, "success"),
+    ]:
+        _seed(
+            fake_cache,
+            _incident(
+                incident_id,
+                created_at=now - timedelta(minutes=minutes_ago),
+                status="open",
+                priority="critical",
+                actions_executed=[{"status": action_status}],
+            ),
+        )
+    _seed(
+        fake_cache,
+        _incident(
+            "INC-WRONG-STATUS",
+            created_at=now,
+            status="closed",
+            priority="critical",
+            actions_executed=[{"status": "pending_approval"}],
+        ),
+    )
+
+    params = {"pending_approval": True, "status": "open", "priority": "critical", "limit": 1}
+    first_page = api_test_client.get("/incidents", params=params)
+    assert first_page.status_code == 200
+    assert [i["id"] for i in first_page.json()] == ["INC-PENDING-NEWEST"]
+    assert first_page.headers["X-Total-Count"] == "2"
+    assert first_page.headers["X-Has-More"] == "true"
+
+    second_page = api_test_client.get("/incidents", params={**params, "offset": 1})
+    assert second_page.status_code == 200
+    assert [i["id"] for i in second_page.json()] == ["INC-PENDING-OLDER"]
+    assert second_page.headers["X-Total-Count"] == "2"
+    assert second_page.headers["X-Has-More"] == "false"
+
+
 # ---------------------------------------------------------------------------
 # GET /incidents/{id}
 # ---------------------------------------------------------------------------

@@ -66,3 +66,33 @@ def test_tailwind_css_served(api_test_client: TestClient) -> None:
 def test_sidebar_assets_served(api_test_client: TestClient) -> None:
     assert api_test_client.get("/static/sidebar.js").status_code == 200
     assert api_test_client.get("/static/sidebar.css").status_code == 200
+
+
+def test_every_page_restores_the_selected_theme_before_css(api_test_client: TestClient) -> None:
+    for page in (*_PAGES, "profile.html", "login.html"):
+        text = api_test_client.get(f"/static/{page}").text
+        assert "localStorage.getItem('soc.theme')" in text, page
+        assert text.index("localStorage.getItem('soc.theme')") < text.index(
+            '<link rel="stylesheet" href="/static/tailwind.css">'
+        ), page
+
+
+def test_shared_topbar_has_theme_toggle_before_bell(api_test_client: TestClient) -> None:
+    script = api_test_client.get("/static/sidebar.js").text
+    assert 'themeBtn.className = "topbar-theme-btn"' in script
+    assert 'localStorage.setItem(THEME_KEY, theme)' in script
+    assert 'new CustomEvent("soc:themechange"' in script
+    assert script.index("actions.appendChild(themeBtn)") < script.index(
+        "actions.appendChild(bell)"
+    )
+
+
+def test_dashboard_statistics_periods(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/dashboard.html").text
+    assert 'aria-label="Período de estadísticas"' in text
+    assert 'data-stats-period="month"' in text
+    assert 'data-stats-period="quarter"' in text
+    assert 'data-stats-period="year"' in text
+    assert "month:{days:30" in text
+    assert "quarter:{days:90" in text
+    assert "year:{days:365" in text

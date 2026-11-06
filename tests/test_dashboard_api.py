@@ -1219,6 +1219,16 @@ def test_incidents_daily_empty_state_returns_zero_filled_series(api_test_client)
     assert all(p["count"] == 0 for p in body["resolved"])
 
 
+def test_incidents_daily_supports_the_annual_statistics_window(api_test_client):
+    resp = api_test_client.get("/dashboard/incidents-daily?days=365")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["days"] == 365
+    assert len(body["created"]) == 365
+    assert len(body["resolved"]) == 365
+    assert all(p["count"] == 0 for p in body["created"] + body["resolved"])
+
+
 # ---------------------------------------------------------------------------
 # GET /dashboard/mttr
 # ---------------------------------------------------------------------------

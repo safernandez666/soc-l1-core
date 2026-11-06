@@ -237,8 +237,8 @@ html.role-readonly [data-requires-admin] { display: none !important; }
 
 /* Solo lectura se marca; administrador no necesita destacarse. */
 .rol-badge.rol-readonly {
-  border-color: var(--color-amber-300, #fcd34d);
-  color: var(--color-amber-700, #b45309);
+  border-color: var(--color-warning-300);
+  color: var(--color-warning-300);
 }
 
 [data-theme="dark"] .user-avatar {
@@ -249,16 +249,11 @@ html.role-readonly [data-requires-admin] { display: none !important; }
 [data-theme="dark"] .user-name { color: var(--color-gray-300); }
 [data-theme="dark"] .rol-badge { border-color: var(--color-gray-700, #344054); }
 
-/* ---------------------------------------------------------------------------
-   Topbar compartida (buscador + campana + identidad). Inyectada por
-   sidebar.js's buildTopbar() como primer hijo de `.app-main`, antes de
-   `.container` -- mismo mecanismo que ya usa este archivo para los botones
-   de colapso, así ninguna página necesita tocar su propio HTML.
-   --------------------------------------------------------------------------- */
+/* Topbar compartida: pendientes de aprobación e identidad. */
 .app-topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
   padding: 14px 32px;
   border-bottom: 1px solid var(--color-gray-200);
@@ -269,49 +264,6 @@ html.role-readonly [data-requires-admin] { display: none !important; }
   background: var(--color-gray-dark);
 }
 
-/* Buscador largo estilo layout-three (ocupa el ancho libre de la topbar). */
-.topbar-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 520px;
-  max-width: 560px;
-  min-width: 0;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--color-gray-200);
-  border-radius: var(--radius-lg, 8px);
-  background: var(--color-gray-50);
-  color: var(--color-gray-400);
-}
-[data-theme="dark"] .topbar-search {
-  border-color: var(--color-gray-800);
-  background: #ffffff0d;
-  color: var(--color-gray-500);
-}
-.topbar-search svg { width: 16px; height: 16px; flex-shrink: 0; }
-.topbar-search-input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: 13px;
-  color: var(--color-gray-700);
-}
-.topbar-search-input:focus { outline: none; }
-.topbar-search-input::placeholder { color: var(--color-gray-400); }
-/* gray-300, no gray-100: gray-100 es una alpha wash pensada para fondo
-   claro (ver .tag), ilegible como texto sólido contra un fondo oscuro --
-   mismo bug que el resto del P0, encontrado acá al tocar este archivo. */
-[data-theme="dark"] .topbar-search-input { color: var(--color-gray-300); }
-[data-theme="dark"] .topbar-search-input::placeholder { color: var(--color-gray-500); }
-
-/* Buscador deshabilitado a propósito (sin búsqueda real conectada aún):
-   se ve claramente inerte, no como un control roto. */
-.topbar-search-disabled { opacity: .6; cursor: not-allowed; }
-.topbar-search-disabled .topbar-search-input { cursor: not-allowed; }
-
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -320,7 +272,8 @@ html.role-readonly [data-requires-admin] { display: none !important; }
   min-width: 0;
 }
 
-.topbar-bell {
+.topbar-bell,
+.topbar-theme-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -328,15 +281,21 @@ html.role-readonly [data-requires-admin] { display: none !important; }
   width: 38px;
   height: 38px;
   flex-shrink: 0;
+  padding: 0;
   border: 1px solid var(--color-gray-200);
   border-radius: var(--radius-lg, 8px);
+  background: transparent;
   color: var(--color-gray-500);
   text-decoration: none;
+  cursor: pointer;
   transition: color .15s ease, border-color .15s ease;
 }
-.topbar-bell:hover { color: var(--color-brand-500); border-color: var(--color-brand-500); }
-.topbar-bell svg { width: 18px; height: 18px; }
-[data-theme="dark"] .topbar-bell { border-color: var(--color-gray-800); color: var(--color-gray-400); }
+.topbar-bell:hover,
+.topbar-theme-btn:hover { color: var(--color-soc-link); border-color: var(--color-soc-link); }
+.topbar-bell svg,
+.topbar-theme-btn svg { width: 18px; height: 18px; }
+[data-theme="dark"] .topbar-bell,
+[data-theme="dark"] .topbar-theme-btn { border-color: var(--color-gray-800); color: var(--color-gray-400); }
 
 .topbar-bell-badge {
   position: absolute;
@@ -429,7 +388,7 @@ a.user-menu-item:hover { background: var(--color-gray-50); }
 [data-theme="dark"] .user-menu-static svg { color: var(--color-gray-600); }
 .user-menu-value { margin-left: auto; font-size: 12px; color: var(--color-gray-400); }
 
-.user-menu-danger { color: var(--color-error-600, #d92d20); }
-.user-menu-danger svg { color: var(--color-error-500, #f04438); }
-a.user-menu-danger:hover { background: var(--color-error-50, #fef3f2); }
-[data-theme="dark"] a.user-menu-danger:hover { background: #f0443826; }
+.user-menu-danger { color: var(--color-error-600); }
+.user-menu-danger svg { color: var(--color-error-500); }
+a.user-menu-danger:hover { background: var(--color-error-50); }
+[data-theme="dark"] a.user-menu-danger:hover { background: var(--color-error-50); }
