@@ -189,7 +189,8 @@ su separación física del contenido.
   de que el historial actual retiene hasta 30 días.
 - “Resueltos” se explica como una aproximación basada en `updated_at`.
 - Análisis secundario conserva estado, categoría, prioridad, equipos, nuevos
-  activos/identidades, acciones, automatización, MITRE y severidad.
+  activos/identidades, acciones, automatización, MITRE y severidad. Prioridad usa
+  barras agrupadas y nuevos activos/identidades usa barras diarias, no líneas.
 - Categorías, equipos y acciones por tipo adaptan el patrón “Ventas por canal”
   de TailAdmin Sales: total real, barra proporcional y filas con cantidad y
   porcentaje calculado. No muestran tendencias si el endpoint no las provee.
