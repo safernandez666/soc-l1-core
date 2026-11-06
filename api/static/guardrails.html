@@ -37,8 +37,62 @@
 .gr-check-grid label{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:400;color:var(--color-gray-700);margin-bottom:0}
 [data-theme="dark"] .gr-check-grid label{color:var(--color-gray-300)}
 .gr-check-grid input{width:auto}
-.gr-form-section{margin-top:6px}
-.gr-form-section > label{display:block;margin-bottom:6px;font-size:12px;font-weight:500;color:var(--color-gray-500)}
+
+/* Modal "Nueva regla"/"Editar regla" -- mismo lenguaje visual que el
+   slide-over de incidents.html/mitre.html (overlay + superficie + head +
+   cierre + cuerpo scrolleable), pero centrado y con transform+opacity en
+   vez de deslizar desde un borde: es un wizard secuencial, no el detalle
+   de un ítem de una lista. */
+.gr-modal-overlay{position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:1000;display:none}
+.gr-modal-overlay.open{display:block}
+.gr-modal{position:fixed;top:50%;left:50%;width:100%;max-width:620px;max-height:85vh;
+  transform:translate(-50%,-48%) scale(.98);opacity:0;pointer-events:none;
+  background:var(--color-white);border-radius:var(--radius-xl,16px);box-shadow:0 24px 48px rgba(16,24,40,.22);
+  z-index:1001;display:flex;flex-direction:column;transition:transform .18s ease,opacity .18s ease}
+.gr-modal.open{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto}
+[data-theme="dark"] .gr-modal{background:var(--color-gray-dark)}
+.gr-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
+  padding:20px 22px;border-bottom:1px solid var(--color-gray-200);flex-shrink:0}
+[data-theme="dark"] .gr-modal-head{border-bottom-color:var(--color-gray-800)}
+.gr-modal-head h2{font-size:16px;margin:0}
+.gr-modal-hint{margin:4px 0 0;font-size:12.5px;color:var(--color-gray-500)}
+[data-theme="dark"] .gr-modal-hint{color:var(--color-gray-300)}
+.gr-modal-close{background:none;border:none;font-size:24px;line-height:1;cursor:pointer;color:var(--color-gray-400);flex-shrink:0}
+.gr-modal-close:hover{color:var(--color-gray-700)}
+[data-theme="dark"] .gr-modal-close:hover{color:var(--color-white)}
+.gr-modal-body{padding:22px;overflow-y:auto;flex:1}
+.gr-modal-foot{display:flex;align-items:center;gap:10px;padding:16px 22px;border-top:1px solid var(--color-gray-200);flex-shrink:0}
+[data-theme="dark"] .gr-modal-foot{border-top-color:var(--color-gray-800)}
+.gr-modal-step-count{font-size:12px;color:var(--color-gray-400);margin-right:auto}
+.gr-step-title{font-size:14.5px;font-weight:600;color:var(--color-gray-800);margin-bottom:4px}
+[data-theme="dark"] .gr-step-title{color:var(--color-white)}
+.gr-step-sub{font-size:12.5px;color:var(--color-gray-500);margin-bottom:12px}
+[data-theme="dark"] .gr-step-sub{color:var(--color-gray-300)}
+
+/* Indicador de pasos: círculos conectados, el actual resaltado, los ya
+   completados sólidos -- un vistazo basta para saber cuánto falta. */
+.gr-modal-stepper{display:flex;align-items:center;justify-content:center;gap:0;padding:14px 22px;
+  border-bottom:1px solid var(--color-gray-200);flex-shrink:0}
+[data-theme="dark"] .gr-modal-stepper{border-bottom-color:var(--color-gray-800)}
+.gr-step-dot{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:700;border:2px solid var(--color-gray-200);color:var(--color-gray-400);
+  background:var(--color-white);flex-shrink:0;cursor:pointer;transition:colors .15s ease}
+[data-theme="dark"] .gr-step-dot{border-color:var(--color-gray-700);background:transparent;color:var(--color-gray-500)}
+.gr-step-dot.done{border-color:var(--color-brand-500);background:var(--color-brand-500);color:#fff;cursor:pointer}
+.gr-step-dot.current{border-color:var(--color-brand-500);color:var(--color-brand-500);cursor:default}
+.gr-step-dot.pending{cursor:default}
+.gr-step-line{width:26px;height:2px;background:var(--color-gray-200);flex-shrink:0}
+[data-theme="dark"] .gr-step-line{background:var(--color-gray-700)}
+.gr-step-line.done{background:var(--color-brand-500)}
+
+/* Paso 5: resumen de confirmación. */
+.gr-review-row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--color-gray-100)}
+[data-theme="dark"] .gr-review-row{border-bottom-color:var(--color-gray-800)}
+.gr-review-row:last-child{border-bottom:none}
+.gr-review-label{font-size:12.5px;color:var(--color-gray-500);flex-shrink:0}
+[data-theme="dark"] .gr-review-label{color:var(--color-gray-300)}
+.gr-review-value{font-size:13px;font-weight:600;color:var(--color-gray-800);text-align:right}
+[data-theme="dark"] .gr-review-value{color:var(--color-white)}
 </style>
 </head>
 <body>
@@ -82,6 +136,7 @@
       <div style="display:flex;align-items:center;gap:10px;">
         <span class="gr-updated" id="grUpdated"></span>
         <button type="button" class="btn btn-secondary btn-sm" id="grRefreshBtn" onclick="loadGuardrails()">Actualizar</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openGuardrailModal()">+ Nueva regla</button>
       </div>
     </div>
     <p>
@@ -96,82 +151,114 @@
     <div id="guardrailList"><div class="loading">Cargando...</div></div>
   </div>
 
-  <div class="section">
-    <h2 id="grFormTitle">Nueva regla</h2>
-    <p id="grFormHint">Una regla vacía (sin tipos de acción, categorías ni cuentas) coincide con cualquier acción.</p>
-    <form id="grCreateForm" onsubmit="submitGuardrailForm(event)">
-      <div class="form-row">
-        <div style="flex:1;min-width:260px;">
-          <label for="grName">Nombre</label>
-          <input type="text" id="grName" placeholder="Nunca deshabilitar cuentas privilegiadas" required>
-        </div>
-      </div>
-
-      <div class="gr-form-section">
-        <label>Tipos de acción (vacío = cualquiera)</label>
-        <div class="gr-check-grid" id="grActionTypes"></div>
-      </div>
-
-      <div class="gr-form-section">
-        <label>Categorías de incidente (vacío = cualquiera)</label>
-        <div class="gr-check-grid" id="grCategories"></div>
-      </div>
-
-      <div class="form-row" style="margin-top:14px;">
-        <div style="flex:1;min-width:260px;">
-          <label for="grSamAccountNames">Cuentas protegidas (separadas por comas, vacío = cualquiera)</label>
-          <input type="text" id="grSamAccountNames" placeholder="admin, administrator, krbtgt">
-          <p style="margin:6px 0 0;font-size:12px;color:var(--color-gray-400);">
-            Coincidencia exacta del <code>sam_account_name</code> de la acción,
-            sin distinguir mayúsculas. No es "contiene": <code>admin</code> no
-            alcanza a <code>admin.jdoe</code>. Una acción sin
-            <code>sam_account_name</code> (por ejemplo bloquear una IP) NO
-            coincide con una regla que tenga este campo.
-          </p>
-        </div>
-      </div>
-
-      <div class="form-row" style="margin-top:14px;">
-        <div>
-          <label for="grMinPriority">Prioridad mínima</label>
-          <select id="grMinPriority">
-            <option value="">Cualquiera</option>
-            <option value="critical">Crítica</option>
-            <option value="high">Alta</option>
-            <option value="medium">Media</option>
-            <option value="low">Baja</option>
-          </select>
-        </div>
-        <div>
-          <label for="grMinRiskScore">Risk score mínimo</label>
-          <input type="number" id="grMinRiskScore" min="0" max="100" placeholder="opcional">
-        </div>
-        <div>
-          <label for="grEffect">Efecto</label>
-          <select id="grEffect" onchange="onEffectChange()">
-            <option value="block">Bloquear</option>
-            <option value="require_approval">Requerir aprobación</option>
-            <option value="escalate_priority">Escalar prioridad</option>
-          </select>
-        </div>
-        <div id="grEscalateTargetWrap" hidden>
-          <label for="grEscalateTarget">Escalar a</label>
-          <select id="grEscalateTarget">
-            <option value="critical">Crítica</option>
-            <option value="high">Alta</option>
-            <option value="medium">Media</option>
-          </select>
-        </div>
-      </div>
-
-      <div style="display:flex;gap:10px;">
-        <button type="submit" class="btn btn-primary" id="grSubmitBtn">Crear regla</button>
-        <button type="button" class="btn btn-secondary" id="grCancelEditBtn" onclick="cancelEdit()" hidden>Cancelar</button>
-      </div>
-    </form>
-  </div>
-
 </div><!-- /container -->
+
+<!-- Modal "Nueva regla" / "Editar regla", paso a paso -- antes era un
+     formulario de 7 campos (16 checkboxes entre los dos grupos) siempre
+     visible de punta a punta, un "muro de opciones" claro en la crítica
+     de diseño de esta sesión. Partido en 5 pasos narrativos: qué hace la
+     regla, sobre qué acciones, sobre qué categorías, qué tan específica,
+     confirmar -- nunca más de un grupo de decisiones por pantalla. -->
+<div class="gr-modal-overlay" id="grModalOverlay" onclick="closeGuardrailModal()"></div>
+<div class="gr-modal" id="grModal" role="dialog" aria-modal="true" aria-labelledby="grModalTitle">
+  <div class="gr-modal-head">
+    <div>
+      <h2 id="grModalTitle">Nueva regla</h2>
+      <p class="gr-modal-hint" id="grFormHint">Una regla vacía (sin tipos de acción, categorías ni cuentas) coincide con cualquier acción.</p>
+    </div>
+    <button type="button" class="gr-modal-close" onclick="closeGuardrailModal()" aria-label="Cerrar">&times;</button>
+  </div>
+  <div class="gr-modal-stepper" id="grModalStepper"></div>
+  <form id="grCreateForm" onsubmit="submitGuardrailForm(event)" onkeydown="return handleGrFormKeydown(event)">
+    <div class="gr-modal-body">
+
+      <section class="gr-step" data-step="1">
+        <h3 class="gr-step-title">¿Qué hace esta regla?</h3>
+        <div class="form-row">
+          <div style="flex:1;min-width:260px;">
+            <label for="grName">Nombre</label>
+            <input type="text" id="grName" placeholder="Nunca deshabilitar cuentas privilegiadas" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="grEffect">Efecto</label>
+            <select id="grEffect" onchange="onEffectChange()">
+              <option value="block">Bloquear</option>
+              <option value="require_approval">Requerir aprobación</option>
+              <option value="escalate_priority">Escalar prioridad</option>
+            </select>
+          </div>
+          <div id="grEscalateTargetWrap" hidden>
+            <label for="grEscalateTarget">Escalar a</label>
+            <select id="grEscalateTarget">
+              <option value="critical">Crítica</option>
+              <option value="high">Alta</option>
+              <option value="medium">Media</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section class="gr-step" data-step="2" hidden>
+        <h3 class="gr-step-title">¿Sobre qué tipos de acción?</h3>
+        <p class="gr-step-sub">Vacío = cualquier tipo de acción.</p>
+        <div class="gr-check-grid" id="grActionTypes"></div>
+      </section>
+
+      <section class="gr-step" data-step="3" hidden>
+        <h3 class="gr-step-title">¿Sobre qué categorías de incidente?</h3>
+        <p class="gr-step-sub">Vacío = cualquier categoría.</p>
+        <div class="gr-check-grid" id="grCategories"></div>
+      </section>
+
+      <section class="gr-step" data-step="4" hidden>
+        <h3 class="gr-step-title">¿Qué tan específica es?</h3>
+        <div class="form-row">
+          <div style="flex:1;min-width:260px;">
+            <label for="grSamAccountNames">Cuentas protegidas (separadas por comas, vacío = cualquiera)</label>
+            <input type="text" id="grSamAccountNames" placeholder="admin, administrator, krbtgt">
+            <p class="gr-step-sub" style="margin-top:6px;">
+              Coincidencia exacta del <code>sam_account_name</code> de la acción,
+              sin distinguir mayúsculas. No es "contiene": <code>admin</code> no
+              alcanza a <code>admin.jdoe</code>. Una acción sin
+              <code>sam_account_name</code> (por ejemplo bloquear una IP) NO
+              coincide con una regla que tenga este campo.
+            </p>
+          </div>
+        </div>
+        <div class="form-row" style="margin-top:14px;">
+          <div>
+            <label for="grMinPriority">Prioridad mínima</label>
+            <select id="grMinPriority">
+              <option value="">Cualquiera</option>
+              <option value="critical">Crítica</option>
+              <option value="high">Alta</option>
+              <option value="medium">Media</option>
+              <option value="low">Baja</option>
+            </select>
+          </div>
+          <div>
+            <label for="grMinRiskScore">Risk score mínimo</label>
+            <input type="number" id="grMinRiskScore" min="0" max="100" placeholder="opcional">
+          </div>
+        </div>
+      </section>
+
+      <section class="gr-step" data-step="5" hidden>
+        <h3 class="gr-step-title">Revisar y confirmar</h3>
+        <div class="gr-review" id="grReview"></div>
+      </section>
+
+    </div>
+    <div class="gr-modal-foot">
+      <button type="button" class="btn btn-secondary" id="grBackBtn" onclick="wizardBack()" hidden>Atrás</button>
+      <span class="gr-modal-step-count" id="grStepCount"></span>
+      <button type="button" class="btn btn-primary" id="grNextBtn" onclick="wizardNext()">Siguiente</button>
+      <button type="submit" class="btn btn-primary" id="grSubmitBtn" hidden>Crear regla</button>
+    </div>
+  </form>
+</div>
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
@@ -333,6 +420,127 @@ async function deleteGuardrail(ruleId) {
 
 let _editingRuleId = null;
 
+// ---------------------------------------------------------------------------
+// Wizard: navegación entre pasos, validación mínima, resumen final
+// ---------------------------------------------------------------------------
+
+const GR_TOTAL_STEPS = 5;
+let _grStep = 1;
+
+function renderStepper() {
+  const stepper = document.getElementById('grModalStepper');
+  let html = '';
+  for (let n = 1; n <= GR_TOTAL_STEPS; n++) {
+    const cls = n === _grStep ? 'current' : (n < _grStep ? 'done' : 'pending');
+    const clickable = n <= _grStep; // no se salta para adelante sin pasar por la validación
+    html += `<span class="gr-step-dot ${cls}" ${clickable ? `onclick="goToStep(${n})"` : ''} aria-label="Paso ${n}" aria-current="${n === _grStep ? 'step' : 'false'}">${n}</span>`;
+    if (n < GR_TOTAL_STEPS) html += `<span class="gr-step-line ${n < _grStep ? 'done' : ''}"></span>`;
+  }
+  stepper.innerHTML = html;
+}
+
+function showStep(n) {
+  _grStep = n;
+  document.querySelectorAll('.gr-step').forEach(el => { el.hidden = Number(el.dataset.step) !== n; });
+  document.getElementById('grBackBtn').hidden = n === 1;
+  document.getElementById('grNextBtn').hidden = n === GR_TOTAL_STEPS;
+  document.getElementById('grSubmitBtn').hidden = n !== GR_TOTAL_STEPS;
+  document.getElementById('grStepCount').textContent = `Paso ${n} de ${GR_TOTAL_STEPS}`;
+  renderStepper();
+  if (n === GR_TOTAL_STEPS) renderReview();
+  if (n === 1) document.getElementById('grName').focus();
+}
+
+// Única validación dura: el nombre, en el paso 1 (lo único required del
+// backend). Todo lo demás es opcional a propósito -- una regla vacía en
+// cualquier campo coincide con "cualquiera", no es un error.
+function validateStep(n) {
+  if (n === 1) {
+    const name = document.getElementById('grName').value.trim();
+    if (!name) { showMsg('El nombre no puede estar vacío', true); document.getElementById('grName').focus(); return false; }
+  }
+  return true;
+}
+
+// Enter en un input de un paso 1-4 dispararía el submit nativo del form
+// (salteando el resto del wizard sin pasar por "Revisar y confirmar") --
+// se lo redirige a "Siguiente" en vez de dejarlo enviar. En el paso 5 no
+// hay inputs de texto (sólo el resumen), así que ahí no hace falta.
+function handleGrFormKeydown(evt) {
+  if (evt.key !== 'Enter' || evt.target.tagName === 'TEXTAREA') return true;
+  if (_grStep < GR_TOTAL_STEPS) {
+    evt.preventDefault();
+    wizardNext();
+    return false;
+  }
+  return true;
+}
+
+function wizardNext() {
+  if (!validateStep(_grStep)) return;
+  if (_grStep < GR_TOTAL_STEPS) showStep(_grStep + 1);
+}
+
+function wizardBack() {
+  if (_grStep > 1) showStep(_grStep - 1);
+}
+
+function goToStep(n) {
+  if (n > _grStep) return; // ver comentario de "clickable" en renderStepper
+  if (n < _grStep && !validateStep(_grStep)) { /* igual se deja volver hacia atrás */ }
+  showStep(n);
+}
+
+// Mismo texto que summarize() usa para las tarjetas de la lista, pero acá
+// se muestra campo por campo en vez de una sola línea -- es el último
+// chequeo antes de crear/guardar, tiene que ser fácil de leer de un vistazo.
+function renderReview() {
+  const effect = document.getElementById('grEffect').value;
+  const rows = [
+    ['Nombre', document.getElementById('grName').value.trim() || '—'],
+    ['Efecto', EFFECT_LABEL[effect] || effect],
+  ];
+  if (effect === 'escalate_priority') {
+    rows.push(['Escalar a', PRIORITY_LABEL[document.getElementById('grEscalateTarget').value] || '—']);
+  }
+  const types = checkedValues('grActionTypes').map(t => ACTION_TYPES[t] || t);
+  rows.push(['Tipos de acción', types.length ? types.join(', ') : 'Cualquiera']);
+  const cats = checkedValues('grCategories').map(c => CATEGORIES[c] || c);
+  rows.push(['Categorías', cats.length ? cats.join(', ') : 'Cualquiera']);
+  const accounts = document.getElementById('grSamAccountNames').value.split(',').map(s => s.trim()).filter(Boolean);
+  rows.push(['Cuentas protegidas', accounts.length ? accounts.join(', ') : 'Cualquiera']);
+  if (effect !== 'escalate_priority') {
+    const minPriority = document.getElementById('grMinPriority').value;
+    rows.push(['Prioridad mínima', minPriority ? PRIORITY_LABEL[minPriority] : 'Cualquiera']);
+  }
+  const minRisk = document.getElementById('grMinRiskScore').value;
+  rows.push(['Risk score mínimo', minRisk === '' ? 'Cualquiera' : minRisk]);
+
+  document.getElementById('grReview').innerHTML = rows.map(([label, value]) => `
+    <div class="gr-review-row"><span class="gr-review-label">${escapeHtml(label)}</span><span class="gr-review-value">${escapeHtml(value)}</span></div>
+  `).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Abrir / cerrar el modal
+// ---------------------------------------------------------------------------
+
+function openGuardrailModal() {
+  document.getElementById('grModalOverlay').classList.add('open');
+  document.getElementById('grModal').classList.add('open');
+  showStep(1);
+}
+
+function closeGuardrailModal() {
+  document.getElementById('grModalOverlay').classList.remove('open');
+  document.getElementById('grModal').classList.remove('open');
+  cancelEdit();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('grModal').classList.contains('open')) closeGuardrailModal();
+});
+
 function startEdit(ruleId) {
   const rule = _rules.find(r => r.id === ruleId);
   if (!rule) return;
@@ -352,23 +560,21 @@ function startEdit(ruleId) {
     document.getElementById('grMinPriority').value = rule.min_priority || '';
   }
 
-  document.getElementById('grFormTitle').textContent = `Editando: ${rule.name}`;
+  document.getElementById('grModalTitle').textContent = `Editando: ${rule.name}`;
   document.getElementById('grFormHint').textContent =
     `Regla ${rule.id}. Los cambios se aplican al guardar -- la próxima acción planificada o despachada ya los ve.`;
   document.getElementById('grSubmitBtn').textContent = 'Guardar cambios';
-  document.getElementById('grCancelEditBtn').hidden = false;
-  document.getElementById('grCreateForm').scrollIntoView({behavior: 'smooth', block: 'start'});
+  openGuardrailModal();
 }
 
 function cancelEdit() {
   _editingRuleId = null;
   document.getElementById('grCreateForm').reset();
   onEffectChange();
-  document.getElementById('grFormTitle').textContent = 'Nueva regla';
+  document.getElementById('grModalTitle').textContent = 'Nueva regla';
   document.getElementById('grFormHint').textContent =
     'Una regla vacía (sin tipos de acción, categorías ni cuentas) coincide con cualquier acción.';
   document.getElementById('grSubmitBtn').textContent = 'Crear regla';
-  document.getElementById('grCancelEditBtn').hidden = true;
 }
 
 async function submitGuardrailForm(evt) {
@@ -414,7 +620,7 @@ async function submitGuardrailForm(evt) {
     const data = await r.json().catch(() => ({}));
     if (r.ok) {
       showMsg(`Regla "${data.name}" ${isEdit ? 'actualizada' : 'creada'}`, false);
-      cancelEdit();
+      closeGuardrailModal();
       loadGuardrails();
     } else {
       const verb = isEdit ? 'actualizando' : 'creando';
