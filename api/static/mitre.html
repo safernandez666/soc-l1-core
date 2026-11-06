@@ -23,39 +23,13 @@
 .plugin-group{margin-bottom:14px}
 .plugin-group-h{font-weight:600;font-size:13.5px;color:var(--color-gray-700);margin-bottom:6px}
 [data-theme="dark"] .plugin-group-h{color:var(--color-gray-200)}
-.mitre-matrix{display:flex;gap:10px;align-items:flex-start;width:max-content}
-.mitre-matrix-col{flex:0 0 210px;width:210px;display:flex;flex-direction:column;gap:4px}
-.mitre-matrix-col-h{font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;
-  color:var(--color-gray-600);background:var(--color-gray-100);border-radius:7px;padding:7px 9px;
-  margin-bottom:4px;text-align:center}
-[data-theme="dark"] .mitre-matrix-col-h{background:#ffffff12;color:var(--color-gray-300)}
-.mitre-matrix-cell{font-family:var(--font-mono);font-size:11px;line-height:1.35;padding:6px 8px;
-  border-radius:7px;border:1px solid var(--color-gray-200);background:var(--color-gray-50);
-  color:var(--color-gray-500);cursor:pointer}
-[data-theme="dark"] .mitre-matrix-cell{border-color:var(--color-gray-800);background:#ffffff08;color:var(--color-gray-400)}
-.mitre-matrix-cell:hover{border-color:var(--color-brand-500);}
-.mitre-matrix-cell.covered{background:var(--color-success-50);border-color:var(--color-success-200);
-  color:var(--color-success-700);font-weight:600}
-[data-theme="dark"] .mitre-matrix-cell.covered{background:#05603a33;border-color:#05603a;color:#6ce9a6}
-.mitre-matrix-col-empty{font-size:11px;color:var(--color-gray-400);padding:6px 8px;text-align:center}
-
-/* Matriz/Kanban toggle -- same shape as dashboard.html's period-switch/
-   period-btn, renamed for this page's own view switch. */
-.view-switch{display:inline-flex;border:1px solid var(--color-gray-200);border-radius:8px;overflow:hidden;margin-bottom:14px}
-[data-theme="dark"] .view-switch{border-color:var(--color-gray-800)}
-.view-btn{padding:6px 14px;font-size:12.5px;font-weight:600;background:var(--color-white);color:var(--color-gray-500);
-  border:none;border-right:1px solid var(--color-gray-200);cursor:pointer}
-.view-btn:last-child{border-right:none}
-[data-theme="dark"] .view-btn{background:var(--color-gray-dark);color:var(--color-gray-400);border-right-color:var(--color-gray-800)}
-.view-btn.active{background:var(--color-brand-500);color:#fff}
-.view-btn:hover:not(.active){background:var(--color-gray-50)}
-[data-theme="dark"] .view-btn:hover:not(.active){background:#ffffff0d}
-
-/* Kanban alternative view -- one column per tactic, static cards (no drag
-   handles, no add-card button). With 181 techniques across 14 tactics each
-   column scrolls vertically within a fixed height; the row of columns
-   scrolls horizontally instead of wrapping, the standard Kanban overflow
-   pattern. */
+/* Kanban: una columna por táctica, tarjetas estáticas (sin drag, sin
+   "agregar tarjeta"). Con 181 técnicas en 14 tácticas cada columna
+   scrollea vertical con altura fija; la fila de columnas scrollea
+   horizontal en vez de wrappear -- el patrón de overflow estándar de un
+   Kanban. Es la ÚNICA vista de esta página: la matriz heatmap que hubo
+   antes se sacó, el usuario la encontró redundante una vez que esta
+   vista ya existía. */
 .mitre-kanban{display:flex;gap:10px;align-items:flex-start;width:max-content}
 .mitre-kanban-col{flex:0 0 230px;width:230px;display:flex;flex-direction:column;
   border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);
@@ -156,24 +130,15 @@
   </div>
 
   <div class="section">
-    <h2>Matriz ATT&amp;CK</h2>
+    <h2>Técnicas por táctica</h2>
     <p>
       Una columna por táctica, con todas sus técnicas (<code>GET /mitre/matrix</code>).
-      Una técnica puede pertenecer a varias tácticas y aparece en cada una. En
-      <span style="color:var(--color-success-700);font-weight:600;">verde</span> las técnicas
-      cubiertas por algún plugin habilitado; en gris, las que no. Hacé clic en una técnica
-      para ver su sinopsis.
+      Una técnica puede pertenecer a varias tácticas y aparece en cada una. El punto
+      <span style="color:var(--color-success-700);font-weight:600;">verde</span> marca las técnicas
+      cubiertas por algún plugin habilitado. Hacé clic en una técnica para ver su sinopsis.
     </p>
 
-    <div class="view-switch" role="group" aria-label="Vista">
-      <button type="button" class="view-btn active" data-view="matrix" onclick="setView('matrix')">Matriz</button>
-      <button type="button" class="view-btn" data-view="kanban" onclick="setView('kanban')">Kanban</button>
-    </div>
-
-    <div id="mitreMatrixView" style="overflow-x:auto;">
-      <div id="mitreMatrix"><div class="loading">Cargando...</div></div>
-    </div>
-    <div id="mitreKanbanView" style="overflow-x:auto;display:none;">
+    <div id="mitreKanbanView" style="overflow-x:auto;">
       <div id="mitreKanban"><div class="loading">Cargando...</div></div>
     </div>
   </div>
@@ -244,15 +209,6 @@ function tacticLabel(slug) {
   return String(slug).replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
-function renderMatrixCell(tech, coveredSet) {
-  const covered = coveredSet.has(tech.id);
-  const label = `${tech.id} · ${tech.name}`;
-  const tactics = (tech.tactics || []).join(', ');
-  const tooltip = tactics ? `${tech.name} (${tactics})` : tech.name;
-  const cls = covered ? 'mitre-matrix-cell covered' : 'mitre-matrix-cell';
-  return `<div class="${cls}" title="${escapeHtml(tooltip)}" onclick="openTechniqueDetail('${escapeHtml(tech.id)}')">${escapeHtml(label)}</div>`;
-}
-
 // Lightweight Kanban card: id, name and a covered/not-covered dot, using
 // the exact same coveredSet the matrix view renders from. No drag handle,
 // no add-card affordance -- purely a static, clickable display.
@@ -268,7 +224,7 @@ function renderKanbanCard(tech, coveredSet) {
   </div>`;
 }
 
-// One column per tactic (same order as renderMatrix/TACTICS), each a static
+// One column per tactic (same order /mitre/matrix's "tactics" list gives), each a static
 // vertical list of cards -- a sub-technique (id contains ".") still gets its
 // own card under its own tactic, matching the matrix view's flat
 // per-tactic grouping (no nesting under the parent technique).
@@ -294,16 +250,6 @@ function renderKanban(matrix, coveredSet) {
   }
   html += '</div>';
   return html;
-}
-
-// Matriz/Kanban toggle -- both views are rendered up front from the same
-// data in loadCoverage(); switching is just a show/hide, no refetch.
-function setView(view) {
-  document.querySelectorAll('.view-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.view === view);
-  });
-  document.getElementById('mitreMatrixView').style.display = view === 'matrix' ? '' : 'none';
-  document.getElementById('mitreKanbanView').style.display = view === 'kanban' ? '' : 'none';
 }
 
 // Technique synopsis panel -- shown from either a Kanban card or a matrix
@@ -367,31 +313,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Renders one column per tactic with every technique that lists it under
-// its own "tactics" array -- a technique belonging to N tactics is rendered
-// in all N columns (no dedupe), matching how ATT&CK Navigator presents it.
-function renderMatrix(matrix, coveredSet) {
-  const tactics = matrix.tactics || [];
-  const techniques = matrix.techniques || [];
-  if (!tactics.length || !techniques.length) {
-    return '<div class="empty">Sin datos de matriz disponibles.</div>';
-  }
-  let html = '<div class="mitre-matrix">';
-  for (const tacticSlug of tactics) {
-    const techsForTactic = techniques
-      .filter(t => (t.tactics || []).includes(tacticSlug))
-      .sort((a, b) => a.id.localeCompare(b.id));
-    html += `<div class="mitre-matrix-col">
-      <div class="mitre-matrix-col-h">${escapeHtml(tacticLabel(tacticSlug))}</div>
-      ${techsForTactic.length
-        ? techsForTactic.map(t => renderMatrixCell(t, coveredSet)).join('')
-        : '<div class="mitre-matrix-col-empty">—</div>'}
-    </div>`;
-  }
-  html += '</div>';
-  return html;
-}
-
 function renderTechniqueTag(id) {
   const info = techniqueById[id];
   if (!info) {
@@ -405,14 +326,14 @@ function renderTechniqueTag(id) {
 
 async function loadCoverage() {
   const statsBox = document.getElementById('mitreStats');
-  const matrixBox = document.getElementById('mitreMatrix');
+  const kanbanBox = document.getElementById('mitreKanban');
   const byPluginBox = document.getElementById('mitreByPlugin');
   try {
     await loadMatrix();
     const r = await fetch('/mitre/coverage');
     if (!r.ok) {
       statsBox.innerHTML = '';
-      matrixBox.innerHTML = `<div class="error">Error cargando /mitre/coverage (HTTP ${r.status})</div>`;
+      kanbanBox.innerHTML = `<div class="error">Error cargando /mitre/coverage (HTTP ${r.status})</div>`;
       byPluginBox.innerHTML = '';
       return;
     }
@@ -430,12 +351,9 @@ async function loadCoverage() {
       <div class="mitre-stat"><div class="n">${Object.keys(byPlugin).length}</div><div class="l">Plugins habilitados que aportan cobertura</div></div>
     `;
 
-    const kanbanBox = document.getElementById('mitreKanban');
     if (mitreMatrixData) {
-      matrixBox.innerHTML = renderMatrix(mitreMatrixData, coveredSet);
       kanbanBox.innerHTML = renderKanban(mitreMatrixData, coveredSet);
     } else {
-      matrixBox.innerHTML = '<div class="error">No se pudo cargar /mitre/matrix.</div>';
       kanbanBox.innerHTML = '<div class="error">No se pudo cargar /mitre/matrix.</div>';
     }
 
@@ -455,7 +373,7 @@ async function loadCoverage() {
     }
   } catch (e) {
     statsBox.innerHTML = '';
-    matrixBox.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+    kanbanBox.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
     byPluginBox.innerHTML = '';
   }
 }
