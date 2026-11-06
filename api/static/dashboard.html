@@ -52,7 +52,6 @@
 [data-theme="dark"] .kpi-trend-new{background:#0353a433;color:var(--color-brand-300)}
 
 .dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
-.dash-updated{font-size:12px;color:var(--color-gray-400)}
 
 /* Period selector (Día / Semana / Mes) */
 .period-switch{display:inline-flex;border:1px solid var(--color-gray-200);border-radius:8px;overflow:hidden}
@@ -159,6 +158,9 @@
     </a>
   </nav>
   <div class="sidebar-spacer"></div>
+  <div class="sidebar-foot">
+    <button type="button" class="btn btn-secondary btn-sm" id="dashRefreshBtn" onclick="loadAll()" style="width:100%;">Actualizar</button>
+  </div>
 </aside>
 <div class="app-main">
 <div class="container">
@@ -166,14 +168,10 @@
   <div class="section">
     <div class="dash-head">
       <h2>Dashboard</h2>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div class="period-switch" role="group" aria-label="Período">
-          <button type="button" class="period-btn active" data-period="day" onclick="setPeriod('day')">Día</button>
-          <button type="button" class="period-btn" data-period="week" onclick="setPeriod('week')">Semana</button>
-          <button type="button" class="period-btn" data-period="month" onclick="setPeriod('month')">Mes</button>
-        </div>
-        <span class="dash-updated" id="dashUpdated"></span>
-        <button type="button" class="btn btn-secondary btn-sm" id="dashRefreshBtn" onclick="loadAll()">Actualizar</button>
+      <div class="period-switch" role="group" aria-label="Período">
+        <button type="button" class="period-btn active" data-period="day" onclick="setPeriod('day')">Día</button>
+        <button type="button" class="period-btn" data-period="week" onclick="setPeriod('week')">Semana</button>
+        <button type="button" class="period-btn" data-period="month" onclick="setPeriod('month')">Mes</button>
       </div>
     </div>
     <p>
@@ -293,7 +291,6 @@
 
 <script src="/static/sidebar.js"></script>
 <script>
-const PERIOD_LABEL = { day: 'hoy', week: 'esta semana', month: 'este mes' };
 const EVENT_TYPE_LABEL = {
   incident_created: 'creó el incidente',
   executor_action_dispatched: 'ejecutó una acción en',
@@ -385,7 +382,6 @@ async function loadKpis() {
       return;
     }
     const data = await r.json();
-    const periodLabel = PERIOD_LABEL[data.period] || PERIOD_LABEL.day;
 
     const actionsToday = data.actions_today || {total: 0, automated: 0, approved: 0};
     const mitre = data.mitre_coverage || {covered_count: 0, total: 0};
@@ -393,14 +389,14 @@ async function loadKpis() {
 
     let html = '';
     html += card(
-      `Alertas (${periodLabel})`,
+      'Alertas',
       escapeHtml(data.alerts_today ?? 0),
       trendBadge(trends.alerts_today)
     );
     html += card('Incidentes abiertos', escapeHtml(data.incidents_open ?? 0), '', 'Estado actual del sistema');
     html += card('Pendientes de tu aprobación', escapeHtml(data.pending_approval ?? 0));
     html += card(
-      `Acciones ejecutadas (${periodLabel})`,
+      'Acciones ejecutadas',
       escapeHtml(actionsToday.total ?? 0),
       trendBadge(trends.actions_today),
       `${escapeHtml(actionsToday.automated ?? 0)} automáticas / ${escapeHtml(actionsToday.approved ?? 0)} aprobadas`
@@ -419,12 +415,6 @@ async function loadKpis() {
     );
 
     grid.innerHTML = html;
-
-    const updatedEl = document.getElementById('dashUpdated');
-    if (data.generated_at) {
-      const dt = new Date(data.generated_at);
-      updatedEl.textContent = `Actualizado: ${dt.toLocaleTimeString()}`;
-    }
   } catch (e) {
     grid.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
   } finally {

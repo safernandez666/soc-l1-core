@@ -3,7 +3,14 @@
    <head> de cada página (clase nav-collapsed sobre <html>) para evitar parpadeo.
    Los botones los inyecta sidebar.js. */
 
-.sidebar { position: relative; }
+/* .sidebar ya es position:sticky (input.css) -- sticky arma el mismo
+   contexto de posicionamiento que relative para .nav-collapse-btn de
+   abajo, así que no hace falta declararlo acá. Esta regla ERA position:
+   relative, y pisaba el sticky con la misma especificidad por venir
+   después en el orden de carga (este archivo se linkea después de
+   tailwind.css en cada página) -- el sidebar quedaba alto-de-contenido
+   en vez de fijo a la ventana, y .sidebar-foot (el pie, ej. "Actualizar"
+   en dashboard.html) terminaba a miles de px de alto, invisible. */
 
 /* Botón para colapsar — dentro del sidebar, esquina superior derecha. */
 .nav-collapse-btn {

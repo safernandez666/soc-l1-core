@@ -135,8 +135,15 @@
   /* ---------- App shell / sidebar ---------- */
   .app-shell { @apply flex items-start min-h-[100dvh]; }
 
+  /* sticky + h-dvh, no self-stretch: self-stretch igualaba el alto del
+     sidebar al de .app-main, que en páginas largas (dashboard con todos
+     sus charts) puede ser varias pantallas -- un botón al pie del sidebar
+     (ver .sidebar-foot) quedaba a +2000px de alto, invisible sin scrollear
+     la página entera. Fijo a la altura de la ventana, con su propio
+     scroll si el menú no entra, el patrón estándar de cualquier admin
+     dashboard (incluida la referencia TailAdmin). */
   .sidebar {
-    @apply flex flex-col gap-5 w-[250px] shrink-0 self-stretch
+    @apply flex flex-col gap-5 w-[250px] shrink-0 sticky top-0 h-dvh overflow-y-auto
            bg-white border-r border-gray-200 px-4 py-5;
   }
   [data-theme="dark"] .sidebar { @apply bg-gray-dark border-gray-800; }
