@@ -1,19 +1,36 @@
-# Core runtime infra for local development: RabbitMQ (message broker), Redis
-# (cache), PostgreSQL (audit trail + runtime config). Agent services are added
-# in later tasks once the plugin system lands.
+# SOC L1 Core -- stack completo de producto.
+#
+#   cp .env.example .env     # completar credenciales y hosts
+#   docker compose up -d --build
+#
+# Seis servicios: tres de infraestructura (RabbitMQ, Redis, PostgreSQL) sin
+# puertos publicados al host, y tres de la plataforma construidos de UNA
+# imagen (ver Dockerfile): la API/panel, los agentes del pipeline y el
+# conector webhook de Wazuh. Solo la API y el conector publican puerto.
+#
+# Toda la configuración entra por variables de entorno (ver .env.example);
+# este archivo no contiene ningún host ni credencial real. Las URLs de
+# conexión internas se arman acá a partir de las contraseñas, así cada
+# secreto se escribe una sola vez en .env.
+#
+# Desarrollo local (solo infra, puertos en localhost): docker-compose.dev.yml.
+
+x-app-image: &app-image
+  image: soc-l1-core:${SOC_L1_VERSION:-0.1.0}
+  build: .
+
+x-core-env: &core-env
+  RABBITMQ_URL: amqp://${RABBITMQ_USER:-soc}:${RABBITMQ_PASSWORD:?Definí RABBITMQ_PASSWORD en .env}@rabbitmq:5672/soc-vhost
+  REDIS_URL: redis://redis:6379/0
+  POSTGRES_DSN: postgresql://soc:${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en .env}@postgres:5432/soc_audit
+
 services:
   rabbitmq:
     image: rabbitmq:3.12-management-alpine
-    container_name: soc-l1-rabbitmq
     hostname: rabbitmq
-    # Bound to localhost: agents reach the broker over the compose network;
-    # the host ports are for local admin only, not a public interface.
-    ports:
-      - "127.0.0.1:5672:5672"
-      - "127.0.0.1:15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: soc
-      RABBITMQ_DEFAULT_PASS: soc-password
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-soc}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Definí RABBITMQ_PASSWORD en .env}
       RABBITMQ_DEFAULT_VHOST: soc-vhost
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
@@ -22,48 +39,133 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - soc-l1-network
+    networks: [soc-l1]
     restart: unless-stopped
 
   redis:
     image: redis:7-alpine
-    container_name: soc-l1-redis
     hostname: redis
-    ports:
-      - "127.0.0.1:6379:6379"
+    command: redis-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-256mb} --maxmemory-policy allkeys-lru
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
-    networks:
-      - soc-l1-network
+    networks: [soc-l1]
     restart: unless-stopped
 
   postgres:
     image: postgres:15-alpine
-    container_name: soc-l1-postgres
     hostname: postgres
     environment:
       POSTGRES_USER: soc
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soc-audit-pass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en .env}
       POSTGRES_DB: soc_audit
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./migrations:/docker-entrypoint-initdb.d
-    ports:
-      - "127.0.0.1:5432:5432"
+      # Se ejecuta SOLO al crear el volumen por primera vez (comportamiento
+      # de la imagen oficial); no es un runner de migraciones.
+      - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U soc -d soc_audit"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - soc-l1-network
+    networks: [soc-l1]
+    restart: unless-stopped
+
+  # API + panel web. Único punto de entrada para los operadores.
+  soar-api:
+    <<: *app-image
+    command: api
+    environment:
+      <<: *core-env
+      SOC_L1_API_KEY: ${SOC_L1_API_KEY:-}
+      AUTH_MODE: ${AUTH_MODE:-basic}
+      UI_AUTH_USERNAME: ${UI_AUTH_USERNAME:-}
+      UI_AUTH_PASSWORD: ${UI_AUTH_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-}
+      OIDC_AUTHORIZE_URL: ${OIDC_AUTHORIZE_URL:-}
+      OIDC_TOKEN_URL: ${OIDC_TOKEN_URL:-}
+      OIDC_TENANT_ID: ${OIDC_TENANT_ID:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-}
+      OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-}
+      OIDC_GROUP_ADMINS: ${OIDC_GROUP_ADMINS:-}
+      OIDC_GROUP_READONLY: ${OIDC_GROUP_READONLY:-}
+    ports:
+      - "${API_BIND:-0.0.0.0}:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    networks: [soc-l1]
+    restart: unless-stopped
+
+  # Webhook que recibe las alertas del manager de Wazuh (firma HMAC obligatoria).
+  wazuh-connector:
+    <<: *app-image
+    command: wazuh-connector
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-soc}:${RABBITMQ_PASSWORD:?Definí RABBITMQ_PASSWORD en .env}@rabbitmq:5672/soc-vhost
+      WAZUH_WEBHOOK_SECRET: ${WAZUH_WEBHOOK_SECRET:?Definí WAZUH_WEBHOOK_SECRET en .env}
+    ports:
+      - "${CONNECTOR_BIND:-0.0.0.0}:${CONNECTOR_PORT:-8001}:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+    networks: [soc-l1]
+    restart: unless-stopped
+
+  # Los cuatro agentes del pipeline (triage, enrichment, narrator, executor)
+  # en un solo proceso. Sin puerto: habla con el resto por RabbitMQ/Redis.
+  agents:
+    <<: *app-image
+    command: agents
+    environment:
+      <<: *core-env
+      DRY_RUN: ${DRY_RUN:-true}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      WAZUH_API_URL: ${WAZUH_API_URL:-}
+      WAZUH_API_USER: ${WAZUH_API_USER:-}
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+      WAZUH_API_VERIFY_SSL: ${WAZUH_API_VERIFY_SSL:-true}
+      WAZUH_AR_BLOCK_AGENTS: ${WAZUH_AR_BLOCK_AGENTS:-000}
+      WAZUH_AR_ISOLATE_COMMAND: ${WAZUH_AR_ISOLATE_COMMAND:-}
+      WAZUH_INDEXER_URL: ${WAZUH_INDEXER_URL:-}
+      WAZUH_INDEXER_USER: ${WAZUH_INDEXER_USER:-}
+      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      WAZUH_INDEXER_VERIFY_SSL: ${WAZUH_INDEXER_VERIFY_SSL:-true}
+      LDAP_HOST: ${LDAP_HOST:-}
+      LDAP_PORT: ${LDAP_PORT:-389}
+      LDAP_BIND_DN: ${LDAP_BIND_DN:-}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+      LDAP_BASE_DN: ${LDAP_BASE_DN:-}
+      LDAP_USE_STARTTLS: ${LDAP_USE_STARTTLS:-true}
+      LDAP_VALIDATE_TLS: ${LDAP_VALIDATE_TLS:-true}
+      LDAP_TIMEOUT: ${LDAP_TIMEOUT:-10}
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    networks: [soc-l1]
     restart: unless-stopped
 
 volumes:
@@ -72,5 +174,5 @@ volumes:
   postgres_data:
 
 networks:
-  soc-l1-network:
+  soc-l1:
     driver: bridge

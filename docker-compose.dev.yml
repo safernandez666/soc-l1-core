@@ -1,0 +1,80 @@
+# Infraestructura sola para desarrollo local: RabbitMQ, Redis y PostgreSQL con
+# puertos publicados en localhost. La API, los agentes y el conector se corren
+# desde el venv (uvicorn api.main:app, python -m agents.runner, ...).
+#
+#   docker compose -f docker-compose.dev.yml up -d
+#
+# El stack completo de producto (con la imagen soc-l1-core) es docker-compose.yml.
+services:
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    container_name: soc-l1-rabbitmq
+    hostname: rabbitmq
+    # Bound to localhost: agents reach the broker over the compose network;
+    # the host ports are for local admin only, not a public interface.
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: soc
+      RABBITMQ_DEFAULT_PASS: soc-password
+      RABBITMQ_DEFAULT_VHOST: soc-vhost
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - soc-l1-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: soc-l1-redis
+    hostname: redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - soc-l1-network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: soc-l1-postgres
+    hostname: postgres
+    environment:
+      POSTGRES_USER: soc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soc-audit-pass}
+      POSTGRES_DB: soc_audit
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soc -d soc_audit"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - soc-l1-network
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+  redis_data:
+  postgres_data:
+
+networks:
+  soc-l1-network:
+    driver: bridge
