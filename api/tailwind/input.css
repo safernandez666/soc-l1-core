@@ -1,170 +1,214 @@
 /* ===========================================================================
  * SOC L1 — hoja de estilos Tailwind v4 (compilada a /static/tailwind.css)
- * Look basado en TailAdmin (https://tailadmin.com, MIT). Define las clases
- * semánticas que usa la app (sidebar, .section, .btn, .toggle-switch, .tag,
- * .status-*, etc.) con la estética TailAdmin. Genérico: sin branding de
- * ningún cliente (un único tema SOC L1, sin selector de marca).
+ * Layout basado en TailAdmin "layout-three" (https://tailadmin.com, MIT):
+ * sidebar ancho estilo docs con navegación agrupada, topbar con buscador
+ * largo. Define las clases semánticas que usa la app (sidebar, .section,
+ * .btn, .toggle-switch, .tag, .status-*, etc.).
+ *
+ * Tema ÚNICO oscuro. Antes había claro/oscuro con toggle; el usuario pidió
+ * esta paleta (fondo casi negro) como único modo y se eliminó el toggle.
+ * Cada página fija <html data-theme="dark"> de forma estática, así todas
+ * las reglas [data-theme="dark"] (en este archivo y en los <style> de cada
+ * página, ya verificadas en WCAG) quedan siempre activas sin reescribirlas.
+ * Las reglas "claras" que quedan abajo son el valor base que esas
+ * sobreescriben; se conservan para no abrir regresiones en una pasada
+ * enorme -- limpiarlas es una tarea aparte.
  *
  * Compilar:  npx @tailwindcss/cli@4 -i input.css -o ../static/tailwind.css --minify
  * =========================================================================== */
 @import "tailwindcss";
 
-/* Outfit (la tipografía de TailAdmin/Tailwind) vendorizada localmente para
- * funcionar sin internet. Variable: un único archivo cubre los pesos 100-900. */
+/* Inter / JetBrains Mono vendorizadas localmente (fontsource-variable, OFL)
+ * para funcionar sin internet, igual que antes Outfit. Variables: un archivo
+ * por subset cubre todos los pesos. */
 @font-face {
-  font-family: "Outfit";
+  font-family: "Inter";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/static/assets/fonts/outfit-latin.woff2") format("woff2");
+  src: url("/static/assets/fonts/inter-latin-wght-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
     U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Outfit";
+  font-family: "Inter";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/static/assets/fonts/outfit-latinext.woff2") format("woff2");
+  src: url("/static/assets/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("/static/assets/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("/static/assets/fonts/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
     U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
     U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* El toggle de tema setea html[data-theme="dark"] (no la clase .dark de TW),
- * así que enganchamos el variant dark a ese atributo. */
+/* Las páginas fijan html[data-theme="dark"]; el variant dark de TW se engancha
+ * a ese atributo (no a la clase .dark). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Escanear los HTML servidos para incluir las utilidades usadas sueltas. */
 @source "../static/*.html";
 
-/* ---- Tokens de diseño TailAdmin ---------------------------------------- */
+/* ---- Tokens de diseño ------------------------------------------------- */
 @theme {
-  --font-sans: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
 
   /* ---------------------------------------------------------------------
-   * Paleta única (https://coolors.co/palette/0466c8-...-979dac), pedida tal
-   * cual por el usuario para TODO el panel -- marca, grises Y estado
-   * (éxito/error/advertencia), a propósito sin verde/rojo/ámbar. Diez
-   * anchors, oscuro a claro: 0466c8 0353a4 023e7d 002855 001845 001233
-   * (rampa azul saturada) + 33415c 5c677d 7d8597 979dac (rampa gris-azulada
-   * desaturada). Todo lo de abajo deriva de esos diez hex, sólidos o con
-   * alpha -- ningún color nuevo. Única excepción: el fondo en modo claro
-   * se mantiene blanco/casi blanco (pedido explícito), así que gray-25/50/100
-   * son la paleta a muy baja opacidad sobre blanco, no grises TailAdmin
-   * genéricos.
+   * Paleta pedida por el usuario, literal:
+   *   --color-soc-bg     #020617   fondo de página
+   *   --color-soc-panel  #0F172A   tarjetas / sidebar / topbar
+   *   --color-soc-accent #22D3EE   acento (links, nav activa, botón primario)
+   *   --color-soc-text   #F1F5F9   texto principal
+   *   --color-soc-muted  #94A3B8   texto secundario / labels
+   * Esos cinco hex son exactamente slate-950/900/100/400 y cyan-400 de
+   * Tailwind, así que los demás escalones de gray-N y brand-N (que toda la
+   * app ya referencia por nombre) se completan con la escala slate y cyan
+   * REAL de Tailwind -- ningún tono inventado, y los cinco pedidos caen en
+   * su escalón exacto (gray-950/900/100/400, brand-400).
    *
-   * Con un solo matiz, un ramp no alcanza para que éxito/advertencia/error
-   * se lean en los DOS temas con la misma lógica: en claro, "más oscuro =
-   * más grave" funciona (fondo claro, máximo contraste en 001233). En
-   * oscuro esa misma regla volvería invisible el color contra un fondo ya
-   * oscuro, así que ahí se invierte a "más saturado/vívido = más grave"
-   * (ver el bloque [data-theme="dark"] más abajo). Es la mejor aproximación
-   * posible sin usar más que estos diez tonos -- la distinción success/
-   * warning/error ya no es por matiz, sólo por intensidad.
+   * Semántica de gray-* en un tema que SÓLO es oscuro:
+   *   25-200  washes de texto a baja opacidad (tintes de tarjeta, bordes
+   *           suaves, hover) -- antes eran washes sobre blanco
+   *   300     texto secundario legible (slate-300)
+   *   400/500 texto apagado = soc-muted
+   *   600     texto en reglas sin variante dark (.tag) -> claro
+   *   700/800 superficies/bordes intermedios (slate-700/800)
+   *   900     panel = soc-panel;  950 = fondo = soc-bg;  dark = panel
+   *
+   * Severidad (success/warning/error): se MANTIENEN los tonos navy de la
+   * paleta anterior, pedido explícito del usuario -- esta paleta no trae
+   * colores de estado y derivar todo del cyan borraría la distinción entre
+   * estados. Siguen la regla "más saturado/vívido = más grave" del tema
+   * oscuro (ver el bloque [data-theme="dark"] al final).
    * --------------------------------------------------------------------- */
+  --color-soc-bg: #020617;
+  --color-soc-panel: #0f172a;
+  --color-soc-accent: #22d3ee;
+  --color-soc-text: #f1f5f9;
+  --color-soc-muted: #94a3b8;
 
-  /* Marca -- 500 es el ancla (0466c8), 600-950 bajan por la rampa saturada,
-     25-400 son el mismo 500 a distinta opacidad (no hay nada "más claro
-     que 500" en la paleta; sólo se puede aclarar con alpha). */
-  --color-brand-25:  #0466c80f; --color-brand-50:  #0466c81a; --color-brand-100: #0466c829;
-  --color-brand-200: #0466c847; --color-brand-300: #0466c873; --color-brand-400: #0353a4;
-  --color-brand-500: #0466c8;   --color-brand-600: #0353a4;   --color-brand-700: #023e7d;
-  --color-brand-800: #002855;   --color-brand-900: #001845;   --color-brand-950: #001233;
+  /* Marca = cyan de Tailwind. 25-200 son el acento con alpha (tintes de
+     fondo: nav activa, chips); 300+ sólidos. 400 es el acento pedido. */
+  --color-brand-25:  #22d3ee0f; --color-brand-50:  #22d3ee1a; --color-brand-100: #22d3ee29;
+  --color-brand-200: #22d3ee47; --color-brand-300: #67e8f9;   --color-brand-400: #22d3ee;
+  --color-brand-500: #06b6d4;   --color-brand-600: #0891b2;   --color-brand-700: #0e7490;
+  --color-brand-800: #155e75;   --color-brand-900: #164e63;   --color-brand-950: #083344;
 
-  /* Grises -- 25-100 son la paleta a muy baja opacidad sobre el fondo
-     blanco del tema claro (no blanco "genérico"); 300-500 son la rampa
-     gris-azulada desaturada tal cual; 600-950 son la rampa saturada oscura
-     (textos fuertes/títulos en claro leen casi-negro-azulado, coherente). */
-  --color-gray-25:  #979dac0d; --color-gray-50:  #979dac17; --color-gray-100: #979dac29;
-  --color-gray-200: #979dac47; --color-gray-300: #7d8597;   --color-gray-400: #5c677d;
-  --color-gray-500: #33415c;   --color-gray-600: #002855;   --color-gray-700: #001845;
-  --color-gray-800: #001233;   --color-gray-900: #001233;   --color-gray-950: #001233;
-  --color-gray-dark: #001845;
+  --color-gray-25:  #f1f5f908; --color-gray-50:  #f1f5f90d; --color-gray-100: #f1f5f914;
+  --color-gray-200: #f1f5f91f; --color-gray-300: #cbd5e1;   --color-gray-400: #94a3b8;
+  --color-gray-500: #94a3b8;   --color-gray-600: #cbd5e1;   --color-gray-700: #334155;
+  --color-gray-800: #1e293b;   --color-gray-900: #0f172a;   --color-gray-950: #020617;
+  --color-gray-dark: #0f172a;
 
-  /* Éxito -- 500 es el mismo azul de marca (0466c8): "positivo" lee como
-     el acento más vívido/activo en los dos temas, sin override de dark. */
+  /* Éxito -- 500 = el azul vívido de la paleta navy anterior. */
   --color-success-25:  #0466c80d; --color-success-50:  #0466c81a; --color-success-100: #0466c829;
   --color-success-200: #0466c847; --color-success-300: #7d8597;   --color-success-400: #0353a4;
   --color-success-500: #0466c8;   --color-success-600: #0353a4;   --color-success-700: #023e7d;
   --color-success-800: #002855;   --color-success-900: #001845;   --color-success-950: #001233;
 
-  /* Error -- 700 es el ancla en claro (001233, el más oscuro/grave contra
-     fondo pálido); 300 es el ancla en oscuro (0466c8, el más vívido contra
-     fondo navy) -- ver [data-theme="dark"] para el resto de los overrides. */
+  /* Error -- los valores efectivos los fija el bloque [data-theme="dark"]. */
   --color-error-25:  #0012330d; --color-error-50:  #0012331a; --color-error-100: #00123329;
   --color-error-200: #00123347; --color-error-300: #0466c8;   --color-error-400: #023e7d;
   --color-error-500: #001233;   --color-error-600: #001845;   --color-error-700: #001233;
   --color-error-800: #001233;   --color-error-900: #001233;   --color-error-950: #001233;
 
-  /* Advertencia -- entre éxito (más vívido) y error (más oscuro/grave):
-     ancla en 002855, un paso más oscuro que la marca pero lejos del casi-
-     negro de error. */
+  /* Advertencia -- ídem. */
   --color-warning-25:  #0028550d; --color-warning-50:  #0028551a; --color-warning-100: #00285529;
   --color-warning-200: #00285547; --color-warning-300: #023e7d;   --color-warning-400: #5c677d;
   --color-warning-500: #002855;   --color-warning-600: #001845;   --color-warning-700: #001233;
   --color-warning-800: #001233;   --color-warning-900: #001233;   --color-warning-950: #001233;
 
-  /* Tipografía TailAdmin */
+  /* Tipografía */
   --text-theme-xs: 12px; --text-theme-sm: 14px; --text-theme-xl: 20px;
 
-  /* Sombras TailAdmin */
-  --shadow-theme-xs: 0px 1px 2px 0px rgba(16,24,40,0.05);
-  --shadow-theme-sm: 0px 1px 3px 0px rgba(16,24,40,0.1), 0px 1px 2px 0px rgba(16,24,40,0.06);
-  --shadow-theme-md: 0px 4px 8px -2px rgba(16,24,40,0.1), 0px 2px 4px -2px rgba(16,24,40,0.06);
-  --shadow-theme-lg: 0px 12px 16px -4px rgba(16,24,40,0.08), 0px 4px 6px -2px rgba(16,24,40,0.03);
-  --shadow-focus-ring: 0px 0px 0px 4px rgba(4,102,200,0.12);
+  /* Sombras -- sobre fondo casi negro las sombras suaves de TailAdmin no se
+     ven; se dejan por compatibilidad de clases, con alpha más alto. */
+  --shadow-theme-xs: 0px 1px 2px 0px rgba(0,0,0,0.25);
+  --shadow-theme-sm: 0px 1px 3px 0px rgba(0,0,0,0.35), 0px 1px 2px 0px rgba(0,0,0,0.25);
+  --shadow-theme-md: 0px 4px 8px -2px rgba(0,0,0,0.4), 0px 2px 4px -2px rgba(0,0,0,0.3);
+  --shadow-theme-lg: 0px 12px 16px -4px rgba(0,0,0,0.45), 0px 4px 6px -2px rgba(0,0,0,0.3);
+  --shadow-focus-ring: 0px 0px 0px 4px rgba(34,211,238,0.22);
 }
 
 /* ---- Base -------------------------------------------------------------- */
 @layer base {
   * { box-sizing: border-box; }
   body {
-    @apply bg-gray-50 font-sans text-[14px] text-gray-700 antialiased;
+    @apply bg-gray-950 font-sans text-[14px] text-gray-300 antialiased;
   }
-  [data-theme="dark"] body { @apply bg-gray-900 text-gray-300; }
+  [data-theme="dark"] body { @apply bg-gray-950 text-gray-300; }
   code { @apply font-mono; }
-  a { @apply text-brand-500; }
+  a { @apply text-brand-400; }
 }
 
 /* ---- Componentes: shell + clases que usa la app ------------------------ */
 @layer components {
 
-  /* ---------- App shell / sidebar ---------- */
+  /* ---------- App shell / sidebar (layout-three) ---------- */
   .app-shell { @apply flex items-start min-h-[100dvh]; }
 
   /* sticky + h-dvh, no self-stretch: self-stretch igualaba el alto del
-     sidebar al de .app-main, que en páginas largas (dashboard con todos
-     sus charts) puede ser varias pantallas -- un botón al pie del sidebar
-     (ver .sidebar-foot) quedaba a +2000px de alto, invisible sin scrollear
-     la página entera. Fijo a la altura de la ventana, con su propio
-     scroll si el menú no entra, el patrón estándar de cualquier admin
-     dashboard (incluida la referencia TailAdmin). */
+     sidebar al de .app-main, que en páginas largas puede ser varias
+     pantallas -- un botón al pie del sidebar (ver .sidebar-foot) quedaba
+     invisible sin scrollear la página entera. Fijo a la altura de la
+     ventana, con su propio scroll si el menú no entra. */
   .sidebar {
-    @apply flex flex-col gap-5 w-[250px] shrink-0 sticky top-0 h-dvh overflow-y-auto
-           bg-white border-r border-gray-200 px-4 py-5;
+    @apply flex flex-col gap-6 w-[280px] shrink-0 sticky top-0 h-dvh overflow-y-auto
+           bg-gray-dark border-r border-gray-800 px-5 py-6;
   }
   [data-theme="dark"] .sidebar { @apply bg-gray-dark border-gray-800; }
 
+  /* Bloque de marca estilo layout-three: logo + nombre + versión debajo. */
+  .brand-block { @apply flex items-center gap-3 px-2 pr-10; }
+  /* El SVG del escudo trae fondo blanco pegado: redondeado se lee como un
+     tile de app, no como un cuadrado blanco suelto sobre el panel oscuro. */
+  .brand-block .shield { @apply w-9 h-9 shrink-0 rounded-lg; }
   .brand-platform {
-    @apply inline-flex items-center gap-2.5 px-2 text-[17px] font-medium
-           tracking-tight text-gray-800 whitespace-nowrap;
+    @apply inline-flex items-center gap-2.5 text-[17px] font-medium
+           tracking-tight text-white whitespace-nowrap;
   }
   [data-theme="dark"] .brand-platform { @apply text-white; }
-  .brand-platform .shield { @apply w-7 h-7 shrink-0; }
+  /* login.html sigue poniendo el escudo DENTRO de .brand-platform (no usa
+     .brand-block); sin este tamaño el SVG se dibuja a su ancho intrínseco. */
+  .brand-platform .shield { @apply w-7 h-7 shrink-0 rounded-md; }
   .brand-platform b { @apply font-bold; }
   .brand-platform span { @apply font-medium; }
+  .brand-version { @apply block text-[12px] text-gray-400 font-mono mt-0.5; }
 
   .side-nav { @apply flex flex-col gap-1; }
+  /* Encabezados de grupo (layout-three agrupa la navegación por secciones). */
+  .side-nav-h {
+    @apply text-[11px] font-semibold tracking-wider uppercase text-gray-500
+           px-3 pt-4 pb-1.5 first:pt-0;
+  }
   .side-nav a {
     @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium
-           text-gray-600 no-underline transition-colors;
+           text-gray-400 no-underline transition-colors;
   }
   .side-nav a svg { @apply w-5 h-5 shrink-0 opacity-90; }
-  .side-nav a:hover { @apply bg-gray-100 text-gray-900; }
-  .side-nav a.active { @apply bg-brand-50 text-brand-600; }
+  .side-nav a:hover { @apply bg-white/5 text-white; }
+  .side-nav a.active { @apply bg-brand-500/15 text-brand-400; }
   .side-nav a.active svg { @apply opacity-100; }
   [data-theme="dark"] .side-nav a { @apply text-gray-400; }
   [data-theme="dark"] .side-nav a:hover { @apply bg-white/5 text-white; }
@@ -172,17 +216,17 @@
 
   .sidebar-spacer { @apply flex-1 min-h-4; }
 
-  .side-status { @apply flex flex-col gap-1 border-t border-gray-200 pt-4; }
+  .side-status { @apply flex flex-col gap-1 border-t border-gray-800 pt-4; }
   [data-theme="dark"] .side-status { @apply border-gray-800; }
   .side-status-h {
     @apply text-[10.5px] font-bold tracking-wider uppercase text-gray-400;
   }
   .build-version { @apply text-[11px] text-gray-400 mt-0.5; }
   .build-version code { @apply font-mono text-gray-500 tabular-nums; }
-  .sidebar .live { @apply flex items-center gap-2 text-gray-600 font-semibold; }
+  .sidebar .live { @apply flex items-center gap-2 text-gray-300 font-semibold; }
   .sidebar .live-updated { @apply text-gray-400 tabular-nums; }
 
-  /* Punto "en vivo" + estados (pausado/desactualizado), antes en soar.css. */
+  /* Punto "en vivo" + estados (pausado/desactualizado). */
   .live-dot {
     @apply inline-block w-2 h-2 rounded-full bg-success-500;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success-500) 22%, transparent);
@@ -192,80 +236,63 @@
   .live.is-stale  .live-dot { @apply bg-error-500; animation: none; }
   @keyframes soar-pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
 
-  /* Acciones pausar/refrescar del side-status. */
   .status-actions { @apply flex gap-1.5 mt-2 flex-wrap; }
   .icon-btn {
     @apply inline-flex items-center gap-1.5 text-[11.5px] font-medium px-2.5 py-1.5
-           rounded-lg border border-gray-200 bg-white text-gray-600 cursor-pointer transition;
+           rounded-lg border border-gray-800 bg-transparent text-gray-300 cursor-pointer transition;
   }
   .icon-btn svg { @apply w-3.5 h-3.5; }
-  .icon-btn:hover { @apply bg-gray-50 text-gray-800; }
+  .icon-btn:hover { @apply text-white; background: #ffffff0a; }
   .icon-btn.is-spinning svg { animation: soar-spin .8s linear infinite; }
   @keyframes soar-spin { to { transform: rotate(360deg); } }
   [data-theme="dark"] .icon-btn { @apply bg-transparent border-gray-800 text-gray-300; }
   [data-theme="dark"] .icon-btn:hover { @apply text-white; background: #ffffff0a; }
 
-  .sidebar-foot { @apply flex items-center gap-2 border-t border-gray-200 pt-4; }
+  .sidebar-foot { @apply flex items-center gap-2 border-t border-gray-800 pt-4; }
   [data-theme="dark"] .sidebar-foot { @apply border-gray-800; }
   .sidebar-foot .nav-exit { @apply flex-1; }
 
-  .theme-toggle {
-    @apply inline-flex items-center justify-center w-9 h-9 shrink-0 cursor-pointer
-           rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors;
-  }
-  .theme-toggle:hover { @apply bg-gray-100 text-gray-700; }
-  .theme-toggle svg { @apply w-[18px] h-[18px]; }
-  .theme-toggle .icon-sun { @apply hidden; }
-  .theme-toggle .icon-moon { @apply block; }
-  [data-theme="dark"] .theme-toggle { @apply border-gray-700 bg-gray-800 text-gray-400; }
-  [data-theme="dark"] .theme-toggle:hover { @apply bg-gray-700 text-white; }
-  [data-theme="dark"] .theme-toggle .icon-sun { @apply block; }
-  [data-theme="dark"] .theme-toggle .icon-moon { @apply hidden; }
-
   .nav-exit {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200
-           bg-white px-3 py-2 text-[13px] font-medium text-gray-600 cursor-pointer transition-colors;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-700
+           bg-gray-800 px-3 py-2 text-[13px] font-medium text-gray-300 cursor-pointer transition-colors;
   }
-  .nav-exit:hover { @apply border-error-200 bg-error-50 text-error-600; }
+  .nav-exit:hover { @apply border-error-500/30 bg-error-500/15 text-error-300; }
   .nav-exit svg { @apply w-4 h-4 shrink-0; }
   [data-theme="dark"] .nav-exit { @apply border-gray-700 bg-gray-800 text-gray-300; }
 
   .app-main { @apply flex-1 min-w-0 flex flex-col; }
   .app-main .container { @apply flex-1 w-full; }
-  .container { @apply max-w-[1200px] mx-auto px-8 py-6; }
+  /* layout-three usa todo el ancho disponible (sin max-width centrado). */
+  .container { @apply max-w-[1400px] mx-auto px-8 py-6; }
 
-  /* Header clásico (páginas sin shell, ej: notifications viejas) */
+  /* Header clásico (páginas sin shell) */
   .header {
-    @apply flex justify-between items-center bg-white border-b border-gray-200 px-8 py-5;
+    @apply flex justify-between items-center bg-gray-dark border-b border-gray-800 px-8 py-5;
   }
   [data-theme="dark"] .header { @apply bg-gray-dark border-gray-800; }
-  .header h1 { @apply flex items-center gap-2.5 text-[20px] font-semibold text-gray-800; }
+  .header h1 { @apply flex items-center gap-2.5 text-[20px] font-semibold text-white; }
   [data-theme="dark"] .header h1 { @apply text-white; }
   .header .subtitle { @apply text-[13px] text-gray-500 mt-1; }
-  .header nav a { @apply ml-5 text-[13px] text-gray-500 no-underline hover:text-gray-800; }
+  .header nav a { @apply ml-5 text-[13px] text-gray-500 no-underline hover:text-white; }
 
   /* ---------- Card / section ---------- */
   .section {
-    @apply bg-white rounded-2xl border border-gray-200 p-6 mb-5 shadow-theme-xs;
+    @apply bg-gray-dark rounded-2xl border border-gray-800 p-6 mb-5 shadow-theme-xs;
   }
   [data-theme="dark"] .section { @apply bg-gray-dark border-gray-800; }
-  .section h2 { @apply text-[18px] font-semibold text-gray-800 mb-1; }
+  .section h2 { @apply text-[18px] font-semibold text-white mb-1; }
   [data-theme="dark"] .section h2 { @apply text-white; }
-  .section h3 { @apply text-[15px] font-semibold text-gray-800; }
-  /* text-white, not text-gray-100: gray-100 is an alpha wash meant to tint
-     over a WHITE background (see .tag, which relies on that same variable
-     staying translucent as a dark-mode background) -- reading it as solid
-     text against a dark card computed to ~1.27:1, far under WCAG AA. */
+  .section h3 { @apply text-[15px] font-semibold text-white; }
   [data-theme="dark"] .section h3 { @apply text-white; }
   .section p { @apply text-[13px] text-gray-500 mb-4; }
 
   /* ---------- Tablas ---------- */
   table { @apply w-full border-collapse text-[13px]; }
-  th, td { @apply text-left px-3 py-2.5 border-b border-gray-100; }
+  th, td { @apply text-left px-3 py-2.5 border-b border-gray-800; }
   th {
-    @apply bg-gray-50 text-[12px] font-semibold uppercase tracking-wide text-gray-500;
+    @apply bg-white/5 text-[12px] font-semibold uppercase tracking-wide text-gray-400;
   }
-  tr:hover { @apply bg-gray-50; }
+  tr:hover { @apply bg-white/5; }
   [data-theme="dark"] th { @apply bg-white/5 text-gray-400; }
   [data-theme="dark"] td { @apply border-gray-800; }
   [data-theme="dark"] tr:hover { @apply bg-white/5; }
@@ -275,43 +302,37 @@
     @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2.5
            text-[13px] font-medium no-underline cursor-pointer border-0 transition-colors;
   }
-  .btn-primary { @apply bg-brand-500 text-white hover:bg-brand-600; }
-  /* Acciones destructivas: antes bg-error-500 (en este tema, literalmente
-     el mismo hex que gray-800/900/950 -- el mismo "rojo" de la paleta
-     TailAdmin era lo único que las distinguía de cualquier botón oscuro, y
-     esa paleta ya no existe). Reservar un anchor saturado sólo para esto
-     chocaría con brand-500 (ya es el acento primario en todos lados), así
-     que la señal pasa a ser de FORMA en vez de matiz: fondo pálido +
-     borde, el mismo lenguaje visual que .prio-tag.critical/.tag-blacklist
-     ya usan para "esto es grave" en esta misma paleta -- no un patrón
-     nuevo, uno reusado. */
-  .btn-danger { @apply bg-error-50 text-error-700 border border-error-200 hover:bg-error-100; }
+  /* Texto OSCURO sobre cyan: blanco sobre #22d3ee da ~1.9:1 (ilegible);
+     slate-950 sobre #22d3ee da ~10:1. Es el par estándar de los temas
+     oscuros con acento cyan. */
+  .btn-primary { @apply bg-brand-400 text-gray-950 hover:bg-brand-300; }
+  /* Acciones destructivas: la señal es de FORMA (fondo pálido + borde), no
+     de matiz -- la paleta de severidad no tiene rojo (ver tokens). */
+  .btn-danger { @apply bg-error-500/15 text-error-300 border border-error-500/30 hover:bg-error-500/25; }
   [data-theme="dark"] .btn-danger { @apply bg-error-500/15 text-error-300 border-error-500/30 hover:bg-error-500/25; }
   .btn-secondary {
-    @apply bg-white text-gray-700 border border-gray-300 hover:bg-gray-50;
+    @apply bg-gray-800 text-gray-300 border border-gray-700 hover:bg-gray-700;
   }
   .btn-secondary:disabled { @apply opacity-60 cursor-progress; }
   [data-theme="dark"] .btn-secondary { @apply bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700; }
   .btn-success { @apply bg-success-500 text-white hover:bg-success-600; }
-  /* Ghost: gris suave SIEMPRE visible en light (fondo gris-100 + texto gris-700,
-   * no transparente) — evita botones "invisibles" sobre fondo claro. */
-  .btn-ghost { @apply bg-gray-100 text-gray-700 hover:bg-gray-200; }
+  .btn-ghost { @apply bg-gray-800 text-gray-300 hover:bg-gray-700; }
   [data-theme="dark"] .btn-ghost { @apply bg-gray-800 text-gray-300 hover:bg-gray-700; }
   .btn-sm { @apply px-3 py-1.5 text-[12px]; }
 
-  /* ---------- Toggle switch (checkbox estilizado: necesita CSS plano) ---------- */
+  /* ---------- Toggle switch ---------- */
   .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
   .toggle-switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute; cursor: pointer; inset: 0;
-    background-color: var(--color-gray-300); border-radius: 9999px; transition: .25s;
+    background-color: var(--color-gray-700); border-radius: 9999px; transition: .25s;
   }
   .slider::before {
     position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
     background-color: #fff; border-radius: 9999px; transition: .25s;
-    box-shadow: 0 1px 2px rgba(16,24,40,0.2);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4);
   }
-  .toggle-switch input:checked + .slider { background-color: var(--color-brand-500); }
+  .toggle-switch input:checked + .slider { background-color: var(--color-brand-400); }
   .toggle-switch input:checked + .slider::before { transform: translateX(20px); }
   .toggle-switch input:focus-visible + .slider { box-shadow: var(--shadow-focus-ring); }
   [data-theme="dark"] .slider { background-color: var(--color-gray-700); }
@@ -319,42 +340,36 @@
   /* ---------- Form rows ---------- */
   .form-row { @apply flex flex-wrap gap-3 mb-3 items-end; }
   .form-row label { @apply block mb-1 text-[12px] font-medium text-gray-500; }
-  /* w-full: without an explicit width, an input/select sits at the
-     browser's native default width regardless of how wide its flex-parent
-     wrapper is (e.g. guardrails.html's inline min-width:260px on the field
-     wrapper) -- a long value like "No tocar cuentas privilegiadas" renders
-     clipped even though the wrapper has plenty of room. */
+  /* w-full: sin ancho explícito un input/select queda al ancho nativo del
+     navegador aunque su wrapper flex sea más ancho. Fondo = soc-bg (más
+     oscuro que la tarjeta) para que el campo se lea hundido dentro del panel. */
   .form-row input, .form-row select {
-    @apply w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-800
-           transition-colors focus:border-brand-300 focus:outline-none;
+    @apply w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-[13px] text-gray-300
+           transition-colors focus:border-brand-400 focus:outline-none;
   }
   .form-row input:focus, .form-row select:focus { box-shadow: var(--shadow-focus-ring); }
-  .form-row input::placeholder { @apply text-gray-400; }
+  .form-row input::placeholder { @apply text-gray-500; }
   [data-theme="dark"] .form-row input,
-  [data-theme="dark"] .form-row select { @apply bg-gray-900 border-gray-700 text-gray-300; }
+  [data-theme="dark"] .form-row select { @apply bg-gray-950 border-gray-700 text-gray-300; }
 
-  /* Native checkboxes (the action-type/category checkbox grids in the
-     guardrails create/edit form) otherwise render as the browser's plain
-     unstyled white square, which is especially jarring in dark mode --
-     accent-color tints them with the app's brand color in both themes. */
-  input[type="checkbox"] { accent-color: var(--color-brand-500); }
+  input[type="checkbox"] { accent-color: var(--color-brand-400); }
 
-  /* ---------- Tags / badges (rounded-full estilo TailAdmin) ---------- */
+  /* ---------- Tags / badges ---------- */
   .tag {
     @apply inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium
-           bg-gray-100 text-gray-600;
+           bg-gray-100 text-gray-300;
   }
-  .tag-whitelist { @apply bg-success-50 text-success-700; }
-  .tag-blacklist { @apply bg-error-50 text-error-700; }
+  .tag-whitelist { @apply bg-success-500/15 text-success-300; }
+  .tag-blacklist { @apply bg-error-500/15 text-error-300; }
 
   /* ---------- Estados ---------- */
-  .status-on { @apply text-success-600 font-semibold; }
-  .status-off { @apply text-error-600 font-semibold; }
+  .status-on { @apply text-success-300 font-semibold; }
+  .status-off { @apply text-error-300 font-semibold; }
   .muted { @apply text-gray-400; }
 
   /* ---------- Bloques de display / mensajes ---------- */
   .config-display {
-    @apply bg-gray-50 rounded-xl p-4 text-[13px] leading-7 text-gray-700;
+    @apply bg-white/5 rounded-xl p-4 text-[13px] leading-7 text-gray-300;
   }
   [data-theme="dark"] .config-display { @apply bg-white/5 text-gray-300; }
   .config-display .label { @apply inline-block w-[140px] font-semibold text-gray-500; }
@@ -362,51 +377,23 @@
   .loading { @apply text-center p-10 text-gray-400; }
   .empty { @apply text-center p-5 text-[13px] text-gray-400; }
   .error {
-    @apply text-[13px] text-error-700 bg-error-50 rounded-lg px-3 py-2.5 mb-3;
+    @apply text-[13px] text-error-300 bg-error-500/15 rounded-lg px-3 py-2.5 mb-3;
   }
   .success {
-    @apply text-[13px] text-success-700 bg-success-50 rounded-lg px-3 py-2.5 mb-3;
+    @apply text-[13px] text-success-300 bg-success-500/15 rounded-lg px-3 py-2.5 mb-3;
   }
   [data-theme="dark"] .error { @apply bg-error-500/15 text-error-300; }
   [data-theme="dark"] .success { @apply bg-success-500/15 text-success-300; }
 }
 
 /* ===========================================================================
- * Tema oscuro — misma paleta de 10 tonos que el tema claro, pero fondos del
- * extremo más oscuro (001233/001845) en vez de blanco. Redefine variables
- * bajo [data-theme="dark"]; como las utilidades de Tailwind v4 referencian
- * var(--color-*), esto recolorea la UI en dark de una sola vez.
- * (Sin @layer = máxima prioridad.)
- *
- * success/warning/error se reasignan acá también: la regla "más oscuro =
- * más grave" del tema claro invertiría el significado contra un fondo que
- * YA es el tono más oscuro de la paleta (invisible). En oscuro la lectura
- * pasa a ser "más saturado/vívido = más grave" -- ver el comentario grande
- * donde se definen en el bloque @theme de arriba.
+ * Valores efectivos de severidad (siempre activos: toda página fija
+ * data-theme="dark"). Regla: "más saturado/vívido = más grave" contra un
+ * fondo que ya es el tono más oscuro -- ver el comentario de los tokens.
+ * Sin @layer = máxima prioridad.
  * =========================================================================== */
 [data-theme="dark"] {
-  --color-gray-950: #001233;
-  --color-gray-900: #001233;   /* fondo de página (body) */
-  --color-gray-dark: #001845;  /* cards / sidebar / header */
-  --color-gray-800: #33415c;   /* bordes */
-  --color-gray-700: #5c677d;   /* hovers sutiles */
-
-  /* gray-400/500 son SOLO texto en todo el proyecto (nunca fondo/borde),
-     así que redefinirlos acá es seguro: sin esto, el texto secundario de
-     casi toda página (subtítulos, labels, headers de tabla, nav del
-     sidebar, placeholders) se quedaba con el valor de modo claro -- azul
-     marino sólido pensado para leerse sobre blanco -- contra un fondo que
-     ahora es igual de oscuro. Medido: gray-500 original (#33415c) daba
-     ~1.7:1 contra estos fondos, muy por debajo del mínimo WCAG AA (4.5:1).
-     gray-100/200 NO se tocan acá porque además de texto (.section h3,
-     .form-row select) también sirven de FONDO en reglas sin variante dark
-     (.tag), así que ese fix va por componente más abajo, no por variable
-     compartida. Único tono de la paleta (fuera de P10/blanco) que llega a
-     4.5:1 contra estos fondos (ver cálculo real, no estimado). */
-  --color-gray-400: #7d8597;
-  --color-gray-500: #7d8597;
-
-  --color-success-700: #7d8597; /* texto sobre fondo -500/15 (bg-success-500/15 text-success-300 ya usa 300, pero algunas tarjetas leen 700 directo) */
+  --color-success-700: #7d8597;
 
   --color-warning-500: #0353a4;
   --color-warning-600: #023e7d;

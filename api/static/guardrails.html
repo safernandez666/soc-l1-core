@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="es" data-theme="light">
+<html lang="es" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
 <title>SOC L1 — Guardrails</title>
-<meta name="theme-color" content="#001233">
+<meta name="theme-color" content="#020617">
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
-<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}</script>
 <style>
 .gr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
 .gr-updated{font-size:12px;color:var(--color-gray-400)}
@@ -78,7 +78,7 @@
   font-size:12px;font-weight:700;border:2px solid var(--color-gray-200);color:var(--color-gray-400);
   background:var(--color-white);flex-shrink:0;cursor:pointer;transition:colors .15s ease}
 [data-theme="dark"] .gr-step-dot{border-color:var(--color-gray-700);background:transparent;color:var(--color-gray-500)}
-.gr-step-dot.done{border-color:var(--color-brand-500);background:var(--color-brand-500);color:#fff;cursor:pointer}
+.gr-step-dot.done{border-color:var(--color-brand-400);background:var(--color-brand-400);color:var(--color-gray-950);cursor:pointer}
 .gr-step-dot.current{border-color:var(--color-brand-500);color:var(--color-brand-500);cursor:default}
 .gr-step-dot.pending{cursor:default}
 .gr-step-line{width:26px;height:2px;background:var(--color-gray-200);flex-shrink:0}
@@ -98,32 +98,23 @@
 <body>
 <div class="app-shell">
 <aside class="sidebar">
-  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div>
+      <span class="brand-platform">SOC <b>L1</b></span>
+      <span class="brand-version">v0.1.0</span>
+    </div>
+  </div>
   <nav class="side-nav" aria-label="Navegación principal">
-    <a href="/static/dashboard.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-      Dashboard
-    </a>
-    <a href="/static/incidents.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      Incidentes
-    </a>
-    <a href="/static/guardrails.html" class="active" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5.5v5.5c0 5 3.3 8.6 8 10.5 4.7-1.9 8-5.5 8-10.5V5.5L12 2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
-      Guardrails
-    </a>
-    <a href="/static/marketplace.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-      Marketplace
-    </a>
-    <a href="/static/mitre.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
-      MITRE ATT&amp;CK
-    </a>
-    <a href="/static/config.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      Configuración
-    </a>
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html" class="active" aria-current="page">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/config.html">Configuración</a>
   </nav>
   <div class="sidebar-spacer"></div>
 </aside>

@@ -1,21 +1,30 @@
 <!DOCTYPE html>
-<html lang="es" data-theme="light">
+<html lang="es" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
 <title>SOC L1 — Dashboard</title>
-<meta name="theme-color" content="#001233">
+<meta name="theme-color" content="#020617">
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
-<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
+<script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}</script>
 <!-- Vendored locally (api/static/vendor/chart.umd.min.js, Chart.js v4.4.4
      UMD build) instead of loaded from the cdnjs CDN -- the lab network
      blocks that CDN (net::ERR_BLOCKED_BY_ORB), which silently rendered
      every chart as an empty box with zero error feedback. -->
 <script src="/static/vendor/chart.umd.min.js"></script>
 <style>
-.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+/* layout-three: fila de 4 tarjetas a lo ancho; en pantallas angostas vuelve
+   a auto-fill para no apretar. */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:1100px){.kpi-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}
+/* layout-three: fila "ancho + angosto" (2:1) para un gráfico principal y
+   uno secundario; cada .section hijo pierde su margen inferior y lo lleva
+   la fila. */
+.dash-row-2-1{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;margin-bottom:20px}
+.dash-row-2-1>.section{margin-bottom:0;min-width:0}
+@media (max-width:1000px){.dash-row-2-1{grid-template-columns:1fr}}
 /* Sin borde propio -- detector de Impeccable: tarjeta-dentro-de-tarjeta
    (.section ya trae borde+radius+shadow; duplicarlo acá era sólo ruido
    visual). El fondo con tinte sigue agrupando cada estadística sin la
@@ -69,7 +78,8 @@
   border:none;border-right:1px solid var(--color-gray-200);cursor:pointer}
 .period-btn:last-child{border-right:none}
 [data-theme="dark"] .period-btn{background:var(--color-gray-dark);color:var(--color-gray-400);border-right-color:var(--color-gray-800)}
-.period-btn.active{background:var(--color-brand-500);color:#fff}
+/* Texto oscuro sobre cyan (blanco sobre #22d3ee da ~1.9:1), mismo par que .btn-primary. */
+.period-btn.active{background:var(--color-brand-400);color:var(--color-gray-950)}
 .period-btn:hover:not(.active){background:var(--color-gray-50)}
 [data-theme="dark"] .period-btn:hover:not(.active){background:#ffffff0d}
 
@@ -90,7 +100,7 @@
 .chart-tab{padding:5px 12px;font-size:12.5px;font-weight:600;border-radius:999px;border:1px solid var(--color-gray-200);
   background:var(--color-white);color:var(--color-gray-600);cursor:pointer}
 [data-theme="dark"] .chart-tab{background:transparent;border-color:var(--color-gray-800);color:var(--color-gray-300)}
-.chart-tab.active{background:var(--color-brand-500);color:#fff;border-color:var(--color-brand-500)}
+.chart-tab.active{background:var(--color-brand-400);color:var(--color-gray-950);border-color:var(--color-brand-400)}
 
 .recent-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px}
 @media (max-width: 900px){.recent-row{grid-template-columns:1fr}}
@@ -139,32 +149,23 @@
 <body>
 <div class="app-shell">
 <aside class="sidebar">
-  <span class="brand-platform"><img class="shield" src="/static/assets/soar-shield.svg" alt="">SOC <b>L1</b></span>
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div>
+      <span class="brand-platform">SOC <b>L1</b></span>
+      <span class="brand-version">v0.1.0</span>
+    </div>
+  </div>
   <nav class="side-nav" aria-label="Navegación principal">
-    <a href="/static/dashboard.html" class="active" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-      Dashboard
-    </a>
-    <a href="/static/incidents.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      Incidentes
-    </a>
-    <a href="/static/guardrails.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5.5v5.5c0 5 3.3 8.6 8 10.5 4.7-1.9 8-5.5 8-10.5V5.5L12 2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
-      Guardrails
-    </a>
-    <a href="/static/marketplace.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-      Marketplace
-    </a>
-    <a href="/static/mitre.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
-      MITRE ATT&amp;CK
-    </a>
-    <a href="/static/config.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      Configuración
-    </a>
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html" class="active" aria-current="page">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/config.html">Configuración</a>
   </nav>
   <div class="sidebar-spacer"></div>
   <div class="sidebar-foot">
@@ -192,14 +193,20 @@
     <div id="kpiGrid" class="kpi-grid"><div class="loading">Cargando...</div></div>
   </div>
 
-  <!-- Incidentes por prioridad -- a todo el ancho, como el gráfico "Analítica"
-       de la referencia: es el dato más accionable del dashboard (qué tan
-       crítico es lo que está entrando), se gana el tamaño grande en vez de
-       compartir fila con otros dos gráficos más chicos. -->
-  <div class="section">
-    <h3 style="margin-bottom:2px;">Incidentes por prioridad</h3>
-    <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Tendencia de los últimos 7 días, por prioridad.</p>
-    <div class="bar-canvas-wrap-lg"><canvas id="priorityStackCanvas"></canvas></div>
+  <!-- Fila 2:1 (layout-three): "Incidentes por prioridad" es el dato más
+       accionable del dashboard (qué tan crítico es lo que está entrando) y
+       se queda con el ancho grande; "por estado" lo acompaña angosto. -->
+  <div class="dash-row-2-1">
+    <div class="section">
+      <h3 style="margin-bottom:2px;">Incidentes por prioridad</h3>
+      <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Tendencia de los últimos 7 días, por prioridad.</p>
+      <div class="bar-canvas-wrap-lg"><canvas id="priorityStackCanvas"></canvas></div>
+    </div>
+    <div class="section">
+      <h3 style="margin-bottom:2px;">Incidentes por estado</h3>
+      <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Últimos 30 días, por estado actual.</p>
+      <div class="bar-canvas-wrap-lg" id="statusBarWrap"><canvas id="statusBarCanvas"></canvas></div>
+    </div>
   </div>
 
   <!-- Sparklines: alertas / nuevos activos / tasa de automatización (últimos 14 días) -->
@@ -278,27 +285,16 @@
        modelo de Incident realmente tiene: "resuelto" es un proxy sobre
        updated_at cuando status=closed (no hay closed_at), documentado en
        el endpoint. -->
-  <div class="section">
-    <h3 style="margin-bottom:2px;">Incidentes por día</h3>
-    <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Creados vs. resueltos, últimos 14 días.</p>
-    <div class="bar-canvas-wrap-lg"><canvas id="incidentsDailyCanvas"></canvas></div>
-  </div>
-
-  <!-- Por estado + técnicas MITRE más vistas -->
-  <div class="section">
-    <div class="charts-row">
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <span class="chart-card-title">Incidentes por estado (últimos 30 días)</span>
-        </div>
-        <div class="bar-canvas-wrap" id="statusBarWrap" style="margin-top:38px;"><canvas id="statusBarCanvas"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <span class="chart-card-title">Técnicas MITRE más vistas (últimos 30 días)</span>
-        </div>
-        <div class="bar-canvas-wrap" id="mitreTechWrap" style="margin-top:38px;"><canvas id="mitreTechCanvas"></canvas></div>
-      </div>
+  <div class="dash-row-2-1">
+    <div class="section">
+      <h3 style="margin-bottom:2px;">Incidentes por día</h3>
+      <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Creados vs. resueltos, últimos 14 días.</p>
+      <div class="bar-canvas-wrap-lg"><canvas id="incidentsDailyCanvas"></canvas></div>
+    </div>
+    <div class="section">
+      <h3 style="margin-bottom:2px;">Técnicas MITRE más vistas</h3>
+      <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Últimos 30 días, según el etiquetado del conector.</p>
+      <div class="bar-canvas-wrap-lg" id="mitreTechWrap"><canvas id="mitreTechCanvas"></canvas></div>
     </div>
   </div>
 
@@ -399,6 +395,16 @@ function showMsg(text, isError) {
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+// Chart.js trae texto #666 y grilla rgba(0,0,0,.1) por defecto -- pensados
+// para fondo blanco. Sobre el panel oscuro (#0f172a) #666 mide ~2.9:1 y la
+// grilla negra directamente no se ve. Se fijan una sola vez con los tokens
+// del tema; todos los charts de esta página heredan esto.
+if (typeof Chart !== 'undefined') {
+  Chart.defaults.color = cssVar('--color-gray-400') || '#94a3b8';
+  Chart.defaults.borderColor = 'rgba(241,245,249,0.08)';
+  Chart.defaults.font.family = cssVar('--font-sans') || 'Inter, sans-serif';
 }
 
 // ---------------------------------------------------------------------------
@@ -909,7 +915,7 @@ async function loadIncidentsByCategory() {
 
     const config = {
       type: 'bar',
-      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 8, borderSkipped: false }] },
+      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 8, borderSkipped: false, maxBarThickness: 44 }] },
       options: {
         indexAxis: 'y',
         responsive: true,
@@ -1034,7 +1040,7 @@ async function loadIncidentsByStatus() {
 
     const config = {
       type: 'bar',
-      data: { labels, datasets: [{ data: values, backgroundColor: neutral, borderRadius: 8, borderSkipped: false }] },
+      data: { labels, datasets: [{ data: values, backgroundColor: neutral, borderRadius: 8, borderSkipped: false, maxBarThickness: 44 }] },
       options: {
         indexAxis: 'y',
         responsive: true,
@@ -1091,7 +1097,7 @@ async function loadMitreTechniques() {
 
     const config = {
       type: 'bar',
-      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 8, borderSkipped: false }] },
+      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 8, borderSkipped: false, maxBarThickness: 44 }] },
       options: {
         indexAxis: 'y',
         responsive: true,
@@ -1191,7 +1197,7 @@ async function loadActionsByType() {
 
     const config = {
       type: 'bar',
-      data: { labels, datasets: [{ data: values, backgroundColor: success, borderRadius: 8, borderSkipped: false }] },
+      data: { labels, datasets: [{ data: values, backgroundColor: success, borderRadius: 8, borderSkipped: false, maxBarThickness: 44 }] },
       options: {
         indexAxis: 'y',
         responsive: true,

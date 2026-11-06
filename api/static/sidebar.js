@@ -44,39 +44,9 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
   var BELL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
-  var SUN_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
-  var MOON_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-
-  /* Tema claro/oscuro, mismo patrón de persistencia que nav-collapsed: el
-     <head> de cada página (y de login.html) ya restaura `soc.theme` antes del
-     primer paint -- acá sólo el botón que lo cambia y vuelve a guardar. */
-  var THEME_KEY = "soc.theme";
-
-  function isDark() {
-    return document.documentElement.getAttribute("data-theme") === "dark";
-  }
-
-  function applyThemeButton(btn) {
-    btn.innerHTML = isDark() ? SUN_ICON : MOON_ICON;
-    var label = isDark() ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
-    btn.setAttribute("aria-label", label);
-    btn.title = label;
-  }
-
-  function toggleTheme(btn) {
-    var dark = !isDark();
-    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-    try {
-      localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
-    } catch (e) {
-      /* localStorage no disponible: el toggle sigue funcionando en memoria,
-         simplemente no sobrevive a la próxima página. */
-    }
-    if (btn) applyThemeButton(btn);
-  }
-  window.toggleTheme = toggleTheme;
+  /* Tema único oscuro: cada página fija <html data-theme="dark"> de forma
+     estática. Antes había un toggle claro/oscuro acá (soc.theme en
+     localStorage); se eliminó junto con el modo claro. */
 
   function init() {
     var sidebar = document.querySelector(".sidebar");
@@ -164,12 +134,6 @@
     var actions = document.createElement("div");
     actions.className = "topbar-actions";
 
-    var themeBtn = document.createElement("button");
-    themeBtn.type = "button";
-    themeBtn.className = "topbar-theme-btn";
-    applyThemeButton(themeBtn);
-    themeBtn.addEventListener("click", function () { toggleTheme(themeBtn); });
-
     var bell = document.createElement("a");
     bell.className = "topbar-bell";
     bell.href = "/static/incidents.html";
@@ -180,7 +144,6 @@
     var userSlot = document.createElement("div");
     userSlot.className = "topbar-user";
 
-    actions.appendChild(themeBtn);
     actions.appendChild(bell);
     actions.appendChild(userSlot);
     bar.appendChild(search);

@@ -1,13 +1,12 @@
 <!DOCTYPE html>
-<html lang="es" data-theme="light">
+<html lang="es" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
 <title>SOC L1 — Ingresar</title>
-<meta name="theme-color" content="#001233">
+<meta name="theme-color" content="#020617">
 <link rel="stylesheet" href="/static/tailwind.css">
-<script>try{if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
 <style>
   /* Layout split-screen (panel de login a la izquierda, marca a la derecha),
      inspirado en la referencia pedida por el usuario -- pero sin "Sign in
@@ -61,7 +60,9 @@
     align-items: center; justify-content: center; text-align: center;
   }
   .login-brand-side .inner { position: relative; z-index: 1; padding: 32px; }
-  .login-brand-side .shield { width: 40px; height: 40px; }
+  /* El SVG trae fondo blanco pegado: redondeado se lee como tile, no como
+     un cuadrado blanco suelto sobre el panel oscuro. */
+  .login-brand-side .shield { width: 48px; height: 48px; border-radius: 12px; }
   .login-brand-side .brand-name { font-size: 26px; font-weight: 700; margin-top: 14px; }
   .login-brand-side .brand-tag { margin-top: 10px; font-size: 14px; color: var(--color-gray-300); max-width: 320px; }
   @media (min-width: 900px) { .login-brand-side { display: flex; } }

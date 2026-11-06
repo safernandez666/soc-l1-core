@@ -246,7 +246,7 @@ html.role-readonly [data-requires-admin] { display: none !important; }
   border-color: var(--color-gray-700, #344054);
   color: var(--color-gray-300, #d0d5dd);
 }
-[data-theme="dark"] .user-name { color: var(--color-gray-200, #e4e7ec); }
+[data-theme="dark"] .user-name { color: var(--color-gray-300); }
 [data-theme="dark"] .rol-badge { border-color: var(--color-gray-700, #344054); }
 
 /* ---------------------------------------------------------------------------
@@ -269,12 +269,13 @@ html.role-readonly [data-requires-admin] { display: none !important; }
   background: var(--color-gray-dark);
 }
 
+/* Buscador largo estilo layout-three (ocupa el ancho libre de la topbar). */
 .topbar-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 320px;
-  max-width: 320px;
+  flex: 1 1 520px;
+  max-width: 560px;
   min-width: 0;
   height: 38px;
   padding: 0 12px;
@@ -356,26 +357,6 @@ html.role-readonly [data-requires-admin] { display: none !important; }
 }
 .topbar-bell-badge[hidden] { display: none; }
 
-/* Mismo tamaño/forma que .topbar-bell -- un <button>, no un <a>, pero debe
-   leerse como el mismo tipo de control en la fila de acciones. */
-.topbar-theme-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  border: 1px solid var(--color-gray-200);
-  border-radius: var(--radius-lg, 8px);
-  background: none;
-  color: var(--color-gray-500);
-  cursor: pointer;
-  transition: color .15s ease, border-color .15s ease;
-}
-.topbar-theme-btn:hover { color: var(--color-brand-500); border-color: var(--color-brand-500); }
-.topbar-theme-btn svg { width: 18px; height: 18px; }
-[data-theme="dark"] .topbar-theme-btn { border-color: var(--color-gray-800); color: var(--color-gray-400); }
-
 /* La identidad reusa .user-box/.user-avatar/.user-name/.rol-badge tal cual
    (ver marcarPerfil() en sidebar.js); sólo se anula el padding vertical que
    tenía sentido arriba del pie del sidebar, no en una fila de topbar. */
@@ -435,7 +416,7 @@ html.role-readonly [data-requires-admin] { display: none !important; }
 }
 .user-menu-item svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--color-gray-400); }
 a.user-menu-item:hover { background: var(--color-gray-50); }
-[data-theme="dark"] .user-menu-item { color: var(--color-gray-200); }
+[data-theme="dark"] .user-menu-item { color: var(--color-gray-300); }
 [data-theme="dark"] a.user-menu-item:hover { background: #ffffff0d; }
 
 /* "Idioma": informativo, no interactivo -- ver el comentario en
