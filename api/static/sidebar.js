@@ -293,20 +293,29 @@
 
         var n = document.createElement("span");
         n.className = "user-name";
-        // En modo básico no hay nombre para mostrar, sólo el usuario.
+        // En modo básico no hay nombre para mostrar, sólo el usuario. El
+        // rol (visible igual en el header del menú desplegable) va acá como
+        // title, no repetido en texto -- "SOC" alcanza para identificar a
+        // quién está operando en la barra compacta.
         n.textContent = nombre || cuenta;
-        n.title = cuenta;
-
-        var b = document.createElement("span");
-        b.id = "rolBadge";
-        b.className = "rol-badge rol-" + rol;
-        b.textContent = meta.texto;
-        b.title = meta.ayuda;
+        n.title = cuenta + " · " + meta.texto;
 
         datos.appendChild(n);
-        datos.appendChild(b);
         caja.appendChild(av);
         caja.appendChild(datos);
+
+        // Excepción: solo lectura SÍ se marca de forma visible en la barra
+        // compacta, no sólo en el menú -- la persona necesita saberlo ANTES
+        // de intentar aprobar algo y comerse un 403 sin contexto. Admin es
+        // el caso por defecto, no necesita destacarse con una etiqueta propia.
+        if (rol !== "admin") {
+          var b = document.createElement("span");
+          b.id = "rolBadge";
+          b.className = "rol-badge rol-" + rol;
+          b.textContent = meta.texto;
+          b.title = meta.ayuda;
+          datos.appendChild(b);
+        }
 
         var menu = buildUserMenu(nombre || cuenta, cuenta, meta.texto);
         caja.addEventListener("click", function (e) {
