@@ -245,7 +245,11 @@
   .section h2 { @apply text-[18px] font-semibold text-gray-800 mb-1; }
   [data-theme="dark"] .section h2 { @apply text-white; }
   .section h3 { @apply text-[15px] font-semibold text-gray-800; }
-  [data-theme="dark"] .section h3 { @apply text-gray-100; }
+  /* text-white, not text-gray-100: gray-100 is an alpha wash meant to tint
+     over a WHITE background (see .tag, which relies on that same variable
+     staying translucent as a dark-mode background) -- reading it as solid
+     text against a dark card computed to ~1.27:1, far under WCAG AA. */
+  [data-theme="dark"] .section h3 { @apply text-white; }
   .section p { @apply text-[13px] text-gray-500 mb-4; }
 
   /* ---------- Tablas ---------- */
@@ -270,12 +274,12 @@
     @apply bg-white text-gray-700 border border-gray-300 hover:bg-gray-50;
   }
   .btn-secondary:disabled { @apply opacity-60 cursor-progress; }
-  [data-theme="dark"] .btn-secondary { @apply bg-gray-800 text-gray-200 border-gray-700 hover:bg-gray-700; }
+  [data-theme="dark"] .btn-secondary { @apply bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700; }
   .btn-success { @apply bg-success-500 text-white hover:bg-success-600; }
   /* Ghost: gris suave SIEMPRE visible en light (fondo gris-100 + texto gris-700,
    * no transparente) — evita botones "invisibles" sobre fondo claro. */
   .btn-ghost { @apply bg-gray-100 text-gray-700 hover:bg-gray-200; }
-  [data-theme="dark"] .btn-ghost { @apply bg-gray-800 text-gray-200 hover:bg-gray-700; }
+  [data-theme="dark"] .btn-ghost { @apply bg-gray-800 text-gray-300 hover:bg-gray-700; }
   .btn-sm { @apply px-3 py-1.5 text-[12px]; }
 
   /* ---------- Toggle switch (checkbox estilizado: necesita CSS plano) ---------- */
@@ -310,7 +314,7 @@
   .form-row input:focus, .form-row select:focus { box-shadow: var(--shadow-focus-ring); }
   .form-row input::placeholder { @apply text-gray-400; }
   [data-theme="dark"] .form-row input,
-  [data-theme="dark"] .form-row select { @apply bg-gray-900 border-gray-700 text-gray-100; }
+  [data-theme="dark"] .form-row select { @apply bg-gray-900 border-gray-700 text-gray-300; }
 
   /* Native checkboxes (the action-type/category checkbox grids in the
      guardrails create/edit form) otherwise render as the browser's plain
@@ -369,6 +373,21 @@
   --color-gray-dark: #001845;  /* cards / sidebar / header */
   --color-gray-800: #33415c;   /* bordes */
   --color-gray-700: #5c677d;   /* hovers sutiles */
+
+  /* gray-400/500 son SOLO texto en todo el proyecto (nunca fondo/borde),
+     así que redefinirlos acá es seguro: sin esto, el texto secundario de
+     casi toda página (subtítulos, labels, headers de tabla, nav del
+     sidebar, placeholders) se quedaba con el valor de modo claro -- azul
+     marino sólido pensado para leerse sobre blanco -- contra un fondo que
+     ahora es igual de oscuro. Medido: gray-500 original (#33415c) daba
+     ~1.7:1 contra estos fondos, muy por debajo del mínimo WCAG AA (4.5:1).
+     gray-100/200 NO se tocan acá porque además de texto (.section h3,
+     .form-row select) también sirven de FONDO en reglas sin variante dark
+     (.tag), así que ese fix va por componente más abajo, no por variable
+     compartida. Único tono de la paleta (fuera de P10/blanco) que llega a
+     4.5:1 contra estos fondos (ver cálculo real, no estimado). */
+  --color-gray-400: #7d8597;
+  --color-gray-500: #7d8597;
 
   --color-success-700: #7d8597; /* texto sobre fondo -500/15 (bg-success-500/15 text-success-300 ya usa 300, pero algunas tarjetas leen 700 directo) */
 
