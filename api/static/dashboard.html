@@ -70,7 +70,8 @@
 .chart-card .chart-card-total{font-size:24px;font-weight:700;color:var(--color-gray-800);margin:4px 0 10px}
 [data-theme="dark"] .chart-card .chart-card-total{color:var(--color-white)}
 .chart-card canvas{width:100%!important}
-.spark-canvas-wrap{height:64px}
+.spark-canvas-wrap{height:64px;display:flex;align-items:center}
+.spark-empty{margin:0;font-size:11.5px;line-height:1.4;color:var(--color-gray-400)}
 .bar-canvas-wrap{height:220px}
 .bar-canvas-wrap-lg{height:340px}
 
@@ -203,21 +204,21 @@
           <span class="chart-card-title">Alertas</span>
         </div>
         <div class="chart-card-total" id="sparkAlertsTotal">—</div>
-        <div class="spark-canvas-wrap"><canvas id="sparkAlertsCanvas"></canvas></div>
+        <div class="spark-canvas-wrap" id="sparkAlertsWrap"><canvas id="sparkAlertsCanvas"></canvas></div>
       </div>
       <div class="chart-card">
         <div class="chart-card-head">
           <span class="chart-card-title">Nuevos activos/identidades vistas</span>
         </div>
         <div class="chart-card-total" id="sparkNewAssetsTotal">—</div>
-        <div class="spark-canvas-wrap"><canvas id="sparkNewAssetsCanvas"></canvas></div>
+        <div class="spark-canvas-wrap" id="sparkNewAssetsWrap"><canvas id="sparkNewAssetsCanvas"></canvas></div>
       </div>
       <div class="chart-card">
         <div class="chart-card-head">
           <span class="chart-card-title">Tasa de automatización</span>
         </div>
         <div class="chart-card-total" id="sparkAutomationRateTotal">—</div>
-        <div class="spark-canvas-wrap"><canvas id="sparkAutomationRateCanvas"></canvas></div>
+        <div class="spark-canvas-wrap" id="sparkAutomationRateWrap"><canvas id="sparkAutomationRateCanvas"></canvas></div>
       </div>
     </div>
   </div>
@@ -553,6 +554,31 @@ function renderRateSparkline(series, color) {
   };
 }
 
+// Con 0 ó 1 punto real entre 14 días de nulls, un line chart no tiene nada
+// que conectar -- Chart.js igual dibuja ALGO (un relleno colapsado contra
+// el único punto), que se lee como una forma random, no como una
+// tendencia. En vez de forzar un gráfico sin sentido, las tres sparklines
+// comparten el mismo criterio ("¿hay al menos 2 puntos reales?") y el
+// mismo estado vacío -- así las tres se ven y se comportan igual sea cual
+// sea el volumen de datos que tengan, en vez de que una luzca como línea,
+// otra como barra suelta según cuántos días tengan dato.
+function sparklineHasEnoughData(series, valueKey) {
+  return series.filter(p => p[valueKey] !== null && p[valueKey] !== undefined).length >= 2;
+}
+
+function showSparklineEmptyState(wrapId, chartVarSetter) {
+  chartVarSetter(null);
+  document.getElementById(wrapId).innerHTML =
+    '<p class="spark-empty">Todavía no hay suficientes datos para graficar la tendencia.</p>';
+}
+
+function ensureSparklineCanvas(wrapId, canvasId) {
+  const wrap = document.getElementById(wrapId);
+  if (!document.getElementById(canvasId)) {
+    wrap.innerHTML = `<canvas id="${canvasId}"></canvas>`;
+  }
+}
+
 async function loadTimeseries() {
   try {
     const r = await fetch('/dashboard/timeseries?days=14');
@@ -562,6 +588,12 @@ async function loadTimeseries() {
 
     document.getElementById('sparkAlertsTotal').textContent = data.alerts.total;
 
+    if (!sparklineHasEnoughData(data.alerts.series, 'count')) {
+      if (sparkAlertsChart) sparkAlertsChart.destroy();
+      showSparklineEmptyState('sparkAlertsWrap', v => { sparkAlertsChart = v; });
+      return;
+    }
+    ensureSparklineCanvas('sparkAlertsWrap', 'sparkAlertsCanvas');
     const alertsCfg = renderSparkline(data.alerts.series, brand);
     if (sparkAlertsChart) { sparkAlertsChart.data = alertsCfg.data; sparkAlertsChart.update(); }
     else { sparkAlertsChart = new Chart(document.getElementById('sparkAlertsCanvas'), alertsCfg); }
@@ -579,6 +611,12 @@ async function loadNewAssets() {
 
     document.getElementById('sparkNewAssetsTotal').textContent = data.new_assets.total;
 
+    if (!sparklineHasEnoughData(data.new_assets.series, 'count')) {
+      if (sparkNewAssetsChart) sparkNewAssetsChart.destroy();
+      showSparklineEmptyState('sparkNewAssetsWrap', v => { sparkNewAssetsChart = v; });
+      return;
+    }
+    ensureSparklineCanvas('sparkNewAssetsWrap', 'sparkNewAssetsCanvas');
     const cfg = renderSparkline(data.new_assets.series, warning);
     if (sparkNewAssetsChart) { sparkNewAssetsChart.data = cfg.data; sparkNewAssetsChart.update(); }
     else { sparkNewAssetsChart = new Chart(document.getElementById('sparkNewAssetsCanvas'), cfg); }
@@ -599,6 +637,12 @@ async function loadAutomationRate() {
       ? 'Sin datos hoy'
       : `${data.current_rate_pct}%`;
 
+    if (!sparklineHasEnoughData(data.series, 'rate_pct')) {
+      if (sparkAutomationRateChart) sparkAutomationRateChart.destroy();
+      showSparklineEmptyState('sparkAutomationRateWrap', v => { sparkAutomationRateChart = v; });
+      return;
+    }
+    ensureSparklineCanvas('sparkAutomationRateWrap', 'sparkAutomationRateCanvas');
     const cfg = renderRateSparkline(data.series, success);
     if (sparkAutomationRateChart) { sparkAutomationRateChart.data = cfg.data; sparkAutomationRateChart.update(); }
     else { sparkAutomationRateChart = new Chart(document.getElementById('sparkAutomationRateCanvas'), cfg); }
