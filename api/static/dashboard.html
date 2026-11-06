@@ -698,10 +698,18 @@ async function loadIncidentsByPriority() {
     const labels = data.dates.map(d => d.slice(5));
     const byPriority = data.by_priority || {};
 
+    // sparklineGradient() below appends its own alpha suffix to this hex, so
+    // every entry here must be a plain 6-digit solid -- brand-300 looked
+    // like the natural "medium" pick, but in this palette it's ALREADY an
+    // 8-digit alpha-blended value (see input.css), and appending a second
+    // alpha suffix to that produced an invalid CSS color string, which threw
+    // inside Chart.js's render pass and silently killed the whole chart
+    // (caught by this function's own try/catch below). brand-400 is the
+    // palette's solid equivalent.
     const colors = {
       critical: cssVar('--color-error-500') || '#001233',
       high: cssVar('--color-warning-500') || '#002855',
-      medium: cssVar('--color-brand-300') || '#0466c873',
+      medium: cssVar('--color-brand-400') || '#0353a4',
       low: cssVar('--color-gray-300') || '#7d8597',
     };
 
