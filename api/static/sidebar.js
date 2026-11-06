@@ -104,34 +104,6 @@
       document.body.appendChild(reopenBtn);
     }
 
-    // Segundo botón de colapsar AL PIE del sidebar (en flujo, antes del footer),
-    // para no tener que subir hasta arriba. Pedido del usuario: "arriba y abajo".
-    if (!sidebar.querySelector(".nav-collapse-foot")) {
-      var foot = sidebar.querySelector(".sidebar-foot");
-      var footBtn = document.createElement("button");
-      footBtn.type = "button";
-      footBtn.className = "nav-collapse-foot";
-      footBtn.title = "Colapsar menú";
-      footBtn.setAttribute("aria-label", "Colapsar menú");
-      footBtn.innerHTML = COLLAPSE_ICON + "<span>Colapsar</span>";
-      footBtn.addEventListener("click", toggleNav);
-      if (foot) sidebar.insertBefore(footBtn, foot);
-      else sidebar.appendChild(footBtn);
-    }
-
-    // Segundo botón flotante de "mostrar" ABAJO a la izquierda (sólo visible al
-    // estar colapsado), espejo del de arriba.
-    if (!document.querySelector(".nav-reopen-bottom")) {
-      var reopenBottom = document.createElement("button");
-      reopenBottom.type = "button";
-      reopenBottom.className = "nav-reopen nav-reopen-bottom";
-      reopenBottom.title = "Mostrar menú";
-      reopenBottom.setAttribute("aria-label", "Mostrar menú");
-      reopenBottom.innerHTML = REOPEN_ICON;
-      reopenBottom.addEventListener("click", toggleNav);
-      document.body.appendChild(reopenBottom);
-    }
-
     // Fondo para cerrar tocando afuera (sólo se ve en pantallas angostas).
     if (!document.querySelector(".nav-backdrop")) {
       var backdrop = document.createElement("div");

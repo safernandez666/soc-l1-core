@@ -33,37 +33,8 @@
   color: var(--color-gray-500);
 }
 
-/* Botón de colapsar AL PIE del sidebar (en flujo, antes del footer). */
-.nav-collapse-foot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  margin: 0 0 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--color-gray-200);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-gray-500);
-  font-size: 13px;
-  cursor: pointer;
-  transition: color .15s ease, border-color .15s ease;
-}
-.nav-collapse-foot svg { width: 16px; height: 16px; }
-.nav-collapse-foot:hover {
-  color: var(--color-brand-500);
-  border-color: var(--color-brand-500);
-}
-[data-theme="dark"] .nav-collapse-foot {
-  border-color: var(--color-gray-800);
-  color: var(--color-gray-400);
-}
-
 /* Botón flotante para volver a mostrar — oculto salvo cuando está colapsado. */
 .nav-reopen { display: none; }
-/* Espejo inferior del botón flotante de "mostrar". */
-html.nav-collapsed .nav-reopen-bottom { top: auto; bottom: 14px; }
 html.nav-collapsed .sidebar { display: none; }
 html.nav-collapsed .nav-reopen {
   display: inline-flex;
@@ -173,11 +144,8 @@ html.nav-collapsed .app-main > .header {
   html.nav-collapsed .nav-reopen svg,
   .nav-reopen svg { width: 20px; height: 20px; }
   [data-theme="dark"] .nav-reopen { background: var(--color-gray-dark); border-color: var(--color-gray-800); }
-  /* Con el menú abierto el botón queda tapado por el panel; y el espejo de
-     abajo sobra cuando el menú es un panel deslizante. */
+  /* Con el menú abierto el botón queda tapado por el panel. */
   html.nav-open .nav-reopen { display: none; }
-  .nav-reopen-bottom,
-  html.nav-collapsed .nav-reopen-bottom { display: none; }
 
   .nav-backdrop {
     display: block;
@@ -192,7 +160,7 @@ html.nav-collapsed .app-main > .header {
   html.nav-open .nav-backdrop { opacity: 1; pointer-events: auto; }
 
   /* Dentro del panel, "colapsar" pasa a ser "cerrar". */
-  .nav-collapse-btn, .nav-collapse-foot { color: var(--color-gray-500); }
+  .nav-collapse-btn { color: var(--color-gray-500); }
 }
 
 /* Sin animación para quien pidió menos movimiento. */
