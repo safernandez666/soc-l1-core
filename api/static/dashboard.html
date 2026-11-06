@@ -189,9 +189,8 @@
        crítico es lo que está entrando), se gana el tamaño grande en vez de
        compartir fila con otros dos gráficos más chicos. -->
   <div class="section">
-    <div class="chart-card-head" style="margin-bottom:4px;">
-      <span class="chart-card-title">Incidentes por prioridad (últimos 7 días)</span>
-    </div>
+    <h3 style="margin-bottom:2px;">Incidentes por prioridad</h3>
+    <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Tendencia de los últimos 7 días, por prioridad.</p>
     <div class="bar-canvas-wrap-lg"><canvas id="priorityStackCanvas"></canvas></div>
   </div>
 
@@ -677,7 +676,7 @@ async function loadActionsBreakdown() {
 }
 
 // ---------------------------------------------------------------------------
-// Incidentes por prioridad (stacked bar chart)
+// Incidentes por prioridad (línea suave con relleno, no barras apiladas)
 // ---------------------------------------------------------------------------
 
 async function loadIncidentsByPriority() {
@@ -695,23 +694,34 @@ async function loadIncidentsByPriority() {
       low: cssVar('--color-gray-300') || '#d0d5dd',
     };
 
+    // Línea suave con relleno degradado -- mismo tratamiento que los
+    // sparklines de "Tendencia" (sparklineGradient), no barras apiladas:
+    // con 4 series superpuestas, una línea por prioridad deja ver la
+    // tendencia de CADA UNA (¿está subiendo la crítica esta semana?),
+    // algo que una barra apilada por día esconde dentro del total.
     const datasets = ['critical', 'high', 'medium', 'low'].map(p => ({
       label: PRIORITY_LABEL[p],
       data: byPriority[p] || labels.map(() => 0),
-      backgroundColor: colors[p],
-      borderRadius: 6,
+      borderColor: colors[p],
+      backgroundColor: sparklineGradient(colors[p], '22'), // ~13%: 4 áreas superpuestas, más tenue que un sparkline solo
+      fill: true,
+      tension: 0.4,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      borderWidth: 2,
     }));
 
     const config = {
-      type: 'bar',
+      type: 'line',
       data: { labels, datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { stacked: true, grid: { display: false } },
-          y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } },
+          x: { grid: { display: false } },
+          y: { beginAtZero: true, ticks: { precision: 0 } },
         },
         plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
       },
