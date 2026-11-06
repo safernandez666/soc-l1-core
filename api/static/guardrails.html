@@ -99,7 +99,7 @@
     <form id="grCreateForm" onsubmit="submitGuardrailForm(event)">
       <div class="form-row">
         <div style="flex:1;min-width:260px;">
-          <label>Nombre</label>
+          <label for="grName">Nombre</label>
           <input type="text" id="grName" placeholder="Nunca deshabilitar cuentas privilegiadas" required>
         </div>
       </div>
@@ -116,7 +116,7 @@
 
       <div class="form-row" style="margin-top:14px;">
         <div style="flex:1;min-width:260px;">
-          <label>Cuentas protegidas (separadas por comas, vacío = cualquiera)</label>
+          <label for="grSamAccountNames">Cuentas protegidas (separadas por comas, vacío = cualquiera)</label>
           <input type="text" id="grSamAccountNames" placeholder="admin, administrator, krbtgt">
           <p style="margin:6px 0 0;font-size:12px;color:var(--color-gray-400);">
             Coincidencia exacta del <code>sam_account_name</code> de la acción,
@@ -130,7 +130,7 @@
 
       <div class="form-row" style="margin-top:14px;">
         <div>
-          <label>Prioridad mínima</label>
+          <label for="grMinPriority">Prioridad mínima</label>
           <select id="grMinPriority">
             <option value="">Cualquiera</option>
             <option value="critical">Crítica</option>
@@ -140,11 +140,11 @@
           </select>
         </div>
         <div>
-          <label>Risk score mínimo</label>
+          <label for="grMinRiskScore">Risk score mínimo</label>
           <input type="number" id="grMinRiskScore" min="0" max="100" placeholder="opcional">
         </div>
         <div>
-          <label>Efecto</label>
+          <label for="grEffect">Efecto</label>
           <select id="grEffect" onchange="onEffectChange()">
             <option value="block">Bloquear</option>
             <option value="require_approval">Requerir aprobación</option>
@@ -152,7 +152,7 @@
           </select>
         </div>
         <div id="grEscalateTargetWrap" hidden>
-          <label>Escalar a</label>
+          <label for="grEscalateTarget">Escalar a</label>
           <select id="grEscalateTarget">
             <option value="critical">Crítica</option>
             <option value="high">Alta</option>
