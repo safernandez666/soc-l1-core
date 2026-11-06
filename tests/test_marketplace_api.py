@@ -10,6 +10,8 @@ their ids.
 
 from __future__ import annotations
 
+import importlib
+
 
 def test_list_plugins_reports_enabled_state(api_test_client, enable_plugin):
     enable_plugin("wazuh")
@@ -82,11 +84,16 @@ def test_test_connection_reports_missing_required_fields(api_test_client):
     assert "url" in body["detail"] or "user" in body["detail"] or "password" in body["detail"]
 
 
-def test_test_connection_is_honest_about_not_being_a_real_probe(api_test_client):
-    """Fix round 1 (reviewer finding 2): a config-completeness pass must
-    never be reported as a verified connection. ``success`` is ``None``
-    ("unknown"), not ``True``, and ``tested`` says no live probe ran.
-    """
+def test_test_connection_failure_is_reported_as_tested_false_not_unknown(api_test_client, monkeypatch):
+    """A probe that ran and failed is a definite False with the reason --
+    never a silent "unknown", and never a 500."""
+    import httpx
+    wazuh_action = importlib.import_module("plugins.wazuh.action")
+
+    async def unreachable(self):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(wazuh_action.WazuhActiveResponse, "_get_token", unreachable)
     api_test_client.post(
         "/plugins/wazuh/config",
         json={"url": "https://wazuh.example.local", "user": "api", "password": "s3cr3t"},
@@ -94,9 +101,10 @@ def test_test_connection_is_honest_about_not_being_a_real_probe(api_test_client)
     resp = api_test_client.post("/plugins/wazuh/test-connection")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["tested"] is False
-    assert body["success"] is None
-    assert "NOT been verified" in body["detail"]
+    assert body["success"] is False
+    assert body["tested"] is True
+    assert "no se pudo conectar" in body["detail"]
+    assert body["checks"] == {"manager_api": False}
 
 
 # ---------------------------------------------------------------------------
@@ -117,11 +125,21 @@ def test_env_variables_prefill_plugin_config_until_an_operator_overrides(api_tes
     assert body["config"]["verify_ssl"] is True  # coerced from the string "true"
     assert body["config"]["password"] == "********"  # env-sourced secrets are redacted too
 
-    # Required fields are all satisfied from the environment: the probe no
-    # longer reports them missing (and stays honest that nothing was verified).
+    # Required fields are all satisfied from the environment, so the live
+    # probe actually runs -- against the env-provided URL.
+    import httpx
+    wazuh_action = importlib.import_module("plugins.wazuh.action")
+    seen = {}
+
+    async def unreachable(self):
+        seen["url"] = self.api_url
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(wazuh_action.WazuhActiveResponse, "_get_token", unreachable)
     probe = api_test_client.post("/plugins/wazuh/test-connection").json()
-    assert probe["success"] is None
-    assert probe["tested"] is False
+    assert probe["tested"] is True
+    assert probe["success"] is False
+    assert seen["url"] == "https://wazuh.env.local:55000"
 
     # What an operator saves in the UI wins over the environment.
     api_test_client.post("/plugins/wazuh/config", json={"url": "https://wazuh.ui.local"})
@@ -139,3 +157,86 @@ def test_empty_env_variable_keeps_the_manifest_default(api_test_client, monkeypa
     assert cfg["port"] == 389  # empty string contributes nothing
     assert cfg["timeout"] == 30  # coerced to int
     assert cfg["use_starttls"] is False
+
+
+# ---------------------------------------------------------------------------
+# Live probes: POST /plugins/{id}/test-connection really talks to the vendor
+# (network calls stubbed here) and reports a definite success/failure.
+# ---------------------------------------------------------------------------
+
+_WAZUH_CFG = {"url": "https://wazuh.test:55000", "user": "api", "password": "pw",
+              "indexer_url": "https://wazuh.test:9200", "indexer_user": "idx", "indexer_password": "pw"}
+
+
+def test_wazuh_probe_reports_manager_and_indexer_ok(api_test_client, monkeypatch):
+    import httpx
+    wazuh_action = importlib.import_module("plugins.wazuh.action")
+
+    async def fake_token(self):
+        return "jwt"
+
+    class FakeResp:
+        status_code = 200
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, *a, **k): return FakeResp()
+
+    monkeypatch.setattr(wazuh_action.WazuhActiveResponse, "_get_token", fake_token)
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    api_test_client.post("/plugins/wazuh/config", json=_WAZUH_CFG)
+
+    body = api_test_client.post("/plugins/wazuh/test-connection").json()
+    assert body["success"] is True
+    assert body["tested"] is True
+    assert body["checks"] == {"manager_api": True, "indexer": True}
+    assert "autenticación ok" in body["detail"]
+
+
+def test_wazuh_probe_reports_rejected_credentials_with_the_status_code(api_test_client, monkeypatch):
+    import httpx
+    wazuh_action = importlib.import_module("plugins.wazuh.action")
+
+    async def fake_token(self):
+        req = httpx.Request("POST", "https://wazuh.test:55000/security/user/authenticate")
+        raise httpx.HTTPStatusError("401", request=req, response=httpx.Response(401, request=req))
+
+    monkeypatch.setattr(wazuh_action.WazuhActiveResponse, "_get_token", fake_token)
+    api_test_client.post("/plugins/wazuh/config", json={k: v for k, v in _WAZUH_CFG.items() if not k.startswith("indexer")})
+
+    body = api_test_client.post("/plugins/wazuh/test-connection").json()
+    assert body["success"] is False
+    assert body["tested"] is True
+    assert "HTTP 401" in body["detail"]
+    assert "Indexer: sin configurar" in body["detail"]
+
+
+def test_ad_probe_reports_bind_result(api_test_client, monkeypatch):
+    ad_enricher = importlib.import_module("plugins.ad.enricher")
+
+    seen = {}
+
+    def fake_bind(cfg):
+        seen["cfg"] = cfg
+        return "Microsoft AD"
+
+    monkeypatch.setattr(ad_enricher, "_bind_probe", fake_bind)
+    api_test_client.post("/plugins/ad/config", json={
+        "host": "dc01.test", "bind_dn": "CN=svc,DC=test", "bind_password": "pw", "base_dn": "DC=test",
+        "port": 636, "use_starttls": False,
+    })
+
+    body = api_test_client.post("/plugins/ad/test-connection").json()
+    assert body["success"] is True and body["tested"] is True
+    assert "bind ok como CN=svc,DC=test" in body["detail"]
+    assert seen["cfg"].host == "dc01.test" and seen["cfg"].port == 636 and seen["cfg"].use_starttls is False
+
+    def failing_bind(cfg):
+        raise RuntimeError("Bind failed: invalidCredentials")
+
+    monkeypatch.setattr(ad_enricher, "_bind_probe", failing_bind)
+    body = api_test_client.post("/plugins/ad/test-connection").json()
+    assert body["success"] is False and body["tested"] is True
+    assert "invalidCredentials" in body["detail"]

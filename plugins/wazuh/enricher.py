@@ -617,6 +617,60 @@ class WazuhEnricherPlugin:
             timeout=current._timeout,
         )
 
+    async def test_connection(self, cfg: dict) -> dict:
+        """Live probe behind the marketplace's "Probar conexión" (see
+        ``api/marketplace.py``'s duck-typed hook): authenticates against the
+        manager API with the exact routine the ``action`` object uses, and,
+        when an indexer URL is configured, against the indexer this enricher
+        reads. Lives on the enricher because the marketplace asks the
+        plugin's objects in order (connector, enricher, action) and uses the
+        first probe it finds -- one probe covering both services beats two
+        half-answers. Never raises: every failure becomes a reason in
+        ``detail`` the operator can act on.
+        """
+        from plugins.wazuh.action import WazuhActiveResponse
+
+        checks: dict[str, bool] = {}
+        parts: list[str] = []
+
+        url = str(cfg.get("url") or "").rstrip("/")
+        manager = WazuhActiveResponse(
+            api_url=url,
+            username=str(cfg.get("user") or ""),
+            password=str(cfg.get("password") or ""),
+            verify_ssl=bool(cfg.get("verify_ssl", False)),
+        )
+        try:
+            await manager._get_token()
+            checks["manager_api"] = True
+            parts.append(f"API del manager ({url}): autenticación ok")
+        except httpx.HTTPStatusError as exc:
+            checks["manager_api"] = False
+            parts.append(f"API del manager ({url}): HTTP {exc.response.status_code} -- credenciales rechazadas")
+        except Exception as exc:  # noqa: BLE001 -- unreachable, TLS, timeout
+            checks["manager_api"] = False
+            parts.append(f"API del manager ({url}): no se pudo conectar ({exc.__class__.__name__}: {exc})")
+
+        indexer_url = str(cfg.get("indexer_url") or "").rstrip("/")
+        if indexer_url:
+            indexer_auth = (str(cfg.get("indexer_user") or ""), str(cfg.get("indexer_password") or ""))
+            try:
+                async with httpx.AsyncClient(timeout=5.0, verify=bool(cfg.get("indexer_verify_ssl", False))) as client:
+                    resp = await client.get(f"{indexer_url}/", auth=indexer_auth)
+                ok = 200 <= resp.status_code < 300
+                checks["indexer"] = ok
+                parts.append(
+                    f"Indexer ({indexer_url}): ok" if ok
+                    else f"Indexer ({indexer_url}): HTTP {resp.status_code} -- credenciales rechazadas"
+                )
+            except Exception as exc:  # noqa: BLE001
+                checks["indexer"] = False
+                parts.append(f"Indexer ({indexer_url}): no se pudo conectar ({exc.__class__.__name__}: {exc})")
+        else:
+            parts.append("Indexer: sin configurar (el enriquecimiento de actividad queda deshabilitado)")
+
+        return {"success": all(checks.values()), "tested": True, "detail": "; ".join(parts), "checks": checks}
+
     async def enrich(self, incident: Any) -> dict:
         user = getattr(incident, "user", None)
         if user is None and isinstance(incident, dict):

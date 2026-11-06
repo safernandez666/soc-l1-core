@@ -26,10 +26,25 @@ Two final-review fixes live here:
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Optional
 
+from ldap3 import BASE
+
 from plugins.ad.config import ldap_config_from_env, merge_ldap_config
-from plugins.ad.ldap_client import ADUser, LdapConfig, search_user
+from plugins.ad.ldap_client import ADUser, LdapConfig, _connection, search_user
+
+
+def _bind_probe(cfg: LdapConfig) -> str:
+    """Open, STARTTLS (if configured), bind, then a BASE search of
+    ``base_dn`` so a typo there fails here and not on the first real
+    enrichment. Synchronous (ldap3 is); raises on any failure with the
+    directory's own reason. Returns the server's reported vendor/name."""
+    with _connection(cfg) as conn:
+        if not conn.search(cfg.base_dn, "(objectClass=*)", search_scope=BASE, attributes=[]):
+            raise RuntimeError(f"base_dn '{cfg.base_dn}' no existe o no es visible: {conn.result}")
+        info = conn.server.info
+        return str(getattr(info, "vendor_name", None) or getattr(info, "other", {}).get("vendorName", "") or "LDAP")
 
 
 def sam_from_incident(incident: Any) -> str:
@@ -54,6 +69,28 @@ class ADEnricherPlugin:
     def reconfigure(self, cfg: dict) -> None:
         """Apply the operator's marketplace-stored configuration."""
         self._cfg = merge_ldap_config(cfg, self._cfg)
+
+    async def test_connection(self, cfg: dict) -> dict:
+        """Live probe behind the marketplace's "Probar conexión": a real
+        bind with the service account plus a BASE search of ``base_dn``,
+        run in a worker thread (ldap3 blocks). Never raises -- the
+        directory's reason (bad password, STARTTLS refused, unknown
+        base_dn, unreachable host) comes back in ``detail``."""
+        ldap_cfg = merge_ldap_config(cfg, ldap_config_from_env())
+        target = f"{ldap_cfg.host}:{ldap_cfg.port}" + (" (STARTTLS)" if ldap_cfg.use_starttls else "")
+        try:
+            vendor = await asyncio.to_thread(_bind_probe, ldap_cfg)
+        except Exception as exc:  # noqa: BLE001 -- LDAPException, socket, TLS, RuntimeError above
+            return {
+                "success": False,
+                "tested": True,
+                "detail": f"LDAP {target}: falló ({exc.__class__.__name__}: {exc})",
+            }
+        return {
+            "success": True,
+            "tested": True,
+            "detail": f"LDAP {target}: bind ok como {ldap_cfg.bind_dn}; base_dn '{ldap_cfg.base_dn}' encontrado ({vendor})",
+        }
 
     async def enrich(self, incident: Any) -> dict:
         sam = sam_from_incident(incident)
