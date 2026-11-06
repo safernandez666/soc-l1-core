@@ -24,6 +24,29 @@ x-core-env: &core-env
   REDIS_URL: redis://redis:6379/0
   POSTGRES_DSN: postgresql://soc:${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en .env}@postgres:5432/soc_audit
 
+# Configuración de los plugins (Wazuh, AD). La leen los agentes (sus clientes)
+# Y la API: el marketplace la muestra como valor inicial de cada campo y
+# "Probar conexión" la usa, hasta que un operador guarde otra cosa por UI.
+x-plugin-env: &plugin-env
+  WAZUH_API_URL: ${WAZUH_API_URL:-}
+  WAZUH_API_USER: ${WAZUH_API_USER:-}
+  WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+  WAZUH_API_VERIFY_SSL: ${WAZUH_API_VERIFY_SSL:-true}
+  WAZUH_AR_BLOCK_AGENTS: ${WAZUH_AR_BLOCK_AGENTS:-000}
+  WAZUH_AR_ISOLATE_COMMAND: ${WAZUH_AR_ISOLATE_COMMAND:-}
+  WAZUH_INDEXER_URL: ${WAZUH_INDEXER_URL:-}
+  WAZUH_INDEXER_USER: ${WAZUH_INDEXER_USER:-}
+  WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+  WAZUH_INDEXER_VERIFY_SSL: ${WAZUH_INDEXER_VERIFY_SSL:-true}
+  LDAP_HOST: ${LDAP_HOST:-}
+  LDAP_PORT: ${LDAP_PORT:-389}
+  LDAP_BIND_DN: ${LDAP_BIND_DN:-}
+  LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+  LDAP_BASE_DN: ${LDAP_BASE_DN:-}
+  LDAP_USE_STARTTLS: ${LDAP_USE_STARTTLS:-true}
+  LDAP_VALIDATE_TLS: ${LDAP_VALIDATE_TLS:-true}
+  LDAP_TIMEOUT: ${LDAP_TIMEOUT:-10}
+
 services:
   rabbitmq:
     image: rabbitmq:3.12-management-alpine
@@ -81,7 +104,7 @@ services:
     <<: *app-image
     command: api
     environment:
-      <<: *core-env
+      <<: [*core-env, *plugin-env]
       SOC_L1_API_KEY: ${SOC_L1_API_KEY:-}
       AUTH_MODE: ${AUTH_MODE:-basic}
       UI_AUTH_USERNAME: ${UI_AUTH_USERNAME:-}
@@ -140,27 +163,9 @@ services:
     <<: *app-image
     command: agents
     environment:
-      <<: *core-env
+      <<: [*core-env, *plugin-env]
       DRY_RUN: ${DRY_RUN:-true}
       LLM_PROVIDER: ${LLM_PROVIDER:-none}
-      WAZUH_API_URL: ${WAZUH_API_URL:-}
-      WAZUH_API_USER: ${WAZUH_API_USER:-}
-      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
-      WAZUH_API_VERIFY_SSL: ${WAZUH_API_VERIFY_SSL:-true}
-      WAZUH_AR_BLOCK_AGENTS: ${WAZUH_AR_BLOCK_AGENTS:-000}
-      WAZUH_AR_ISOLATE_COMMAND: ${WAZUH_AR_ISOLATE_COMMAND:-}
-      WAZUH_INDEXER_URL: ${WAZUH_INDEXER_URL:-}
-      WAZUH_INDEXER_USER: ${WAZUH_INDEXER_USER:-}
-      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
-      WAZUH_INDEXER_VERIFY_SSL: ${WAZUH_INDEXER_VERIFY_SSL:-true}
-      LDAP_HOST: ${LDAP_HOST:-}
-      LDAP_PORT: ${LDAP_PORT:-389}
-      LDAP_BIND_DN: ${LDAP_BIND_DN:-}
-      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
-      LDAP_BASE_DN: ${LDAP_BASE_DN:-}
-      LDAP_USE_STARTTLS: ${LDAP_USE_STARTTLS:-true}
-      LDAP_VALIDATE_TLS: ${LDAP_VALIDATE_TLS:-true}
-      LDAP_TIMEOUT: ${LDAP_TIMEOUT:-10}
     depends_on:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }

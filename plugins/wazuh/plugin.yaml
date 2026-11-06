@@ -36,48 +36,61 @@ mitre_techniques:
   - T1567  # Exfiltration Over Web Service
   - T1041  # Exfiltration Over C2 Channel
   - T1560  # Archive Collected Data
+# `env` on a property: the environment variable that pre-fills this field
+# when no operator override is stored (same variable the plugin's own
+# clients read) -- see api/plugin_state.py's module docstring.
 config_schema:
   type: object
   properties:
     url:
+      env: WAZUH_API_URL
       type: string
       description: "Wazuh manager API base URL (used for active response)."
       default: ""
     user:
+      env: WAZUH_API_USER
       type: string
       description: "Wazuh manager API username."
       default: ""
     password:
+      env: WAZUH_API_PASSWORD
       type: string
       description: "Wazuh manager API password."
       secret: true
       default: ""
     ar_block_agents:
+      env: WAZUH_AR_BLOCK_AGENTS
       type: string
       description: "Default agents_list for block_ip (comma-separated, non-wildcard)."
       default: "000"
     ar_isolate_command:
+      env: WAZUH_AR_ISOLATE_COMMAND
       type: string
       description: "Active-response command name for host isolation, if deployed."
       default: ""
     verify_ssl:
+      env: WAZUH_API_VERIFY_SSL
       type: boolean
       description: "Validate the manager API's TLS certificate."
       default: false
     indexer_url:
+      env: WAZUH_INDEXER_URL
       type: string
       description: "Wazuh indexer (OpenSearch) base URL, e.g. https://host:9200 -- used by the enricher."
       default: ""
     indexer_user:
+      env: WAZUH_INDEXER_USER
       type: string
       description: "Wazuh indexer username."
       default: ""
     indexer_password:
+      env: WAZUH_INDEXER_PASSWORD
       type: string
       description: "Wazuh indexer password."
       secret: true
       default: ""
     indexer_verify_ssl:
+      env: WAZUH_INDEXER_VERIFY_SSL
       type: boolean
       description: "Validate the indexer's TLS certificate."
       default: false

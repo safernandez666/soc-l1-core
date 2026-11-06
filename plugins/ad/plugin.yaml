@@ -34,39 +34,50 @@ action_types:
 mitre_techniques:
   - T1098  # Account Manipulation
   - T1531  # Account Access Removal
+# `env` on a property: the environment variable that pre-fills this field
+# when no operator override is stored (same variable the plugin's own
+# clients read) -- see api/plugin_state.py's module docstring.
 config_schema:
   type: object
   properties:
     host:
+      env: LDAP_HOST
       type: string
       description: "AD/LDAP server hostname or IP."
       default: "192.0.2.10"
     port:
+      env: LDAP_PORT
       type: integer
       description: "LDAP port (389 plaintext/StartTLS, 636 LDAPS)."
       default: 389
     bind_dn:
+      env: LDAP_BIND_DN
       type: string
       description: "Distinguished name used to bind (service account)."
       default: ""
     bind_password:
+      env: LDAP_BIND_PASSWORD
       type: string
       description: "Bind password for bind_dn."
       secret: true
       default: ""
     base_dn:
+      env: LDAP_BASE_DN
       type: string
       description: "Search base DN (e.g. DC=example,DC=local)."
       default: "DC=example,DC=local"
     use_starttls:
+      env: LDAP_USE_STARTTLS
       type: boolean
       description: "Upgrade the connection with STARTTLS before binding."
       default: true
     validate_tls:
+      env: LDAP_VALIDATE_TLS
       type: boolean
       description: "Validate the directory's TLS certificate (turn off only for a self-signed lab CA)."
       default: true
     timeout:
+      env: LDAP_TIMEOUT
       type: integer
       description: "Connection/receive timeout in seconds."
       default: 10

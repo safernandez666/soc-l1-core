@@ -97,3 +97,45 @@ def test_test_connection_is_honest_about_not_being_a_real_probe(api_test_client)
     assert body["tested"] is False
     assert body["success"] is None
     assert "NOT been verified" in body["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Environment layer: a deployment configured purely through .env shows up in
+# the marketplace as configured (api/plugin_state.py, `env:` in plugin.yaml)
+# ---------------------------------------------------------------------------
+
+
+def test_env_variables_prefill_plugin_config_until_an_operator_overrides(api_test_client, monkeypatch):
+    monkeypatch.setenv("WAZUH_API_URL", "https://wazuh.env.local:55000")
+    monkeypatch.setenv("WAZUH_API_USER", "env-user")
+    monkeypatch.setenv("WAZUH_API_PASSWORD", "env-secret")
+    monkeypatch.setenv("WAZUH_API_VERIFY_SSL", "true")
+
+    body = api_test_client.get("/plugins/wazuh/config").json()
+    assert body["config"]["url"] == "https://wazuh.env.local:55000"
+    assert body["config"]["user"] == "env-user"
+    assert body["config"]["verify_ssl"] is True  # coerced from the string "true"
+    assert body["config"]["password"] == "********"  # env-sourced secrets are redacted too
+
+    # Required fields are all satisfied from the environment: the probe no
+    # longer reports them missing (and stays honest that nothing was verified).
+    probe = api_test_client.post("/plugins/wazuh/test-connection").json()
+    assert probe["success"] is None
+    assert probe["tested"] is False
+
+    # What an operator saves in the UI wins over the environment.
+    api_test_client.post("/plugins/wazuh/config", json={"url": "https://wazuh.ui.local"})
+    cfg = api_test_client.get("/plugins/wazuh/config").json()["config"]
+    assert cfg["url"] == "https://wazuh.ui.local"
+    assert cfg["user"] == "env-user"  # untouched fields keep their env value
+
+
+def test_empty_env_variable_keeps_the_manifest_default(api_test_client, monkeypatch):
+    monkeypatch.setenv("LDAP_PORT", "")
+    monkeypatch.setenv("LDAP_TIMEOUT", "30")
+    monkeypatch.setenv("LDAP_USE_STARTTLS", "false")
+
+    cfg = api_test_client.get("/plugins/ad/config").json()["config"]
+    assert cfg["port"] == 389  # empty string contributes nothing
+    assert cfg["timeout"] == 30  # coerced to int
+    assert cfg["use_starttls"] is False

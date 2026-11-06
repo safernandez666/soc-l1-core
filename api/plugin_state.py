@@ -7,15 +7,20 @@ the storage key format. Neither module ever special-cases a plugin by id --
 these helpers only take a ``plugin_id`` string and a ``config_schema`` dict,
 both supplied generically by whatever the registry loaded.
 
-Storage precedence (per the brief's Interfaces section): a runtime override
-persisted here via ``ConfigService`` always wins over the registry
-manifest's own ``config_schema`` default. There is no ``.env`` layer in this
-phase (unlike the fork's ``shared/integrations.py``), so that's the whole
-precedence chain.
+Storage precedence: a runtime override persisted here via ``ConfigService``
+(what an operator set in the marketplace UI) wins over an environment
+variable, which wins over the registry manifest's own ``config_schema``
+default. The environment layer is declared per field in each
+``plugin.yaml`` (``env: WAZUH_API_URL`` on a property) -- the same
+variables the plugin's own clients read -- so a deployment configured
+purely through ``.env`` (see ``.env.example``) shows up in the marketplace
+as already configured and "Probar conexión" works without re-typing every
+value in the UI. Nothing here knows any plugin or variable by name.
 """
 
 from __future__ import annotations
 
+import os
 from typing import Any, Protocol
 
 from agents.guardrails import GUARDRAILS_KEY
@@ -132,23 +137,56 @@ async def operator_override(config_service: ConfigServiceLike, plugin_id: str) -
     return await config_service.get(config_key(plugin_id), default={}) or {}
 
 
-async def effective_config(config_service: ConfigServiceLike, plugin_id: str, config_schema: dict) -> dict:
-    """Merge manifest defaults with any persisted runtime override.
+def _coerce(raw: str, declared_type: Any) -> Any:
+    """Turn an environment string into the field's declared JSON-schema type.
 
-    Runtime override values win (precedence rule above); keys the override
-    doesn't mention keep their manifest default.
+    Booleans accept the usual spellings; an integer that doesn't parse is
+    returned as the raw string rather than raised -- a bad value should
+    surface in the UI as what it is, not take the whole config route down.
+    """
+    if declared_type == "boolean":
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    if declared_type == "integer":
+        try:
+            return int(raw.strip())
+        except ValueError:
+            return raw
+    return raw
+
+
+def env_values(config_schema: dict) -> dict:
+    """Values for every property whose manifest spec names an ``env`` variable
+    that is currently set and non-empty. An unset or empty variable
+    contributes nothing, so the manifest default still applies."""
+    props = config_schema.get("properties", {}) if isinstance(config_schema, dict) else {}
+    values: dict = {}
+    for name, spec in props.items():
+        var = spec.get("env") if isinstance(spec, dict) else None
+        if not var:
+            continue
+        raw = os.environ.get(var, "")
+        if raw == "":
+            continue
+        values[name] = _coerce(raw, spec.get("type"))
+    return values
+
+
+async def effective_config(config_service: ConfigServiceLike, plugin_id: str, config_schema: dict) -> dict:
+    """Merge manifest defaults, environment variables and the persisted
+    runtime override, in that order of increasing precedence (see the
+    module docstring).
 
     This is the UI-facing view -- "here's what's effectively configured,
     including fields the operator never touched" -- used by the
     marketplace API's ``GET /plugins/{id}/config`` route and friends.
     ``agents/plugin_lookup.py`` must NOT use this to build the ``cfg`` it
     feeds into a plugin's ``reconfigure``/``pick_config``: see
-    ``operator_override`` above for why, and use that instead.
+    ``operator_override`` above for why, and use that instead (the
+    plugins' own clients already read the same environment variables).
     """
-    defaults = schema_defaults(config_schema)
-    override = await operator_override(config_service, plugin_id)
-    merged = dict(defaults)
-    merged.update(override)
+    merged = schema_defaults(config_schema)
+    merged.update(env_values(config_schema))
+    merged.update(await operator_override(config_service, plugin_id))
     return merged
 
 
