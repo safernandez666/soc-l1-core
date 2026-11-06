@@ -114,3 +114,12 @@ def test_dashboard_sales_style_distributions(api_test_client: TestClient) -> Non
     assert "/dashboard/incidents-by-category?days=30" in text
     assert "/dashboard/incidents-by-agent?days=7&limit=10" in text
     assert "/dashboard/actions-by-type?days=7" in text
+
+
+def test_large_responses_are_gzipped_when_the_client_accepts_it(api_test_client: TestClient) -> None:
+    resp = api_test_client.get("/static/tailwind.css", headers={"Accept-Encoding": "gzip"})
+    assert resp.status_code == 200
+    assert resp.headers.get("content-encoding") == "gzip"
+    # Tiny responses are not worth compressing and must stay as-is.
+    small = api_test_client.get("/health", headers={"Accept-Encoding": "gzip"})
+    assert small.headers.get("content-encoding") is None

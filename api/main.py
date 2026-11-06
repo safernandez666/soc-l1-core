@@ -72,6 +72,7 @@ import structlog
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import Response
 
 from api import dashboard, guardrails, incidents, marketplace, mitre
@@ -202,6 +203,10 @@ def create_app(
         description="Vendor-agnostic SOC L1 marketplace + MITRE coverage + incident API",
         version="0.1.0",
     )
+    # Measured on the lab before this: chart.js 205 KB, tailwind.css 33 KB
+    # and every JSON list went over the wire uncompressed. Responses under
+    # 1 KB are left alone (compressing them costs more than it saves).
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.state.redis_client = redis_client
     app.state.broker_client = broker_client
     app.state.config_service = config_service

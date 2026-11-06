@@ -146,6 +146,38 @@ class RedisClient:
             logger.error("redis_json_decode_failed", key=key, error=str(e))
             raise
 
+    async def scan_keys(self, pattern: str) -> list[str]:
+        """Every key matching *pattern*, via cursor-based ``SCAN`` rather than
+        ``KEYS`` -- ``KEYS`` walks the whole keyspace in one blocking call,
+        which stalls every agent sharing this Redis while a dashboard
+        request runs. Same result, non-blocking."""
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        return [key async for key in self.client.scan_iter(match=pattern, count=1000)]
+
+    async def mget_json(self, keys: list[str]) -> list[Dict[str, Any]]:
+        """Fetch and deserialize many JSON values in ONE round trip (``MGET``).
+
+        Returns only the values that exist and parse; a key that expired
+        between the scan and this call (``None``) or holds garbled JSON is
+        skipped and logged rather than failing the whole batch -- callers
+        get a best-effort snapshot, same contract ``get_json`` callers had
+        when they looped one key at a time.
+        """
+        if self.client is None:
+            raise RuntimeError("Redis client is not connected. Call connect() first.")
+        if not keys:
+            return []
+        values: list[Dict[str, Any]] = []
+        for key, raw in zip(keys, await self.client.mget(keys)):
+            if raw is None:
+                continue
+            try:
+                values.append(json.loads(raw))
+            except json.JSONDecodeError as e:
+                logger.error("redis_json_decode_failed", key=key, error=str(e))
+        return values
+
     async def set_json(self, key: str, value: Dict[str, Any], ttl: int = 3600) -> None:
         """Serialize and store a dictionary as JSON with an optional TTL.
 

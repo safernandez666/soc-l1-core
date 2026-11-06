@@ -1443,3 +1443,46 @@ def test_actions_by_type_zero_fills_known_types_and_counts_decided_actions(
         ["isolate_host", "block_ip", "disable_user", "reset_password",
          "notify", "quarantine_file", "create_ticket", "escalate"]
     )
+
+
+# ---------------------------------------------------------------------------
+# Batch read: the incident/alert scans use SCAN + MGET (two round trips),
+# and a key that vanished or holds garbage between the two is skipped.
+# ---------------------------------------------------------------------------
+
+
+def test_incident_scan_skips_garbled_values_instead_of_failing(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, {"id": "INC-GOOD-1", "created_at": _iso(now), "status": "open", "priority": "low", "actions_executed": []})
+    _seed(fake_cache, {"id": "INC-GOOD-2", "created_at": _iso(now), "status": "open", "priority": "low", "actions_executed": []})
+    fake_cache.store["incident:INC-GARBLED"] = "{not json"
+    resp = api_test_client.get("/incidents?limit=10")
+    assert resp.status_code == 200
+    assert sorted(i["id"] for i in resp.json()) == ["INC-GOOD-1", "INC-GOOD-2"]
+    assert resp.headers["X-Total-Count"] == "2"
+
+
+def test_mget_json_on_the_real_client_batches_and_skips_missing():
+    """``core.cache.RedisClient.mget_json`` against a stub connection: one
+    MGET for all keys, ``None`` (expired) and garbled entries dropped."""
+    import asyncio
+    from core.cache import RedisClient
+
+    calls = []
+
+    class StubConn:
+        async def mget(self, keys):
+            calls.append(list(keys))
+            return ['{"id": "a"}', None, "{broken", '{"id": "d"}']
+
+        async def scan_iter(self, match, count):
+            for k in ("incident:a", "incident:b", "incident:c", "incident:d"):
+                yield k
+
+    client = RedisClient.__new__(RedisClient)
+    client.client = StubConn()
+    keys = asyncio.run(client.scan_keys("incident:*"))
+    values = asyncio.run(client.mget_json(keys))
+    assert calls == [["incident:a", "incident:b", "incident:c", "incident:d"]]  # exactly one MGET
+    assert [v["id"] for v in values] == ["a", "d"]
+    assert asyncio.run(client.mget_json([])) == []

@@ -176,6 +176,24 @@ class FakeCache:
         self.store[key] = json.dumps(value, default=str)
         self.ttls[key] = ttl
 
+    # Batch read surface mirroring RedisClient.scan_keys/mget_json (the
+    # SCAN + MGET pair api/incidents_store.py and api/alerts_store.py use).
+    # Same best-effort contract: a missing or garbled value is skipped.
+    async def scan_keys(self, pattern: str) -> list[str]:
+        return await self.client.keys(pattern)
+
+    async def mget_json(self, keys: list[str]) -> list[dict]:
+        values = []
+        for key in keys:
+            raw = self.store.get(key)
+            if raw is None:
+                continue
+            try:
+                values.append(json.loads(raw))
+            except json.JSONDecodeError:
+                continue
+        return values
+
     async def incr(self, key: str, ttl: int = 86_400) -> int:
         self.counters[key] = self.counters.get(key, 0) + 1
         return self.counters[key]
