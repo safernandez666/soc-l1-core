@@ -22,6 +22,15 @@
    doble línea. */
 .kpi-card{border-radius:var(--radius-xl,12px);padding:18px;background:var(--color-gray-50)}
 [data-theme="dark"] .kpi-card{background:#ffffff08}
+/* Chip de ícono -- decorativo, identifica el tipo de métrica (mismo path
+   que el link del nav cuando la tarjeta apunta a esa sección: Incidentes/
+   MITRE/Marketplace), no agrega ningún dato nuevo. Referencia: la
+   portada de TailAdmin usa este mismo patrón (chip redondeado + ícono
+   arriba del label) en vez de las tarjetas chatas que tenía esta página. */
+.kpi-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  background:var(--color-brand-50);color:var(--color-brand-500);margin-bottom:12px}
+.kpi-icon svg{width:20px;height:20px}
+[data-theme="dark"] .kpi-icon{background:#ffffff0d;color:var(--color-brand-400)}
 .kpi-label{font-size:12px;color:var(--color-gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .kpi-value-row{display:flex;align-items:baseline;gap:8px;margin-top:8px;flex-wrap:wrap}
 .kpi-value{font-size:30px;font-weight:700;color:var(--color-gray-800)}
@@ -360,8 +369,25 @@ function trendBadge(trend) {
   return `<span class="kpi-trend ${cls}">${arrow} ${Math.abs(trend.delta_pct)}%</span>`;
 }
 
-function card(label, valueHtml, trendHtml, subHtml) {
+// Íconos puramente decorativos -- identifican el TIPO de métrica, no
+// agregan ningún dato. Los de Incidentes/Cobertura MITRE/Conectores son
+// el mismo path que ya usa el nav lateral para esa sección (coherencia:
+// la tarjeta y el link al que apunta se leen como lo mismo), Alertas
+// reusa el mismo ícono que la campana del topbar. Los otros dos son
+// íconos genéricos estándar sin ambigüedad (reloj = pendiente, check =
+// ejecutado).
+const KPI_ICONS = {
+  alert: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  incident: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+};
+
+function card(icon, label, valueHtml, trendHtml, subHtml) {
   return `<div class="kpi-card">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KPI_ICONS[icon]}</svg></div>
     <div class="kpi-label">${escapeHtml(label)}</div>
     <div class="kpi-value-row">
       <div class="kpi-value">${valueHtml}</div>
@@ -389,26 +415,26 @@ async function loadKpis() {
 
     let html = '';
     html += card(
-      'Alertas',
+      'alert', 'Alertas',
       escapeHtml(data.alerts_today ?? 0),
       trendBadge(trends.alerts_today)
     );
-    html += card('Incidentes abiertos', escapeHtml(data.incidents_open ?? 0), '', 'Estado actual del sistema');
-    html += card('Pendientes de tu aprobación', escapeHtml(data.pending_approval ?? 0));
+    html += card('incident', 'Incidentes abiertos', escapeHtml(data.incidents_open ?? 0), '', 'Estado actual del sistema');
+    html += card('clock', 'Pendientes de tu aprobación', escapeHtml(data.pending_approval ?? 0));
     html += card(
-      'Acciones ejecutadas',
+      'check', 'Acciones ejecutadas',
       escapeHtml(actionsToday.total ?? 0),
       trendBadge(trends.actions_today),
       `${escapeHtml(actionsToday.automated ?? 0)} automáticas / ${escapeHtml(actionsToday.approved ?? 0)} aprobadas`
     );
     html += card(
-      'Cobertura MITRE',
+      'target', 'Cobertura MITRE',
       `${escapeHtml(mitre.covered_count ?? 0)} / ${escapeHtml(mitre.total ?? 0)}`,
       '',
       '<a href="/static/mitre.html">Ver detalle</a>'
     );
     html += card(
-      'Conectores activos',
+      'grid', 'Conectores activos',
       escapeHtml(data.connectors_active ?? 0),
       '',
       '<a href="/static/marketplace.html">Ver marketplace</a>'
