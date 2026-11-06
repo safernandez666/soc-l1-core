@@ -208,7 +208,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
     </section>
 
     <section class="section" aria-labelledby="contextHeading">
-      <div class="section-head"><div><h2 id="contextHeading">Contexto del sistema</h2><p>Capacidad disponible y tiempos estimados.</p></div></div>
+      <div class="section-head"><div><h2 id="contextHeading">Contexto del sistema</h2><p>Cobertura, plugins, resolución y automatización.</p></div></div>
       <ul class="context-list">
         <li class="context-item"><span class="context-label">Cobertura MITRE</span><span class="context-value" id="contextMitre">—</span><a class="section-link" href="/static/mitre.html">Revisar cobertura</a></li>
         <li class="context-item"><span class="context-label">Plugins habilitados</span><span class="context-value" id="contextPlugins">—</span><a class="section-link" href="/static/marketplace.html">Abrir marketplace</a></li>
@@ -230,6 +230,8 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
       <article class="analytics-widget"><h3>Incidentes por estado</h3><p>Estado actual de incidentes retenidos durante 30 días.</p><div class="chart-wrap" id="statusChartWrap"></div><details class="chart-data" id="statusChartData"><summary>Ver datos</summary><div id="statusChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por categoría</h3><p>Categorías registradas durante los últimos 30 días.</p><div class="chart-wrap" id="categoryChartWrap"></div><details class="chart-data" id="categoryChartData"><summary>Ver datos</summary><div id="categoryChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por prioridad</h3><p>Incidentes creados por prioridad durante los últimos 7 días.</p><div class="chart-wrap" id="priorityChartWrap"></div><details class="chart-data" id="priorityChartData"><summary>Ver datos</summary><div id="priorityChartTable"></div></details></article>
+      <article class="analytics-widget"><h3>Incidentes por equipo</h3><p>Equipos que reportaron incidentes durante los últimos 7 días.</p><div class="chart-wrap" id="agentChartWrap"></div><details class="chart-data" id="agentChartData"><summary>Ver datos</summary><div id="agentChartTable"></div></details></article>
+      <article class="analytics-widget"><h3>Activos e identidades nuevos</h3><p>Primeras apariciones durante los últimos 14 días · <span id="newAssetsTotal">—</span> en total.</p><div class="chart-wrap" id="newAssetsChartWrap"></div><details class="chart-data" id="newAssetsChartData"><summary>Ver datos</summary><div id="newAssetsChartTable"></div></details></article>
     </div>
     <div class="analytics-grid" id="analyticsResponse" role="tabpanel" aria-labelledby="analyticsTabResponse" hidden>
       <article class="analytics-widget"><h3>Acciones por tipo</h3><p>Decisiones registradas durante los últimos 7 días.</p><div class="chart-wrap" id="actionTypeChartWrap"></div><details class="chart-data" id="actionTypeChartData"><summary>Ver datos</summary><div id="actionTypeChartTable"></div></details></article>
@@ -420,7 +422,7 @@ const SECONDARY_VIEWS = {
 function loadMainChart(){
   const period = STATS_PERIODS[_statsPeriod];
   document.getElementById('mainChartSubtitle').textContent = `Creados y resueltos durante los ${period.label}.`;
-  document.getElementById('mainChartDescription').textContent = `“Resueltos” usa la última actualización de incidentes cerrados porque todavía no existe una fecha de cierre dedicada.${_statsPeriod === 'year' ? ' El historial actual retiene hasta 30 días.' : ''}`;
+  document.getElementById('mainChartDescription').textContent = `“Resueltos” usa la última actualización de incidentes cerrados porque todavía no existe una fecha de cierre dedicada.${['quarter','year'].includes(_statsPeriod) ? ' El historial actual retiene hasta 30 días.' : ''}`;
   document.getElementById('statsCreatedTotal').textContent = '—';
   document.getElementById('statsResolvedTotal').textContent = '—';
   return chartLoader({key:'mainChart',wrapId:'mainChartWrap',dataId:'mainChartData',tableId:'mainChartTable',url:`/dashboard/incidents-daily?days=${period.days}`,emptyMessage:`Sin incidentes registrados en los ${period.label}.`,build(data){
@@ -438,7 +440,9 @@ const ANALYTICS_LOADERS = {
   operation:[
     ()=>chartLoader({key:'statusChart',wrapId:'statusChartWrap',dataId:'statusChartData',tableId:'statusChartTable',url:'/dashboard/incidents-by-status?days=30',emptyMessage:'Sin incidentes en los últimos 30 días.',build(data){const entries=Object.entries(data.by_status || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([status])=>STATUS_LABEL[status] || status),datasets:[barDataset('Incidentes',entries.map(([,count])=>count),cssVar('--color-gray-300'))]},options:chartOptions({horizontal:true})};}}),
     ()=>chartLoader({key:'categoryChart',wrapId:'categoryChartWrap',dataId:'categoryChartData',tableId:'categoryChartTable',url:'/dashboard/incidents-by-category?days=30',emptyMessage:'Sin incidentes categorizados en los últimos 30 días.',build(data){const entries=Object.entries(data.by_category || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([category])=>CATEGORY_LABEL[category] || category),datasets:[barDataset('Incidentes',entries.map(([,count])=>count),cssVar('--color-brand-400'))]},options:chartOptions({horizontal:true})};}}),
-    ()=>chartLoader({key:'priorityChart',wrapId:'priorityChartWrap',dataId:'priorityChartData',tableId:'priorityChartTable',...SECONDARY_VIEWS.priority})
+    ()=>chartLoader({key:'priorityChart',wrapId:'priorityChartWrap',dataId:'priorityChartData',tableId:'priorityChartTable',...SECONDARY_VIEWS.priority}),
+    ()=>chartLoader({key:'agentChart',wrapId:'agentChartWrap',dataId:'agentChartData',tableId:'agentChartTable',url:'/dashboard/incidents-by-agent?days=7&limit=10',emptyMessage:'Sin equipos con incidentes en los últimos 7 días.',build(data){const agents=(data.agents || []).filter(item=>item.count>0);return {type:'bar',data:{labels:agents.map(item=>item.agent_name),datasets:[barDataset('Incidentes',agents.map(item=>item.count),cssVar('--color-brand-400'))]},options:chartOptions({horizontal:true})};}}),
+    ()=>{document.getElementById('newAssetsTotal').textContent='—';return chartLoader({key:'newAssetsChart',wrapId:'newAssetsChartWrap',dataId:'newAssetsChartData',tableId:'newAssetsChartTable',url:'/dashboard/new-assets?days=14',emptyMessage:'Sin activos o identidades nuevos en los últimos 14 días.',build(data){const points=data.new_assets.series || [];document.getElementById('newAssetsTotal').textContent=data.new_assets.total.toLocaleString('es-AR');return {type:'line',data:{labels:points.map(point=>point.date.slice(5)),datasets:[areaDataset('Primeras apariciones',points.map(point=>point.count),cssVar('--color-brand-400'))]},options:chartOptions()};}});}
   ],
   response:[
     ()=>chartLoader({key:'actionTypeChart',wrapId:'actionTypeChartWrap',dataId:'actionTypeChartData',tableId:'actionTypeChartTable',url:'/dashboard/actions-by-type?days=7',emptyMessage:'Sin acciones decididas en los últimos 7 días.',build(data){const entries=Object.entries(data.by_action_type || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([type])=>ACTION_TYPE_LABEL[type] || type),datasets:[barDataset('Acciones',entries.map(([,count])=>count),cssVar('--color-success-300'))]},options:chartOptions({horizontal:true})};}}),

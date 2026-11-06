@@ -96,3 +96,11 @@ def test_dashboard_statistics_periods(api_test_client: TestClient) -> None:
     assert "month:{days:30" in text
     assert "quarter:{days:90" in text
     assert "year:{days:365" in text
+
+
+def test_dashboard_keeps_agent_and_new_assets_widgets(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/dashboard.html").text
+    assert "Incidentes por equipo" in text
+    assert "/dashboard/incidents-by-agent?days=7&limit=10" in text
+    assert "Activos e identidades nuevos" in text
+    assert "/dashboard/new-assets?days=14" in text

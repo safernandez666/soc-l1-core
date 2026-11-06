@@ -1,37 +1,40 @@
 ---
 name: SOC L1 Core
-description: SOAR agnóstico de vendor para triaje de incidentes de un analista SOC L1 -- plano, factual, sin dato fabricado.
+description: SOAR agnóstico de vendor para triaje de incidentes; sobrio, factual y sin datos fabricados.
 colors:
-  brand-primary: "#0466c8"
-  brand-hover: "#0353a4"
-  brand-active: "#023e7d"
-  deep-navy-800: "#002855"
-  deep-navy-900: "#001845"
-  near-black-navy: "#001233"
-  slate-mid: "#33415c"
-  slate-light: "#5c677d"
-  stone-blue: "#7d8597"
-  pale-stone-blue: "#979dac"
+  brand-primary: "#FF8906"
+  brand-hover: "#FFAD4D"
+  brand-link-light: "#C42560"
+  coral: "#F25F4C"
+  magenta: "#E53170"
+  light-bg: "#FFFFFE"
+  light-text: "#0F0E17"
+  light-muted: "#5F5C66"
+  dark-bg: "#0F0E17"
+  dark-panel: "#1B1924"
+  dark-text: "#FFFFFE"
+  dark-muted: "#C7C4D4"
+  on-accent: "#0F0E17"
 typography:
   heading:
-    fontFamily: "Outfit, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "18px"
     fontWeight: 600
     lineHeight: 1.3
   body:
-    fontFamily: "Outfit, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
-    fontSize: "13px"
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "Outfit, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 600
-    letterSpacing: "0.03em"
   mono:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+    fontFamily: "JetBrains Mono, ui-monospace, monospace"
 rounded:
   sm: "8px"
+  md: "12px"
   lg: "16px"
   full: "9999px"
 spacing:
@@ -41,217 +44,166 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.brand-primary}"
-    textColor: "#ffffff"
-    rounded: "{rounded.sm}"
-    padding: "10px 16px"
-  button-primary-hover:
-    backgroundColor: "{colors.brand-hover}"
-  button-danger:
-    backgroundColor: "#0012331a"
-    textColor: "{colors.near-black-navy}"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.sm}"
     padding: "10px 16px"
   card:
-    backgroundColor: "#ffffff"
+    backgroundColor: "{colors.dark-panel}"
     rounded: "{rounded.lg}"
     padding: "24px"
+  theme-toggle:
+    position: "topbar, inmediatamente antes de la campana"
+    size: "38x38px"
 ---
 
 # Design System: SOC L1 Core
 
 ## Overview
 
-**Creative North Star: "El panel de guardia nocturna"**
+SOC L1 es una consola operativa para analizar incidentes y decidir respuestas.
+La interfaz prioriza lectura rápida, acciones identificables y datos reales.
+No usa lenguaje celebratorio ni métricas inventadas para rellenar espacios.
 
-Un solo azul, de punta a punta, en los dos temas -- no es una paleta de
-marca con acentos de estado superpuestos, es una paleta de estado
-construida íntegramente sobre diez tonos de un mismo azul. Esa
-restricción, pedida explícitamente por quien opera este producto, es la
-decisión de diseño más visible del sistema: no hay rojo de error ni
-verde de éxito en ningún lado, la severidad se lee por qué tan oscuro
-(modo claro) o qué tan saturado (modo oscuro) es el azul, nunca por el
-matiz. El resultado es deliberadamente sobrio -- el tono de una sala de
-operaciones a las 3 de la mañana, no el de un dashboard de ventas.
+La fuente de tokens es `api/tailwind/input.css`; el CSS servido se genera en
+`api/static/tailwind.css`. Los dos archivos se versionan juntos.
 
-El sistema es honesto antes que pulido: un control que no hace nada
-todavía se ve apagado y dice por qué (no se disfraza de funcional), y un
-widget sin datos reales explica la ausencia en vez de fabricar un
-número. Craft visual (tarjetas sin doble borde, leyendas de gráfico con
-swatches sólidos, botones destructivos que se leen distinto de uno
-primario) importa, pero nunca a costa de prometer algo que el backend no
-entrega.
+## Color
 
-**Key Characteristics:**
-- Monocromático a propósito -- diez anchors, cero colores nuevos, ni
-  siquiera para "señal de peligro".
-- Modo claro con fondo blanco real; modo oscuro con los anchors más
-  oscuros de la misma paleta como fondo, no un negro genérico.
-- Severidad por intensidad, no por matiz -- y esa regla se invierte
-  entre temas (más oscuro = más grave en claro; más vívido = más grave
-  en oscuro), documentado inline en el CSS para que nadie lo reintroduzca
-  mal en el futuro.
-- Tarjetas agrupan por fondo con tinte, no por borde duplicado dentro de
-  otra tarjeta.
+La identidad confirmada es **Happy Hues 13**: naranja `#FF8906`, negro
+violáceo `#0F0E17`, coral `#F25F4C`, magenta `#E53170` y blanco `#FFFFFE`.
+Las derivaciones de tono se usan para contraste y jerarquía, no como colores
+de estado adicionales.
 
-## Colors
+### Tema claro
 
-Un solo matiz (azul), dos rampas: una saturada (marca/severidad) y una
-desaturada (grises/texto). Nada de rojo, verde ni ámbar en ningún lado,
-incluidos los estados de éxito/error/advertencia.
+- Fondo y paneles: `#FFFFFE`.
+- Texto principal: `#0F0E17`.
+- Texto secundario y placeholders: `#5F5C66`.
+- Acciones primarias y selección: `#FF8906` con texto `#0F0E17`.
+- Enlaces: derivación magenta oscura `#C42560`, porque el magenta original
+  sobre blanco no alcanza contraste AA para texto normal.
+- Separadores y superficies secundarias: coral con alpha.
 
-### Primary
-- **Azul vívido** (`#0466c8`): el anchor más saturado. Acento primario
-  en los dos temas -- botones primarios, enlaces, nav activo, foco. En
-  modo oscuro también es el ancla de "éxito/positivo" y el texto de
-  "error" (ahí la regla se invierte: más vívido = más grave).
-- **Azul hover** (`#0353a4`): hover/active de todo lo primario.
+### Tema oscuro
 
-### Neutral
-- **Navy casi-negro** (`#001233`): el extremo más oscuro. Fondo de
-  página en modo oscuro; texto de encabezados y de "crítico"/"error" en
-  modo claro (el mismo tono cumple los dos roles porque "más oscuro"
-  significa "más grave" en claro).
-- **Navy profundo** (`#001845` / `#002855`): fondo de tarjetas en modo
-  oscuro; bordes y texto secundario fuerte en modo claro.
-- **Azul pizarra** (`#33415c` / `#5c677d`): bordes en modo oscuro,
-  texto secundario en modo claro.
-- **Piedra azulada** (`#7d8597` / `#979dac`): los únicos dos tonos de
-  la rampa desaturada que pasan 4.5:1 de contraste contra los fondos
-  oscuros del tema oscuro -- por eso cargan casi todo el texto
-  secundario/muted ahí.
+- Fondo: `#0F0E17`.
+- Paneles: `#1B1924`.
+- Texto principal: `#FFFFFE`.
+- Texto secundario: `#C7C4D4`.
+- Enlaces, foco, acciones primarias y selección: `#FF8906`.
+- Separadores: coral/blanco con alpha según el componente.
 
-### Named Rules
-**La Regla del Matiz Único.** Ningún componente usa un color fuera de
-estos diez anchors (sólidos o con alpha sobre ellos mismos), ni siquiera
-para severidad. Si un futuro hallazgo "necesita rojo", la respuesta es
-cambiar de forma (borde, relleno, ícono), no agregar un hue nuevo.
+### Estados semánticos
 
-**La Regla de la Inversión por Tema.** Modo claro: más oscuro = más
-grave (funciona porque el fondo es claro). Modo oscuro: más saturado/
-vívido = más grave (si no, el "crítico" se volvería invisible contra un
-fondo que ya es el tono más oscuro de la paleta). Las dos reglas
-conviven a propósito, documentadas en el CSS donde se definen los
-tokens -- no es una inconsistencia, es la única forma de que "grave" siga
-leyéndose en los dos temas con un solo matiz disponible.
+La identidad no reemplaza el semáforo operativo:
+
+- Éxito: verde, con texto oscuro en claro y verde claro en oscuro.
+- Crítico/error: rojo.
+- Advertencia/prioridad alta: ámbar oscuro en claro y ámbar claro en oscuro.
+
+Rosa, naranja, coral o celeste nunca son la única señal de un estado: texto,
+etiquetas, iconos, posición o patrones de línea acompañan el significado.
+Todo cambio de tokens exige una medición WCAG AA de texto, controles y foco.
+
+### Selección de tema
+
+- Oscuro es el valor inicial; `soc.theme=light|dark` guarda la elección.
+- Cada HTML valida y restaura la preferencia antes de cargar el CSS.
+- El botón compartido de 38×38px está inmediatamente antes de la campana.
+- Luna invita a oscuro y sol a claro; `aria-label`, `title` y `theme-color`
+  acompañan el tema activo.
+- El evento `soc:themechange` redibuja los gráficos activos.
 
 ## Typography
 
-**Display/Body Font:** Outfit (vendorizada localmente, sin pedir red)
-
-**Character:** Geométrica, redondeada, sin personalidad decorativa --
-una tipografía que no compite con el contenido, apropiada para una
-herramienta que se lee rápido bajo presión.
-
-### Hierarchy
-- **Heading** (600, 18px, 1.3): títulos de sección (`.section h2/h3`).
-- **Body** (400, 13-14px, 1.5): texto de página, descripciones.
-- **Label** (600, 11-12px, uppercase, tracking .03em): headers de
-  tabla, labels de KPI, badges.
-- **Mono**: IDs técnicos (incidentes, técnicas MITRE), rutas de API
-  citadas en el copy, código.
+- **Inter variable** para interfaz, títulos y datos generales.
+- **JetBrains Mono** para IDs, código, rutas y valores técnicos.
+- Cuerpo base de 14px; descripciones y metadatos de 12–13px.
+- Títulos de página de 24px; títulos de sección de 18px; widgets de 14–15px.
+- Los números tabulares se usan en métricas, tablas y contadores.
+- Las fuentes están vendorizadas localmente; no hay CDN tipográfico.
 
 ## Layout
 
-Sidebar fija de 250px (colapsable a un ícono flotante) + topbar con
-buscador (hoy deshabilitado a propósito, sin búsqueda real conectada) +
-contenido en `.container` centrado, máximo 1200px. Tarjetas (`.section`)
-como unidad de agrupación principal: `padding: 24px`, `border-radius:
-16px`, una sola por bloque de contenido -- los componentes internos
-(KPI cards, tarjetas de plugin/guardrail) ya NO llevan su propio borde
-(ver Shapes), para no duplicar el contorno de la tarjeta que los
-contiene. Responsive: por debajo de 900px la sidebar pasa a panel
-deslizante; por debajo de 700px la tabla de incidentes se convierte en
-tarjetas apiladas (una por fila, con label+valor en vez de columnas).
+- Sidebar desktop de 280px, sticky a la altura de la ventana y colapsable.
+- Topbar compartida con selector de tema, campana de pendientes y usuario.
+- Contenido en `.container`, ancho máximo de 1400px.
+- Por debajo de 900px la sidebar se convierte en panel deslizante.
+- Las tablas principales cambian a filas apiladas según su espacio disponible;
+  Incidentes usa 1100px y Dashboard 760px.
+- No se agregan buscadores, menús o controles sin una función real.
+
+### Grupos del sidebar
+
+Operación, Protección y Plataforma son rótulos no clicables. Cada grupo
+posterior al primero abre con separador horizontal, margen superior y espacio
+propio. El primer grupo no lleva una línea redundante.
 
 ## Elevation & Depth
 
-Casi plano. Una sola sombra (`shadow-theme-xs`, muy sutil) en las
-tarjetas `.section`; nada más tiene sombra propia. La profundidad se
-transmite por **tinte de fondo**, no por elevación: un elemento agrupado
-dentro de una tarjeta usa un fondo con alpha sutil (`gray-50` en claro,
-`#ffffff08` en oscuro) en vez de su propio borde+sombra.
-
-### Named Rules
-**La Regla del Tinte, no el Borde.** Un componente anidado dentro de
-`.section` (tarjeta KPI, tarjeta de plugin, tarjeta de guardrail) agrupa
-con un fondo propio, nunca con su propio `border`. Fue un hallazgo real
-de un detector automático (tarjeta-dentro-de-tarjeta) y la regla quedó
-fija para no reintroducirlo.
+La elevación es discreta: borde de 1px y `shadow-theme-xs` en `.section`.
+Los componentes anidados agrupan con un fondo tintado y no duplican borde y
+sombra del contenedor. Overlays y diálogos pueden tener una sombra mayor por
+su separación física del contenido.
 
 ## Shapes
 
-Esquinas redondeadas consistentes por rol: `8px` en controles
-interactivos (botones, inputs, íconos), `16px` en tarjetas/contenedores
-(`.section`), `9999px` (píldora completa) en tags/badges/botones de
-período. Bordes de 1px, nunca más gruesos. El botón destructivo es la
-única excepción deliberada a "sin borde propio en tarjetas anidadas":
-lleva un borde visible a propósito, porque ahí el borde ES la señal de
-"esto es distinto" en una paleta sin color de peligro dedicado.
+- Controles y botones: 8px.
+- KPI, grupos internos y controles compuestos: 8–12px.
+- Tarjetas principales, modales y slide-overs: 12–16px.
+- Tags y badges: píldoras completas.
+- Bordes de 1px; el anillo de foco usa `--color-soc-focus`.
 
 ## Components
 
 ### Buttons
-- **Shape:** `rounded-lg` (8px), padding `10px 16px` (`btn-sm`: menos).
-- **Primary:** fondo azul vívido sólido, texto blanco.
-- **Secondary/Ghost:** borde gris + fondo blanco/transparente, texto gris oscuro.
-- **Danger:** fondo navy-casi-negro a 10% de alpha + borde a 28% de
-  alpha + texto navy sólido -- nunca relleno sólido como el primario; la
-  única señal de "destructivo" disponible en esta paleta es forma
-  (pálido+bordeado) en vez de matiz.
 
-### Tags / Badges (pills)
-- **Style:** `rounded-full`, fondo con alpha del tono de severidad +
-  texto sólido del mismo tono. Prioridad/estado/risk score comparten
-  exactamente este patrón.
+- Primary: naranja sólido con texto `#0F0E17` en ambos temas.
+- Secondary: superficie y borde del tema, texto principal.
+- Success: verde con texto `#0F0E17`.
+- Danger: fondo rojo con alpha, borde y texto rojo; nunca se confunde con una
+  acción primaria.
+- Disabled/loading: opacidad reducida y cursor coherente, sin ocultar el estado.
 
-### Cards / Containers
-- **.section** (unidad principal): `rounded-2xl` (16px), borde 1px,
-  sombra `shadow-theme-xs`, fondo blanco (`gray-dark` en oscuro).
-- **Anidadas** (KPI, plugin, guardrail, perfil): sin borde propio, fondo
-  con tinte alpha sutil -- ver Elevation & Depth.
+### Forms
 
-### Inputs / Fields
-- **Style:** borde 1px gris, fondo blanco (`gray-900` en oscuro), radius 8px.
-- **Focus:** `box-shadow` anillo de foco (alpha del azul de marca), sin
-  cambiar el borde de color.
-- **Deshabilitado:** opacidad reducida + `cursor: not-allowed` +
-  `title` explicando por qué -- nunca un input que parece vivo y no
-  hace nada (ver el buscador del topbar).
+- Fondo `--color-gray-950`, texto principal y borde del tema.
+- Foco con borde y anillo `--color-soc-focus`.
+- Placeholders y labels mantienen contraste AA.
+- Checkbox y switches usan el naranja de marca para selección.
 
-### Navigation
-- Sidebar con ítems siempre texto+ícono (nunca ícono solo), activo
-  marcado con fondo tintado + texto en el azul de marca.
+### Cards y widgets
 
-### Pagination (Signature Component)
-Estilo "Outlined Pagination" (tomado de la referencia TailAdmin):
-botones individuales bordeados de 34×34px, página activa con relleno
-sólido del azul de marca, elipsis para rangos truncados, primera/última
-página siempre alcanzables. Reemplazó un patrón de "Cargar más" que
-acumulaba resultados sin límite.
+- `.section` es la unidad principal de agrupación.
+- KPI y contenido interno usan tintes de fondo en vez de doble borde.
+- Estados de carga, vacío, error y reintento son explícitos.
+- Ningún widget inventa valores: si falta el endpoint, queda vacío y se encarga
+  al backend.
 
-## Do's and Don'ts
+### Dashboard
 
-### Do:
-- **Do** derivar cualquier color nuevo de los diez anchors de la
-  paleta (sólido o alpha sobre sí mismo) -- nunca introducir un hue que
-  no esté ahí.
-- **Do** marcar un control no-funcional-todavía como deshabilitado de
-  verdad (`disabled`, opacidad, `title` explicativo), nunca dejarlo
-  parecer interactivo.
-- **Do** usar tinte de fondo para agrupar un componente anidado dentro
-  de una tarjeta, nunca un borde propio.
-- **Do** re-verificar contraste real (no a ojo) cada vez que se toque
-  un token de color compartido -- el P0 más grave de esta sesión fue
-  justamente eso, no detectado hasta medirlo en vivo.
+- La cola de aprobación y los incidentes recientes preceden a la analítica.
+- **Estadísticas** adapta el patrón CRM de TailAdmin: selector
+  Mensual/Trimestral/Anual, totales reales y área de creados/resueltos.
+- Los períodos consultan 30/90/365 días. Trimestral y Anual muestran el aviso
+  de que el historial actual retiene hasta 30 días.
+- “Resueltos” se explica como una aproximación basada en `updated_at`.
+- Análisis secundario conserva estado, categoría, prioridad, equipos, nuevos
+  activos/identidades, acciones, automatización, MITRE y severidad.
+- Todo gráfico tiene descripción y tabla de datos plegable.
 
-### Don't:
-- **Don't** fabricar un dato, un número o un estado para que un widget
-  "se vea completo". Un estado vacío honesto es siempre la opción
-  correcta.
-- **Don't** usar copy celebratorio o motivacional sobre métricas de
-  seguridad -- más incidentes nunca es "bueno".
-- **Don't** repetir el patrón tarjeta-dentro-de-tarjeta con doble
-  borde -- es el hallazgo de detector más repetido de toda la auditoría.
-- **Don't** asumir que "más oscuro = más grave" vale en los dos temas
-  por igual -- en oscuro se invierte a "más saturado = más grave" (ver
-  Colors).
+### Incidentes
+
+- Deep links, filtros, paginación numerada y selección entre páginas.
+- Aprobar/rechazar exige revisión y confirmación; no hay POST silencioso.
+- Modales y slide-overs conservan foco, Escape, contenido largo y prevención de
+  doble envío.
+
+## Reglas obligatorias
+
+- No fabricar datos, estados, porcentajes, comparativas ni actividad.
+- No presentar un control inexistente o desconectado como disponible.
+- Mantener copy factual y no celebratorio.
+- Verificar ambos temas, desktop/mobile, teclado, overflow y estados de error.
+- Recompilar `tailwind.css` después de editar `input.css`.
+- Mantener `AGENTS.md` y este archivo alineados con la UI entregada.

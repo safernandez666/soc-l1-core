@@ -9,7 +9,25 @@ The repository currently ships two plugins:
 - **Wazuh**: HMAC-verified webhook ingestion, indexer-based activity enrichment, and active-response actions (`block_ip`, `isolate_host`).
 - **Active Directory / LDAP**: user enrichment and identity actions (`disable_user`, `reset_password`, implemented as forcing a password change at next logon).
 
-The main product principles are: remain vendor-agnostic, never fabricate data or state, explain risk and response decisions, keep dry runs visibly distinct from real execution, and make configurable guardrails additive to the hardcoded safety floor. See `PRODUCT.md` for product constraints. The current visual source of truth is `api/tailwind/input.css`; `DESIGN.md` still describes the earlier blue light/dark design and has not yet been updated for the current dark-only UI.
+The main product principles are: remain vendor-agnostic, never fabricate data or state, explain risk and response decisions, keep dry runs visibly distinct from real execution, and make configurable guardrails additive to the hardcoded safety floor. See `PRODUCT.md` for product constraints. The visual sources of truth are `api/tailwind/input.css` and the current `DESIGN.md`.
+
+## División de trabajo
+
+### Frontend (este agente)
+
+- Sólo edita `api/static/*.html`, `api/static/sidebar.js`, `api/static/sidebar.css`, `api/tailwind/input.css`, `api/static/assets/` y `tests/test_static_pages_served.py`. La excepción documental es `AGENTS.md` y `DESIGN.md`, que debe mantener coherentes con la UI real.
+- No edita `api/*.py`, `agents/`, `core/`, `plugins/`, `migrations/` ni otros tests. Backend y despliegue al lab pertenecen a Claude Code.
+- Si falta un dato o endpoint, no lo inventa ni lo simula en el frontend: deja un estado vacío honesto y solicita el endpoint al backend. `PRODUCT.md` prohíbe fabricar datos o estados.
+- Después de cambiar `api/tailwind/input.css`, recompila y commitea junto con `api/static/tailwind.css`:
+
+  ```bash
+  cd api/tailwind
+  npx @tailwindcss/cli@4 -i input.css -o ../static/tailwind.css --minify
+  ```
+
+- Verifica en el Uvicorn local de `localhost:8000` con el usuario `dev-operator` y ejecuta `.venv/bin/python -m pytest -q` antes de commitear.
+- No despliega `192.168.1.57:8100`; solicita al responsable del backend que lo haga.
+- Commitea cada tanda terminada con un mensaje que explique el porqué. No deja trabajo propio sin commitear ni incluye directorios temporales de Chrome.
 
 ## Technology stack and key configuration
 
@@ -106,11 +124,11 @@ The setuptools package discovery currently includes `core*`, `plugins*`, and `ag
 ### Infrastructure
 
 ```bash
-docker compose up -d
-docker compose ps
+docker compose -f docker-compose.dev.yml up -d   # local dev: infra only, ports on localhost
+docker compose -f docker-compose.dev.yml ps
 ```
 
-The root Compose file starts only RabbitMQ, Redis, and PostgreSQL, with persistent volumes and localhost-bound host ports. PostgreSQL automatically mounts `migrations/` as initialization scripts; those scripts run when the database volume is initialized, not as a general migration runner on every start.
+`docker-compose.dev.yml` starts only RabbitMQ, Redis, and PostgreSQL, with persistent volumes and localhost-bound host ports; the API, agents and connector run from the venv. The root `docker-compose.yml` is the full product stack (see INSTALL.md): it builds the single `soc-l1-core` image from `Dockerfile` and runs it three times (`api`, `agents`, `wazuh-connector`, selected by `docker/entrypoint.sh`) next to the same three infrastructure services, configured entirely through `.env` (`.env.example`). PostgreSQL automatically mounts `migrations/` as initialization scripts; those scripts run when the database volume is initialized, not as a general migration runner on every start.
 
 For the committed local-development credentials, set:
 
@@ -242,12 +260,12 @@ This test can really disable the configured AD account. Never point it at produc
 
 ## Deployment status and known limits
 
-- The root Compose file is local infrastructure only. `lab/docker-compose.lab.yml` starts the complete lab stack, but uses generic `python:3.12-slim`, bind-mounts the repository, and installs dependencies on container startup. It is a development/lab mechanism, not a production image strategy.
-- There is no Dockerfile, production deployment manifest, or CI workflow in the repository. Compose files can be syntax-checked without starting services:
+- The root `docker-compose.yml` + `Dockerfile` are the product deployment (one image, six services, `.env`-driven; INSTALL.md is the one-page install guide). `docker-compose.dev.yml` is local infrastructure only. `lab/docker-compose.lab.yml` is the older lab mechanism (generic `python:3.12-slim`, bind-mounted repo, `pip install` on start) kept for reference; the lab now runs the product compose.
+- There is no CI workflow or image registry yet: images are built on the target host (`docker compose up -d --build`) or shipped as a `docker save` tarball. Compose files can be syntax-checked without starting services (the product file needs its required secrets set):
 
   ```bash
-  docker compose config --quiet
-  docker compose -f lab/docker-compose.lab.yml config --quiet
+  RABBITMQ_PASSWORD=x POSTGRES_PASSWORD=x WAZUH_WEBHOOK_SECRET=x docker compose config --quiet
+  docker compose -f docker-compose.dev.yml config --quiet
   ```
 
 - The lab stack exposes API port 8100 and Wazuh connector port 8101 on all interfaces for LAN access; the infrastructure ports remain localhost-only. Use appropriate network controls and HTTPS before any non-lab exposure. `API_PUBLIC_URL` controls secure cookies and OIDC redirect derivation.
