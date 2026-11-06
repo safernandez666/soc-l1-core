@@ -72,6 +72,7 @@
 .chart-card canvas{width:100%!important}
 .spark-canvas-wrap{height:64px}
 .bar-canvas-wrap{height:220px}
+.bar-canvas-wrap-lg{height:340px}
 
 .chart-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 .chart-tab{padding:5px 12px;font-size:12.5px;font-weight:600;border-radius:999px;border:1px solid var(--color-gray-200);
@@ -183,6 +184,17 @@
     <div id="kpiGrid" class="kpi-grid"><div class="loading">Cargando...</div></div>
   </div>
 
+  <!-- Incidentes por prioridad -- a todo el ancho, como el gráfico "Analítica"
+       de la referencia: es el dato más accionable del dashboard (qué tan
+       crítico es lo que está entrando), se gana el tamaño grande en vez de
+       compartir fila con otros dos gráficos más chicos. -->
+  <div class="section">
+    <div class="chart-card-head" style="margin-bottom:4px;">
+      <span class="chart-card-title">Incidentes por prioridad (últimos 7 días)</span>
+    </div>
+    <div class="bar-canvas-wrap-lg"><canvas id="priorityStackCanvas"></canvas></div>
+  </div>
+
   <!-- Sparklines: alertas / nuevos activos / tasa de automatización (últimos 14 días) -->
   <div class="section">
     <h3 style="margin-bottom:12px;">Tendencia (últimos 14 días)</h3>
@@ -242,12 +254,6 @@
           <button type="button" class="chart-tab" data-tab="rejected" onclick="setActionsTab('rejected')">Rechazadas</button>
         </div>
         <div class="bar-canvas-wrap"><canvas id="actionsBreakdownCanvas"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <span class="chart-card-title">Incidentes por prioridad (últimos 7 días)</span>
-        </div>
-        <div class="bar-canvas-wrap" style="margin-top:38px;"><canvas id="priorityStackCanvas"></canvas></div>
       </div>
       <div class="chart-card">
         <div class="chart-card-head">
@@ -414,14 +420,6 @@ async function loadKpis() {
     const data = await r.json();
     const periodLabel = PERIOD_LABEL[data.period] || PERIOD_LABEL.day;
 
-    const byPriority = data.open_by_priority || {};
-    const priorityHtml = `<div class="kpi-breakdown">
-      <span class="kpi-tag critical">Crítica: ${byPriority.critical ?? 0}</span>
-      <span class="kpi-tag high">Alta: ${byPriority.high ?? 0}</span>
-      <span class="kpi-tag">Media: ${byPriority.medium ?? 0}</span>
-      <span class="kpi-tag">Baja: ${byPriority.low ?? 0}</span>
-    </div>`;
-
     const actionsToday = data.actions_today || {total: 0, automated: 0, approved: 0};
     const mitre = data.mitre_coverage || {covered_count: 0, total: 0};
     const trends = data.trends || {};
@@ -440,11 +438,6 @@ async function loadKpis() {
       trendBadge(trends.actions_today),
       `${escapeHtml(actionsToday.automated ?? 0)} automáticas / ${escapeHtml(actionsToday.approved ?? 0)} aprobadas`
     );
-    html += `<div class="kpi-card">
-      <div class="kpi-label">Por prioridad</div>
-      <div class="kpi-value" style="font-size:16px;">Incidentes abiertos</div>
-      ${priorityHtml}
-    </div>`;
     html += card(
       'Cobertura MITRE',
       `${escapeHtml(mitre.covered_count ?? 0)} / ${escapeHtml(mitre.total ?? 0)}`,
