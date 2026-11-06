@@ -293,8 +293,16 @@ html.role-readonly [data-requires-admin] { display: none !important; }
 }
 .topbar-search-input:focus { outline: none; }
 .topbar-search-input::placeholder { color: var(--color-gray-400); }
-[data-theme="dark"] .topbar-search-input { color: var(--color-gray-100); }
+/* gray-300, no gray-100: gray-100 es una alpha wash pensada para fondo
+   claro (ver .tag), ilegible como texto sólido contra un fondo oscuro --
+   mismo bug que el resto del P0, encontrado acá al tocar este archivo. */
+[data-theme="dark"] .topbar-search-input { color: var(--color-gray-300); }
 [data-theme="dark"] .topbar-search-input::placeholder { color: var(--color-gray-500); }
+
+/* Buscador deshabilitado a propósito (sin búsqueda real conectada aún):
+   se ve claramente inerte, no como un control roto. */
+.topbar-search-disabled { opacity: .6; cursor: not-allowed; }
+.topbar-search-disabled .topbar-search-input { cursor: not-allowed; }
 
 .topbar-actions {
   display: flex;

@@ -148,10 +148,18 @@
     var bar = document.createElement("div");
     bar.className = "app-topbar";
 
+    // Deshabilitado a propósito: no hay búsqueda real conectada todavía
+    // (ver /incidents, que solo filtra por estado/prioridad). Antes era un
+    // input totalmente interactivo que no hacía nada al escribir y apretar
+    // Enter -- mismo tratamiento honesto que "Idioma" en el menú de
+    // usuario (ver buildUserMenu): deshabilitado de verdad, con un title
+    // que explica por qué, en vez de parecer que funciona y no hacer nada.
     var search = document.createElement("div");
-    search.className = "topbar-search";
+    search.className = "topbar-search topbar-search-disabled";
     search.innerHTML = SEARCH_ICON +
-      '<input type="text" class="topbar-search-input" placeholder="Buscar incidentes..." aria-label="Buscar incidentes">';
+      '<input type="text" class="topbar-search-input" placeholder="Buscar incidentes (todavía no disponible)" ' +
+      'aria-label="Buscar incidentes (todavía no disponible)" disabled ' +
+      'title="Todavía no hay búsqueda conectada a los incidentes reales.">';
 
     var actions = document.createElement("div");
     actions.className = "topbar-actions";
