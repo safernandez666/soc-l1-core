@@ -373,7 +373,7 @@ async function loadRecent(){
 }
 function chartOptions({horizontal=false,legend=false,percent=false}={}){
   const tick=function(value){return percent && this.id==='y' ? `${value}%` : this.getLabelForValue(value);};
-  return {indexAxis:horizontal?'y':'x',responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},scales:{x:{beginAtZero:horizontal,grid:{display:false},ticks:{precision:0,callback:tick}},y:{beginAtZero:!horizontal,suggestedMax:percent?100:undefined,grid:{display:!horizontal},ticks:{precision:0,callback:tick}}},plugins:{legend:{display:legend,position:'bottom',labels:{boxWidth:10,boxHeight:10,usePointStyle:true,font:{size:11}}},tooltip:{callbacks:{label:context=>`${context.dataset.label || 'Valor'}: ${context.raw === null ? 'Sin datos' : percent ? `${context.raw}%` : context.raw}`}}}};
+  return {indexAxis:horizontal?'y':'x',responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},scales:{x:{beginAtZero:horizontal,grid:{display:false},border:{display:false},ticks:{precision:0,callback:tick}},y:{beginAtZero:!horizontal,suggestedMax:percent?100:undefined,grid:{display:false},border:{display:false},ticks:{precision:0,callback:tick}}},plugins:{legend:{display:legend,position:'bottom',labels:{boxWidth:10,boxHeight:10,usePointStyle:true,font:{size:11}}},tooltip:{callbacks:{label:context=>`${context.dataset.label || 'Valor'}: ${context.raw === null ? 'Sin datos' : percent ? `${context.raw}%` : context.raw}`}}}};
 }
 function renderDataTable(targetId,config){
   const datasets = config.data.datasets || [];
