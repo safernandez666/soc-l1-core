@@ -17,8 +17,22 @@
 /* "Cargar más" -- misma fila, pie de la tabla: cuenta a la izquierda
    ("Mostrando X de Y", leída de X-Total-Count), botón reusando .btn/
    .btn-secondary (el mismo estilo que "Actualizar" arriba, nada nuevo). */
-.inc-load-more{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px}
-.inc-load-more[hidden]{display:none}
+/* Paginación numerada (estilo "Outlined Pagination" de la referencia
+   TailAdmin) en vez de "Cargar más": con /incidents ya devolviendo
+   X-Total-Count/X-Has-More sobre limit/offset reales, saltar a cualquier
+   página es el mismo dato que ya se pedía, mostrado distinto -- no hace
+   falta nada nuevo del backend. */
+.inc-pagination{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:16px;flex-wrap:wrap}
+.inc-page-nav{display:flex;align-items:center;gap:6px}
+.inc-page-btn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 8px;
+  border:1px solid var(--color-gray-200);border-radius:8px;background:var(--color-white);color:var(--color-gray-600);
+  font-size:13px;font-weight:600;cursor:pointer;transition:colors .15s ease}
+[data-theme="dark"] .inc-page-btn{border-color:var(--color-gray-800);background:transparent;color:var(--color-gray-300)}
+.inc-page-btn:hover:not(:disabled):not(.active){background:var(--color-gray-50)}
+[data-theme="dark"] .inc-page-btn:hover:not(:disabled):not(.active){background:#ffffff0d}
+.inc-page-btn.active{background:var(--color-brand-500);border-color:var(--color-brand-500);color:#fff;cursor:default}
+.inc-page-btn:disabled{opacity:.4;cursor:not-allowed}
+.inc-page-ellipsis{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;color:var(--color-gray-400);font-size:13px}
 .inc-row{cursor:pointer}
 .inc-row:hover{background-color:var(--color-gray-50)}
 [data-theme="dark"] .inc-row:hover{background-color:#ffffff0d}
@@ -323,9 +337,9 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
         <tbody id="incTableBody"><tr><td colspan="8" class="loading">Cargando...</td></tr></tbody>
       </table>
     </div>
-    <div class="inc-load-more">
-      <span class="inc-updated" id="incLoadMoreCount"></span>
-      <button type="button" class="btn btn-secondary btn-sm" id="incLoadMoreBtn" onclick="loadMoreIncidents()">Cargar más</button>
+    <div class="inc-pagination">
+      <span class="inc-updated" id="incPageCount"></span>
+      <nav class="inc-page-nav" id="incPageNav" aria-label="Paginación de incidentes"></nav>
     </div>
   </div>
 
@@ -368,9 +382,10 @@ let _incidents = [];
 
 // Paginación de /incidents (ver api/incidents.py): el body sigue siendo un
 // array plano, la metadata viaja en headers (X-Total-Count/X-Has-More), así
-// que el estado de "cuánto llevamos cargado" vive acá, no en la respuesta.
+// que el estado de página vive acá, no en la respuesta. Cada página
+// reemplaza la tabla (no se acumula como con el "Cargar más" anterior).
 const INC_PAGE_SIZE = 25; // mismo número que _DEFAULT_LIMIT del backend
-let _incOffset = 0;
+let _incPage = 1; // 1-indexed, como lo muestra el usuario
 let _incTotal = 0;
 
 // Orden por columna -- client-side, sobre lo ya cargado (ver comentario en
@@ -540,94 +555,89 @@ async function bulkReject() {
   loadIncidents();
 }
 
-// Actualiza el contador "Mostrando X de Y" y muestra/oculta "Cargar más"
-// según X-Has-More -- compartido por la carga inicial y por cada página
-// siguiente, así las dos nunca pueden mostrar un conteo inconsistente.
-function updateLoadMoreUi(hasMore) {
-  const countEl = document.getElementById('incLoadMoreCount');
-  const btnEl = document.getElementById('incLoadMoreBtn');
-  countEl.textContent = `Mostrando ${_incidents.length} de ${_incTotal}`;
-  btnEl.hidden = !hasMore;
+// Construye "< 1 2 ... 8 9 10 >" (estilo "Outlined Pagination" de la
+// referencia TailAdmin) -- ventana de páginas alrededor de la actual +
+// primera/última siempre visibles, "..." en los huecos. Con pocas
+// páginas (<=7) se muestran todas, sin huecos que ocultar.
+function renderPageNav() {
+  const totalPages = Math.max(1, Math.ceil(_incTotal / INC_PAGE_SIZE));
+  const nav = document.getElementById('incPageNav');
+  document.getElementById('incPageCount').textContent = _incTotal
+    ? `Mostrando ${Math.min((_incPage - 1) * INC_PAGE_SIZE + 1, _incTotal)}–${Math.min(_incPage * INC_PAGE_SIZE, _incTotal)} de ${_incTotal}`
+    : '';
+
+  if (totalPages <= 1) { nav.innerHTML = ''; return; }
+
+  const pageBtn = (n, label, disabled) =>
+    `<button type="button" class="inc-page-btn${n === _incPage ? ' active' : ''}" ${disabled ? 'disabled' : ''} onclick="goToPage(${n})" aria-label="Página ${label ?? n}" ${n === _incPage ? 'aria-current="page"' : ''}>${label ?? n}</button>`;
+  const ellipsis = () => `<span class="inc-page-ellipsis">…</span>`;
+
+  let pages = [];
+  pages.push(pageBtn(Math.max(1, _incPage - 1), '‹ Anterior', _incPage === 1));
+
+  const windowStart = Math.max(2, _incPage - 1);
+  const windowEnd = Math.min(totalPages - 1, _incPage + 1);
+  pages.push(pageBtn(1));
+  if (windowStart > 2) pages.push(ellipsis());
+  for (let n = windowStart; n <= windowEnd; n++) if (n > 1 && n < totalPages) pages.push(pageBtn(n));
+  if (windowEnd < totalPages - 1) pages.push(ellipsis());
+  if (totalPages > 1) pages.push(pageBtn(totalPages));
+
+  pages.push(pageBtn(Math.min(totalPages, _incPage + 1), 'Siguiente ›', _incPage === totalPages));
+  nav.innerHTML = pages.join('');
 }
 
-async function loadIncidents() {
+function goToPage(n) {
+  if (n === _incPage) return;
+  _incPage = n;
+  loadIncidents({ keepPage: true });
+}
+
+async function loadIncidents(opts) {
   const body = document.getElementById('incTableBody');
   const btn = document.getElementById('incRefreshBtn');
   btn.disabled = true;
-  // Un filtro nuevo (o "Actualizar") es una consulta nueva, no una
-  // continuación -- siempre arranca de offset 0 y reemplaza la tabla.
-  // La selección tampoco sobrevive: son IDs de un resultado que ya no es
-  // el que se ve. No se llama a clearSelection() acá (haría un render
-  // vacío antes de tiempo, pisando el "Cargando..." de abajo) -- el fetch
-  // reemplaza la tabla entera de todos modos.
-  _incOffset = 0;
-  _incSelected.clear();
-  updateBulkBar();
+  // Un filtro nuevo (o "Actualizar") es una consulta nueva -- vuelve a la
+  // página 1. Cambiar de página (goToPage) pasa keepPage para no resetear.
+  // La selección tampoco sobrevive a un filtro nuevo: son IDs de un
+  // resultado que ya no es el que se ve (sí sobrevive a cambiar de página,
+  // a propósito -- se puede seleccionar de varias páginas antes de
+  // aprobar/rechazar en lote).
+  if (!opts || !opts.keepPage) {
+    _incPage = 1;
+    _incSelected.clear();
+    updateBulkBar();
+  }
   try {
     const params = incFilterParams();
     params.set('limit', String(INC_PAGE_SIZE));
-    params.set('offset', '0');
+    params.set('offset', String((_incPage - 1) * INC_PAGE_SIZE));
 
     const r = await fetch(`/incidents?${params.toString()}`);
     if (!r.ok) {
       body.innerHTML = `<tr><td colspan="8" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
-      document.getElementById('incLoadMoreBtn').hidden = true;
+      document.getElementById('incPageNav').innerHTML = '';
+      document.getElementById('incPageCount').textContent = '';
       return;
     }
     _incidents = await r.json();
     _incTotal = parseInt(r.headers.get('X-Total-Count') || String(_incidents.length), 10);
-    _incOffset = _incidents.length;
 
     if (!_incidents.length) {
       body.innerHTML = '<tr><td colspan="8" class="empty">No hay incidentes para este filtro.</td></tr>';
-      document.getElementById('incLoadMoreCount').textContent = '';
-      document.getElementById('incLoadMoreBtn').hidden = true;
+      document.getElementById('incPageNav').innerHTML = '';
+      document.getElementById('incPageCount').textContent = '';
     } else {
       renderTableBody();
-      updateLoadMoreUi(r.headers.get('X-Has-More') === 'true');
+      renderPageNav();
     }
     document.getElementById('incUpdated').textContent = `Actualizado: ${new Date().toLocaleTimeString()}`;
   } catch (e) {
     body.innerHTML = `<tr><td colspan="8" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
-    document.getElementById('incLoadMoreBtn').hidden = true;
+    document.getElementById('incPageNav').innerHTML = '';
+    document.getElementById('incPageCount').textContent = '';
   } finally {
     btn.disabled = false;
-  }
-}
-
-// Trae la página siguiente y la AGREGA al final de la tabla -- a diferencia
-// de loadIncidents(), nunca reemplaza lo que ya está, para no perder la
-// posición de scroll de quien venía leyendo.
-async function loadMoreIncidents() {
-  const body = document.getElementById('incTableBody');
-  const loadMoreBtn = document.getElementById('incLoadMoreBtn');
-  loadMoreBtn.disabled = true;
-  try {
-    const params = incFilterParams();
-    params.set('limit', String(INC_PAGE_SIZE));
-    params.set('offset', String(_incOffset));
-
-    const r = await fetch(`/incidents?${params.toString()}`);
-    if (!r.ok) {
-      showMsg(`Error cargando más incidentes (HTTP ${r.status})`, true);
-      return;
-    }
-    const nextPage = await r.json();
-    _incidents = _incidents.concat(nextPage);
-    _incTotal = parseInt(r.headers.get('X-Total-Count') || String(_incidents.length), 10);
-    _incOffset = _incidents.length;
-
-    // Con un orden activo, las filas nuevas tienen que entreverarse con
-    // las que ya estaban (no simplemente agregarse al final) -- redibuja
-    // todo. Sin orden, se mantiene el append-only de siempre (conserva el
-    // scroll de quien venía leyendo).
-    if (_incSortKey) renderTableBody();
-    else body.insertAdjacentHTML('beforeend', nextPage.map(renderIncidentRow).join(''));
-    updateLoadMoreUi(r.headers.get('X-Has-More') === 'true');
-  } catch (e) {
-    showMsg(`Error de conexión: ${e.message}`, true);
-  } finally {
-    loadMoreBtn.disabled = false;
   }
 }
 
