@@ -95,6 +95,14 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
   color: var(--color-gray-300);
 }
 
+/* El botón flotante de "mostrar" queda fijo arriba a la izquierda cuando el
+   sidebar está colapsado; sin este espacio, tapa el inicio de la topbar
+   (buscador) y del header de las páginas sin topbar. */
+html.nav-collapsed .app-topbar,
+html.nav-collapsed .app-main > .header {
+  padding-left: 64px;
+}
+
 /* Fondo oscuro detrás del menú abierto en pantallas chicas. Sin él, tocar
    "afuera" para cerrar no tiene dónde apoyarse. */
 .nav-backdrop { display: none; }

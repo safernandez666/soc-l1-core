@@ -44,14 +44,6 @@
   --font-sans: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
 
-  /* Tokens de la pantalla de login (antes inline en login.html).
-   * Paleta SOC: el acento pasa de indigo a verde lima; navy → negro. */
-  --color-navy: #0a0a0a;
-  --color-indigo: #84cc16;
-  --color-indigo-600: #65a30d;
-  --color-ink: #1f2430;
-  --color-muted: #6b7280;
-
   /* Marca */
   --color-brand-25: #f2f7ff;  --color-brand-50: #ecf3ff;  --color-brand-100: #dde9ff;
   --color-brand-200: #c2d6ff; --color-brand-300: #9cb9ff; --color-brand-400: #7592ff;
@@ -330,28 +322,16 @@
 }
 
 /* ===========================================================================
- * Paleta SOC — SOLO tema oscuro: negro + verde lima + amarillo flúo.
- * Redefine las variables de color bajo [data-theme="dark"]; como las utilidades
- * de Tailwind v4 referencian var(--color-*), esto recolorea toda la UI en dark
- * de una sola vez. El tema claro queda intacto. (Sin @layer = máxima prioridad.)
+ * Tema oscuro — mismo azul TailAdmin que el tema claro (#465FFF), solo cambian
+ * los fondos a negro/gris oscuro. Redefine variables bajo [data-theme="dark"];
+ * como las utilidades de Tailwind v4 referencian var(--color-*), esto recolorea
+ * la UI en dark de una sola vez. El tema claro queda intacto.
+ * (Sin @layer = máxima prioridad.)
  * =========================================================================== */
 [data-theme="dark"] {
-  /* Fondos negros */
   --color-gray-950: #050505;
   --color-gray-900: #0a0a0a;   /* fondo de página (body) */
   --color-gray-dark: #111311;  /* cards / sidebar / header */
   --color-gray-800: #242824;   /* bordes */
   --color-gray-700: #2c312b;   /* hovers sutiles */
-  /* Marca → verde lima */
-  --color-brand-50:  #18230d;
-  --color-brand-100: #24360f;
-  --color-brand-300: #bef264;
-  --color-brand-400: #a3e635;
-  --color-brand-500: #84cc16;
-  --color-brand-600: #76b913;
-  --color-brand-700: #65a30d;
-  /* Acento amarillo flúo */
-  --color-accent: #eaff00;
 }
-/* Toque de amarillo flúo en dark: el punto "en vivo" del sidebar. */
-[data-theme="dark"] .live-dot { background: var(--color-accent); box-shadow: 0 0 0 3px #eaff0026; }

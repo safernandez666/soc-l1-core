@@ -74,6 +74,7 @@
 .inc-title-cell strong{color:var(--color-gray-800)}
 [data-theme="dark"] .inc-title-cell strong{color:var(--color-white)}
 .inc-title-cell .cat{display:block;font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
+.inc-title-cell .cat code{font-family:var(--font-mono);color:var(--color-gray-400)}
 
 /* Priority tags -- same colors dashboard.html's kpi-tag convention already
    established for critical/high; medium/low fall back to the same neutral
@@ -390,13 +391,22 @@ function incFilterParams() {
   return params;
 }
 
+// Con alertas repetitivas (misma regla disparando seguido) el título y la
+// categoría quedan idénticos fila tras fila; el ID es lo único que varía,
+// así que se muestra abreviado (el sufijo numérico) como diferenciador.
+function incShortId(id) {
+  if (!id) return '';
+  const parts = String(id).split('-');
+  return parts[parts.length - 1] || id;
+}
+
 function renderIncidentRow(inc) {
   const label = `Incidente ${inc.title || inc.id}, prioridad ${PRIORITY_LABEL[inc.priority] || inc.priority || 'sin prioridad'}, estado ${STATUS_LABEL[inc.status] || inc.status || 'sin estado'}`;
   return `
     <tr class="inc-row" role="button" tabindex="0" aria-label="${escapeHtml(label)}" onclick="openDetail('${escapeHtml(inc.id)}')">
       <td class="inc-title-cell">
         <strong>${escapeHtml(inc.title || inc.id)}</strong>
-        <span class="cat">${escapeHtml(inc.category || '—')}</span>
+        <span class="cat">${escapeHtml(inc.category || '—')} · <code title="${escapeHtml(inc.id)}">#${escapeHtml(incShortId(inc.id))}</code></span>
       </td>
       <td><span class="inc-cell-label">Equipo</span>${escapeHtml(inc.agent_name || '—')}</td>
       <td><span class="inc-cell-label">Prioridad</span>${prioTag(inc.priority)}</td>
