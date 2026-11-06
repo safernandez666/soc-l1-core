@@ -448,8 +448,13 @@ a.user-menu-item:hover { background: var(--color-gray-50); }
 [data-theme="dark"] a.user-menu-item:hover { background: #ffffff0d; }
 
 /* "Idioma": informativo, no interactivo -- ver el comentario en
-   buildUserMenu() sobre por qué no es un selector funcional todavía. */
-.user-menu-static { cursor: default; }
+   buildUserMenu() sobre por qué no es un selector funcional todavía. El
+   cursor por sí solo no alcanza como señal (no existe en touch, y antes
+   de tocarlo se ve idéntico a un ítem real) -- opacidad reducida y sin
+   hover es lo que de verdad lo distingue a simple vista. */
+.user-menu-static { cursor: default; opacity: .55; }
+.user-menu-static svg { color: var(--color-gray-300); }
+[data-theme="dark"] .user-menu-static svg { color: var(--color-gray-600); }
 .user-menu-value { margin-left: auto; font-size: 12px; color: var(--color-gray-400); }
 
 .user-menu-danger { color: var(--color-error-600, #d92d20); }

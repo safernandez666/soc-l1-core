@@ -375,13 +375,21 @@
      - "Soporte" NO se incluye: no hay canal de soporte real todavía.
      - "Cerrar sesión": pega contra /auth/logout (Fase 1, ya portado). */
   function buildUserMenu(nombre, cuenta, rolTexto) {
+    // En modo básico nombre === cuenta (no hay nombre real, ver
+    // marcarPerfil()): repetir "soc" arriba y "soc · Administrador" abajo
+    // es ruido, no información nueva. El subtítulo sólo suma el usuario
+    // cuando es distinto del nombre que ya se está mostrando -- en modo
+    // oidc (nombre real, ej. "Juan Pérez") sigue mostrando "usuario · rol".
+    var sub = (cuenta && cuenta !== nombre)
+      ? escapeHtml(cuenta) + ' · ' + escapeHtml(rolTexto)
+      : escapeHtml(rolTexto);
     var menu = document.createElement("div");
     menu.className = "user-menu";
     menu.setAttribute("role", "menu");
     menu.innerHTML =
       '<div class="user-menu-head">' +
         '<div class="user-menu-name">' + escapeHtml(nombre) + '</div>' +
-        '<div class="user-menu-sub">' + escapeHtml(cuenta) + ' · ' + escapeHtml(rolTexto) + '</div>' +
+        '<div class="user-menu-sub">' + sub + '</div>' +
       '</div>' +
       '<a class="user-menu-item" href="/static/profile.html" role="menuitem">' + MENU_ICONS.perfil + '<span>Editar perfil</span></a>' +
       '<a class="user-menu-item" href="/static/config.html" role="menuitem">' + MENU_ICONS.config + '<span>Configuración de la cuenta</span></a>' +
