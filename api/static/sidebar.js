@@ -341,6 +341,19 @@
         // Va en la topbar (ver buildTopbar()), no en el sidebar: así no se
         // duplica la identidad en dos lugares de la pantalla.
         slot.appendChild(wrap);
+
+        // El click-afuera y Escape ya cierran el menú; Tab saliendo de él NO
+        // disparaba ninguno de los dos, así que navegando con teclado el
+        // menú se quedaba abierto y flotando sobre el resto de la página
+        // mientras el foco seguía de largo. focusout con relatedTarget es la
+        // única señal confiable de "el foco se fue de este contenedor" --
+        // si relatedTarget está adentro de wrap (pasar de un ítem a otro, o
+        // cerrar clickeando el propio trigger) no hace nada.
+        wrap.addEventListener("focusout", function (e) {
+          if (wrap.contains(e.relatedTarget)) return;
+          menu.classList.remove("open");
+          caja.setAttribute("aria-expanded", "false");
+        });
       })
       .catch(function () { /* el panel funciona igual sin esto */ });
   }
