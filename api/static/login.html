@@ -210,6 +210,13 @@ async function login(e) {
   btn.innerHTML = '<span class="spinner"></span>&nbsp;Ingresando…';
   err.hidden = true;
 
+  // Sin esto, credenciales malas contra algunos despliegues dejan el fetch
+  // en "pending" para siempre -- nada resuelve, nada rechaza, y el botón
+  // queda clavado en "Ingresando…" para siempre. 10s es generoso para una
+  // red de laboratorio local; un timeout real nunca debería tardar tanto.
+  var controller = new AbortController();
+  var timeoutId = setTimeout(function () { controller.abort(); }, 10000);
+
   try {
     // GET /auth/me valida las credenciales Y emite la cookie de sesión
     // firmada. Hace falta porque el navegador NO reenvía este header
@@ -219,7 +226,7 @@ async function login(e) {
     // A diferencia del fork, las credenciales NO se guardan en localStorage:
     // acá la cookie (HttpOnly) es la que autentica las páginas y el fetch del
     // panel, así que dejar la contraseña en el navegador no compraría nada.
-    var r = await fetch('/auth/me', { headers: { 'Authorization': 'Basic ' + creds } });
+    var r = await fetch('/auth/me', { headers: { 'Authorization': 'Basic ' + creds }, signal: controller.signal });
     if (r.ok) {
       window.location.href = HOME;
       return;
@@ -230,11 +237,20 @@ async function login(e) {
     } else {
       showError('Usuario o contraseña incorrectos.');
     }
-  } catch (_) {
-    showError('No se pudo contactar al servidor. Reintentá en unos segundos.');
+  } catch (ex) {
+    if (ex && ex.name === 'AbortError') {
+      showError('El servidor no respondió a tiempo. Reintentá en unos segundos.');
+    } else {
+      showError('No se pudo contactar al servidor. Reintentá en unos segundos.');
+    }
+  } finally {
+    // Pase lo que pase -- 401, 503, error de red o timeout -- el botón
+    // tiene que volver a quedar usable. El único camino que no llega acá
+    // importando es el éxito, que ya navegó a otra página.
+    clearTimeout(timeoutId);
+    btn.disabled = false;
+    btn.textContent = 'Ingresar';
   }
-  btn.disabled = false;
-  btn.textContent = 'Ingresar';
   return false;
 }
 </script>
