@@ -104,3 +104,13 @@ def test_dashboard_keeps_agent_and_new_assets_widgets(api_test_client: TestClien
     assert "/dashboard/incidents-by-agent?days=7&limit=10" in text
     assert "Activos e identidades nuevos" in text
     assert "/dashboard/new-assets?days=14" in text
+
+
+def test_dashboard_sales_style_distributions(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/dashboard.html").text
+    assert "function distributionLoader(options)" in text
+    assert 'class="distribution-track"' in text
+    assert 'class="distribution-list"' in text
+    assert "/dashboard/incidents-by-category?days=30" in text
+    assert "/dashboard/incidents-by-agent?days=7&limit=10" in text
+    assert "/dashboard/actions-by-type?days=7" in text

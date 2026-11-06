@@ -108,6 +108,20 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .analytics-widget>p{margin-bottom:14px}
 .analytics-widget .chart-wrap{height:250px}
 .analytics-widget .chart-wrap.is-empty{height:auto;min-height:72px}
+#categoryChartWrap,#agentChartWrap,#actionTypeChartWrap{height:auto}
+.distribution-summary{display:flex;align-items:baseline;gap:8px;margin:4px 0 16px}
+.distribution-total{font-size:28px;line-height:1;font-weight:600;color:var(--color-soc-text);font-variant-numeric:tabular-nums}
+.distribution-unit{font-size:12px;color:var(--color-gray-500)}
+.distribution-track{display:flex;gap:3px;height:28px;margin-bottom:16px;overflow:hidden}
+.distribution-segment{min-width:4px;border-radius:2px}
+.distribution-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--color-gray-200)}
+.distribution-row{display:grid;grid-template-columns:minmax(0,1fr) 64px 58px;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--color-gray-200);font-size:12px}
+.distribution-row:last-child{border-bottom:0}
+.distribution-name{display:flex;align-items:center;gap:8px;min-width:0;color:var(--color-gray-300);overflow-wrap:anywhere}
+.distribution-swatch{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.distribution-count{font-weight:600;color:var(--color-soc-text);text-align:right;font-variant-numeric:tabular-nums}
+.distribution-share{color:var(--color-gray-500);text-align:right;font-variant-numeric:tabular-nums}
+[data-theme="dark"] .distribution-list,[data-theme="dark"] .distribution-row{border-color:var(--color-gray-800)}
 [hidden]{display:none!important}
 @media (max-width:1200px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.attention-grid,.trend-grid{grid-template-columns:1fr}}
 @media (max-width:760px){.page-head,.section-head{flex-direction:column}.page-actions{justify-content:flex-start}.data-freshness{white-space:normal}.kpi-grid{grid-template-columns:1fr}.analytics-grid{grid-template-columns:1fr}.chart-wrap{height:240px}.incident-table{min-width:0}.incident-table thead{display:none}.incident-table,.incident-table tbody,.incident-table tr,.incident-table td{display:block;width:100%}.incident-table tr{padding:12px 0;border-bottom:1px solid var(--color-gray-800)}.incident-table td{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:4px 0;border:0;text-align:right}.incident-table td:first-child{display:block;text-align:left}.incident-table td::before{content:attr(data-label);font-size:11px;font-weight:600;text-transform:uppercase;color:var(--color-gray-400)}.incident-table td:first-child::before{display:none}}
@@ -401,6 +415,25 @@ async function chartLoader({key,wrapId,dataId,tableId,url,emptyMessage,build}){
     mountChart(key,wrapId,dataId,tableId,config,emptyMessage.replace(/^Sin /,'Datos de '));
   }catch(error){widgetMessage(key,wrapId,dataId,'No se pudo cargar el gráfico.',true,retry);}
 }
+function renderDistribution({wrapId,dataId,tableId,unit},entries){
+  const total = entries.reduce((sum,item)=>sum+item.count,0);
+  const colors = [cssVar('--color-brand-400'),cssVar('--color-success-400'),cssVar('--color-brand-600'),cssVar('--color-warning-500'),cssVar('--color-error-500')];
+  const segments = entries.map((item,index)=>`<span class="distribution-segment" style="flex:${item.count};background:${colors[index%colors.length]}" aria-hidden="true"></span>`).join('');
+  const rows = entries.map((item,index)=>`<li class="distribution-row"><span class="distribution-name"><span class="distribution-swatch" style="background:${colors[index%colors.length]}" aria-hidden="true"></span>${escapeHtml(item.label)}</span><span class="distribution-count">${escapeHtml(item.count)}</span><span class="distribution-share">${(item.count/total*100).toLocaleString('es-AR',{maximumFractionDigits:1})}%</span></li>`).join('');
+  document.getElementById(wrapId).innerHTML = `<div class="distribution-summary"><strong class="distribution-total">${total.toLocaleString('es-AR')}</strong><span class="distribution-unit">${escapeHtml(unit)}</span></div><div class="distribution-track" aria-hidden="true">${segments}</div><ul class="distribution-list">${rows}</ul>`;
+  document.getElementById(dataId).hidden = false;
+  renderDataTable(tableId,{data:{labels:entries.map(item=>item.label),datasets:[{label:unit,data:entries.map(item=>item.count)}]}});
+}
+async function distributionLoader(options){
+  const retry = ()=>distributionLoader(options);
+  document.getElementById(options.wrapId).innerHTML = '<div class="widget-state">Cargando distribución…</div>';
+  document.getElementById(options.dataId).hidden = true;
+  try{
+    const entries = options.entries(await fetchJson(options.url)).filter(item=>item.count>0);
+    if(!entries.length){widgetMessage(options.key,options.wrapId,options.dataId,options.emptyMessage,false);return;}
+    renderDistribution(options,entries);
+  }catch(error){widgetMessage(options.key,options.wrapId,options.dataId,'No se pudo cargar la distribución.',true,retry);}
+}
 function lineDataset(label,data,color,{dash=[],point='circle'}={}){
   return {label,data,borderColor:color,backgroundColor:color,borderWidth:2,borderDash:dash,pointStyle:point,pointRadius:3,pointHoverRadius:5,tension:0,fill:false,spanGaps:false};
 }
@@ -439,13 +472,13 @@ function loadMainChart(){
 const ANALYTICS_LOADERS = {
   operation:[
     ()=>chartLoader({key:'statusChart',wrapId:'statusChartWrap',dataId:'statusChartData',tableId:'statusChartTable',url:'/dashboard/incidents-by-status?days=30',emptyMessage:'Sin incidentes en los últimos 30 días.',build(data){const entries=Object.entries(data.by_status || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([status])=>STATUS_LABEL[status] || status),datasets:[barDataset('Incidentes',entries.map(([,count])=>count),cssVar('--color-gray-300'))]},options:chartOptions({horizontal:true})};}}),
-    ()=>chartLoader({key:'categoryChart',wrapId:'categoryChartWrap',dataId:'categoryChartData',tableId:'categoryChartTable',url:'/dashboard/incidents-by-category?days=30',emptyMessage:'Sin incidentes categorizados en los últimos 30 días.',build(data){const entries=Object.entries(data.by_category || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([category])=>CATEGORY_LABEL[category] || category),datasets:[barDataset('Incidentes',entries.map(([,count])=>count),cssVar('--color-brand-400'))]},options:chartOptions({horizontal:true})};}}),
+    ()=>distributionLoader({key:'categoryChart',wrapId:'categoryChartWrap',dataId:'categoryChartData',tableId:'categoryChartTable',url:'/dashboard/incidents-by-category?days=30',emptyMessage:'Sin incidentes categorizados en los últimos 30 días.',unit:'incidentes',entries(data){return Object.entries(data.by_category || {}).map(([category,count])=>({label:CATEGORY_LABEL[category] || category,count})).sort((a,b)=>b.count-a.count);}}),
     ()=>chartLoader({key:'priorityChart',wrapId:'priorityChartWrap',dataId:'priorityChartData',tableId:'priorityChartTable',...SECONDARY_VIEWS.priority}),
-    ()=>chartLoader({key:'agentChart',wrapId:'agentChartWrap',dataId:'agentChartData',tableId:'agentChartTable',url:'/dashboard/incidents-by-agent?days=7&limit=10',emptyMessage:'Sin equipos con incidentes en los últimos 7 días.',build(data){const agents=(data.agents || []).filter(item=>item.count>0);return {type:'bar',data:{labels:agents.map(item=>item.agent_name),datasets:[barDataset('Incidentes',agents.map(item=>item.count),cssVar('--color-brand-400'))]},options:chartOptions({horizontal:true})};}}),
+    ()=>distributionLoader({key:'agentChart',wrapId:'agentChartWrap',dataId:'agentChartData',tableId:'agentChartTable',url:'/dashboard/incidents-by-agent?days=7&limit=10',emptyMessage:'Sin equipos con incidentes en los últimos 7 días.',unit:'incidentes',entries(data){return (data.agents || []).map(item=>({label:item.agent_name,count:item.count}));}}),
     ()=>{document.getElementById('newAssetsTotal').textContent='—';return chartLoader({key:'newAssetsChart',wrapId:'newAssetsChartWrap',dataId:'newAssetsChartData',tableId:'newAssetsChartTable',url:'/dashboard/new-assets?days=14',emptyMessage:'Sin activos o identidades nuevos en los últimos 14 días.',build(data){const points=data.new_assets.series || [];document.getElementById('newAssetsTotal').textContent=data.new_assets.total.toLocaleString('es-AR');return {type:'line',data:{labels:points.map(point=>point.date.slice(5)),datasets:[areaDataset('Primeras apariciones',points.map(point=>point.count),cssVar('--color-brand-400'))]},options:chartOptions()};}});}
   ],
   response:[
-    ()=>chartLoader({key:'actionTypeChart',wrapId:'actionTypeChartWrap',dataId:'actionTypeChartData',tableId:'actionTypeChartTable',url:'/dashboard/actions-by-type?days=7',emptyMessage:'Sin acciones decididas en los últimos 7 días.',build(data){const entries=Object.entries(data.by_action_type || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([type])=>ACTION_TYPE_LABEL[type] || type),datasets:[barDataset('Acciones',entries.map(([,count])=>count),cssVar('--color-success-300'))]},options:chartOptions({horizontal:true})};}}),
+    ()=>distributionLoader({key:'actionTypeChart',wrapId:'actionTypeChartWrap',dataId:'actionTypeChartData',tableId:'actionTypeChartTable',url:'/dashboard/actions-by-type?days=7',emptyMessage:'Sin acciones decididas en los últimos 7 días.',unit:'acciones',entries(data){return Object.entries(data.by_action_type || {}).map(([type,count])=>({label:ACTION_TYPE_LABEL[type] || type,count})).sort((a,b)=>b.count-a.count);}}),
     ()=>chartLoader({key:'automationChart',wrapId:'automationChartWrap',dataId:'automationChartData',tableId:'automationChartTable',url:'/dashboard/automation-rate?days=14',emptyMessage:'Sin acciones ejecutadas para calcular automatización.',build(data){const points=data.series || [];return {type:'line',data:{labels:points.map(point=>point.date.slice(5)),datasets:[lineDataset('Automatización',points.map(point=>point.rate_pct),cssVar('--color-brand-400'))]},options:chartOptions({percent:true})};}}),
     ()=>chartLoader({key:'actionsChart',wrapId:'actionsChartWrap',dataId:'actionsChartData',tableId:'actionsChartTable',...SECONDARY_VIEWS.actions})
   ],
