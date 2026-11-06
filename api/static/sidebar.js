@@ -360,16 +360,17 @@
 
   var MENU_ICONS = {
     perfil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
-    config: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     idioma: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
     salir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
   };
 
   /* Menú del usuario. Cada ítem es real o está explícitamente marcado como lo
      que es -- nada que parezca funcionar y no haga nada:
-     - "Editar perfil": enlace a profile.html, una vista de sólo lectura (no
-       hay edición de cuenta en modo básico -- un único operador compartido).
-     - "Configuración de la cuenta": reusa config.html, que ya existe.
+     - "Mi perfil": enlace a profile.html, una vista de sólo lectura (no hay
+       edición de cuenta en modo básico -- un único operador compartido).
+       Antes decía "Editar perfil", pero no hay nada que editar ahí.
+     - "Configuración de la cuenta" NO se incluye: era un enlace duplicado a
+       config.html, que ya está en la navegación principal de toda página.
      - "Idioma": informativo, no un selector -- el panel sólo existe en
        español hoy; fingir que cambia algo sería peor que no tenerlo.
      - "Soporte" NO se incluye: no hay canal de soporte real todavía.
@@ -391,8 +392,7 @@
         '<div class="user-menu-name">' + escapeHtml(nombre) + '</div>' +
         '<div class="user-menu-sub">' + sub + '</div>' +
       '</div>' +
-      '<a class="user-menu-item" href="/static/profile.html" role="menuitem">' + MENU_ICONS.perfil + '<span>Editar perfil</span></a>' +
-      '<a class="user-menu-item" href="/static/config.html" role="menuitem">' + MENU_ICONS.config + '<span>Configuración de la cuenta</span></a>' +
+      '<a class="user-menu-item" href="/static/profile.html" role="menuitem">' + MENU_ICONS.perfil + '<span>Mi perfil</span></a>' +
       '<div class="user-menu-item user-menu-static" role="menuitem" aria-disabled="true" title="El panel sólo está disponible en español por ahora.">' +
         MENU_ICONS.idioma + '<span>Idioma</span><span class="user-menu-value">Español</span>' +
       '</div>' +
