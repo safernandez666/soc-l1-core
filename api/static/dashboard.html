@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
 <title>SOC L1 — Dashboard</title>
-<meta name="theme-color" content="#0a0a0a">
+<meta name="theme-color" content="#001233">
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
 <script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
@@ -27,9 +27,9 @@
 .kpi-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .kpi-tag{background:#ffffff12;color:var(--color-gray-300)}
 .kpi-tag.critical{background:var(--color-error-50);color:var(--color-error-700)}
-[data-theme="dark"] .kpi-tag.critical{background:#f0443826;color:#fda29b}
-.kpi-tag.high{background:#fef6ec;color:#b45309}
-[data-theme="dark"] .kpi-tag.high{background:#fdb02226;color:var(--color-warning-400)}
+[data-theme="dark"] .kpi-tag.critical{background:#023e7d26;color:#0466c8}
+.kpi-tag.high{background:#0028551a;color:#002855}
+[data-theme="dark"] .kpi-tag.high{background:#0353a426;color:var(--color-warning-400)}
 
 /* Trend badges (period-over-period % change) -- see api/dashboard.py's
    "trends" field. Green/red/gray follow the same success/error/gray
@@ -39,13 +39,13 @@
    this regardless of the metric's real-world polarity. */
 .kpi-trend{display:inline-flex;align-items:center;gap:2px;font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px}
 .kpi-trend-up{background:var(--color-success-50);color:var(--color-success-700)}
-[data-theme="dark"] .kpi-trend-up{background:#05603a33;color:#6ce9a6}
+[data-theme="dark"] .kpi-trend-up{background:#0466c833;color:#7d8597}
 .kpi-trend-down{background:var(--color-error-50);color:var(--color-error-700)}
-[data-theme="dark"] .kpi-trend-down{background:#f0443826;color:#fda29b}
+[data-theme="dark"] .kpi-trend-down{background:#023e7d26;color:#0466c8}
 .kpi-trend-flat{background:var(--color-gray-100);color:var(--color-gray-500)}
 [data-theme="dark"] .kpi-trend-flat{background:#ffffff12;color:var(--color-gray-400)}
 .kpi-trend-new{background:var(--color-brand-50);color:var(--color-brand-700)}
-[data-theme="dark"] .kpi-trend-new{background:#3641f533;color:var(--color-brand-300)}
+[data-theme="dark"] .kpi-trend-new{background:#0353a433;color:var(--color-brand-300)}
 
 .dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
 .dash-updated{font-size:12px;color:var(--color-gray-400)}
@@ -90,13 +90,13 @@
 .prio-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .prio-tag{background:#ffffff12;color:var(--color-gray-300)}
 .prio-tag.critical{background:var(--color-error-50);color:var(--color-error-700)}
-[data-theme="dark"] .prio-tag.critical{background:#f0443826;color:#fda29b}
-.prio-tag.high{background:#fef6ec;color:#b45309}
-[data-theme="dark"] .prio-tag.high{background:#fdb02226;color:var(--color-warning-400)}
+[data-theme="dark"] .prio-tag.critical{background:#023e7d26;color:#0466c8}
+.prio-tag.high{background:#0028551a;color:#002855}
+[data-theme="dark"] .prio-tag.high{background:#0353a426;color:var(--color-warning-400)}
 .status-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .status-tag{background:#ffffff12;color:var(--color-gray-300)}
 .status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-700)}
-[data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:#05603a33;color:#6ce9a6}
+[data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:#0466c833;color:#7d8597}
 .status-tag.closed{background:transparent;color:var(--color-gray-400)}
 
 .recent-inc-row td{cursor:default}
@@ -551,7 +551,7 @@ async function loadTimeseries() {
     const r = await fetch('/dashboard/timeseries?days=14');
     if (!r.ok) return;
     const data = await r.json();
-    const brand = cssVar('--color-brand-500') || '#465fff';
+    const brand = cssVar('--color-brand-500') || '#0466c8';
 
     document.getElementById('sparkAlertsTotal').textContent = data.alerts.total;
 
@@ -574,7 +574,7 @@ async function loadNewAssets() {
     const r = await fetch('/dashboard/new-assets?days=14');
     if (!r.ok) return;
     const data = await r.json();
-    const warning = cssVar('--color-warning-500') || '#f79009';
+    const warning = cssVar('--color-warning-500') || '#002855';
 
     document.getElementById('sparkNewAssetsTotal').textContent = data.new_assets.total;
 
@@ -597,7 +597,7 @@ async function loadAutomationRate() {
     const r = await fetch('/dashboard/automation-rate?days=14');
     if (!r.ok) return;
     const data = await r.json();
-    const success = cssVar('--color-success-500') || '#12b76a';
+    const success = cssVar('--color-success-500') || '#0466c8';
 
     const totalEl = document.getElementById('sparkAutomationRateTotal');
     totalEl.textContent = (data.current_rate_pct === null || data.current_rate_pct === undefined)
@@ -630,9 +630,9 @@ function renderActionsBreakdown() {
   const labels = series.map(p => p.date.slice(5));
   const values = series.map(p => p.count);
   const colorByTab = {
-    automatic: cssVar('--color-brand-500') || '#465fff',
-    approved: cssVar('--color-success-500') || '#12b76a',
-    rejected: cssVar('--color-error-500') || '#f04438',
+    automatic: cssVar('--color-brand-500') || '#0466c8',
+    approved: cssVar('--color-success-500') || '#0466c8',
+    rejected: cssVar('--color-error-500') || '#001233',
   };
   const color = colorByTab[_actionsTab];
 
@@ -699,10 +699,10 @@ async function loadIncidentsByPriority() {
     const byPriority = data.by_priority || {};
 
     const colors = {
-      critical: cssVar('--color-error-500') || '#f04438',
-      high: cssVar('--color-warning-500') || '#f79009',
-      medium: cssVar('--color-brand-300') || '#9cb9ff',
-      low: cssVar('--color-gray-300') || '#d0d5dd',
+      critical: cssVar('--color-error-500') || '#001233',
+      high: cssVar('--color-warning-500') || '#002855',
+      medium: cssVar('--color-brand-300') || '#0466c873',
+      low: cssVar('--color-gray-300') || '#7d8597',
     };
 
     // Línea suave con relleno degradado -- mismo tratamiento que los
@@ -782,7 +782,7 @@ async function loadIncidentsByCategory() {
 
     const labels = entries.map(([cat]) => CATEGORY_LABEL[cat] || cat);
     const values = entries.map(([, count]) => count);
-    const brand = cssVar('--color-brand-500') || '#465fff';
+    const brand = cssVar('--color-brand-500') || '#0466c8';
 
     const config = {
       type: 'bar',
@@ -842,7 +842,7 @@ async function loadAttacksByCountry() {
       return;
     }
     const data = await r.json();
-    const brand = cssVar('--color-brand-500') || '#465fff';
+    const brand = cssVar('--color-brand-500') || '#0466c8';
     // Empty today on a live system is expected, not an error -- nothing in
     // this codebase populates source_geo yet (see api/dashboard.py's "On
     // source_geo" module-docstring section). It lights up automatically
@@ -865,7 +865,7 @@ async function loadIncidentsByAgent() {
       return;
     }
     const data = await r.json();
-    const warning = cssVar('--color-warning-500') || '#f79009';
+    const warning = cssVar('--color-warning-500') || '#002855';
     renderMiniBarList(
       list, data.agents || [], row => row.agent_name, row => row.count, warning,
       'No hay incidentes con equipo identificado en este período.'

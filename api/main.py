@@ -72,6 +72,7 @@ import structlog
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
 
 from api import dashboard, guardrails, incidents, marketplace, mitre
 from api.guardrails import ensure_default_guardrails
@@ -99,6 +100,24 @@ PLUGINS_DIR = Path(__file__).resolve().parent.parent / "plugins"
 # server-side templating). Task 6 had no static pages to serve yet, so this
 # mount is added now, as a minimal, in-scope addition.
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+class _NoCacheStaticFiles(StaticFiles):
+    """StaticFiles with ``Cache-Control: no-cache`` on every response.
+
+    The plain mount sends no cache header at all, so browsers fall back to
+    heuristic caching and can keep serving a JS/CSS file from disk well
+    after a deploy changes it -- with no build step/content hashing in this
+    app, there's no versioned URL to bust that cache with. ``no-cache``
+    (not ``no-store``) still lets the browser reuse its cached body after a
+    cheap 304 revalidation against the ETag StaticFiles already sends, so
+    this doesn't turn every page load into a full re-download.
+    """
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 # Shared-secret header for machine callers -- see module docstring, point 2.
 # NOT the session auth; `require_authentication` below is.
@@ -204,7 +223,7 @@ def create_app(
     app.include_router(guardrails.router)
 
     if STATIC_DIR.is_dir():
-        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+        app.mount("/static", _NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
     async def root() -> RedirectResponse:

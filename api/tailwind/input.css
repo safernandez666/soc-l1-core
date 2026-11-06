@@ -44,39 +44,68 @@
   --font-sans: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
 
-  /* Marca */
-  --color-brand-25: #f2f7ff;  --color-brand-50: #ecf3ff;  --color-brand-100: #dde9ff;
-  --color-brand-200: #c2d6ff; --color-brand-300: #9cb9ff; --color-brand-400: #7592ff;
-  --color-brand-500: #465fff; --color-brand-600: #3641f5; --color-brand-700: #2a31d8;
-  --color-brand-800: #252dae; --color-brand-900: #262e89; --color-brand-950: #161950;
+  /* ---------------------------------------------------------------------
+   * Paleta única (https://coolors.co/palette/0466c8-...-979dac), pedida tal
+   * cual por el usuario para TODO el panel -- marca, grises Y estado
+   * (éxito/error/advertencia), a propósito sin verde/rojo/ámbar. Diez
+   * anchors, oscuro a claro: 0466c8 0353a4 023e7d 002855 001845 001233
+   * (rampa azul saturada) + 33415c 5c677d 7d8597 979dac (rampa gris-azulada
+   * desaturada). Todo lo de abajo deriva de esos diez hex, sólidos o con
+   * alpha -- ningún color nuevo. Única excepción: el fondo en modo claro
+   * se mantiene blanco/casi blanco (pedido explícito), así que gray-25/50/100
+   * son la paleta a muy baja opacidad sobre blanco, no grises TailAdmin
+   * genéricos.
+   *
+   * Con un solo matiz, un ramp no alcanza para que éxito/advertencia/error
+   * se lean en los DOS temas con la misma lógica: en claro, "más oscuro =
+   * más grave" funciona (fondo claro, máximo contraste en 001233). En
+   * oscuro esa misma regla volvería invisible el color contra un fondo ya
+   * oscuro, así que ahí se invierte a "más saturado/vívido = más grave"
+   * (ver el bloque [data-theme="dark"] más abajo). Es la mejor aproximación
+   * posible sin usar más que estos diez tonos -- la distinción success/
+   * warning/error ya no es por matiz, sólo por intensidad.
+   * --------------------------------------------------------------------- */
 
-  /* Grises */
-  --color-gray-25: #fcfcfd;  --color-gray-50: #f9fafb;  --color-gray-100: #f2f4f7;
-  --color-gray-200: #e4e7ec; --color-gray-300: #d0d5dd; --color-gray-400: #98a2b3;
-  --color-gray-500: #667085; --color-gray-600: #475467; --color-gray-700: #344054;
-  --color-gray-800: #1d2939; --color-gray-900: #101828; --color-gray-950: #0c111d;
-  --color-gray-dark: #1a2231;
+  /* Marca -- 500 es el ancla (0466c8), 600-950 bajan por la rampa saturada,
+     25-400 son el mismo 500 a distinta opacidad (no hay nada "más claro
+     que 500" en la paleta; sólo se puede aclarar con alpha). */
+  --color-brand-25:  #0466c80f; --color-brand-50:  #0466c81a; --color-brand-100: #0466c829;
+  --color-brand-200: #0466c847; --color-brand-300: #0466c873; --color-brand-400: #0353a4;
+  --color-brand-500: #0466c8;   --color-brand-600: #0353a4;   --color-brand-700: #023e7d;
+  --color-brand-800: #002855;   --color-brand-900: #001845;   --color-brand-950: #001233;
 
-  /* Éxito (low / contained / whitelist) */
-  --color-success-25: #f6fef9;  --color-success-50: #ecfdf3;  --color-success-100: #d1fadf;
-  --color-success-200: #a6f4c5; --color-success-300: #6ce9a6; --color-success-400: #32d583;
-  --color-success-500: #12b76a; --color-success-600: #039855; --color-success-700: #027a48;
-  --color-success-800: #05603a; --color-success-900: #054f31; --color-success-950: #053321;
+  /* Grises -- 25-100 son la paleta a muy baja opacidad sobre el fondo
+     blanco del tema claro (no blanco "genérico"); 300-500 son la rampa
+     gris-azulada desaturada tal cual; 600-950 son la rampa saturada oscura
+     (textos fuertes/títulos en claro leen casi-negro-azulado, coherente). */
+  --color-gray-25:  #979dac0d; --color-gray-50:  #979dac17; --color-gray-100: #979dac29;
+  --color-gray-200: #979dac47; --color-gray-300: #7d8597;   --color-gray-400: #5c677d;
+  --color-gray-500: #33415c;   --color-gray-600: #002855;   --color-gray-700: #001845;
+  --color-gray-800: #001233;   --color-gray-900: #001233;   --color-gray-950: #001233;
+  --color-gray-dark: #001845;
 
-  /* Error (critical / blacklist) */
-  --color-error-25: #fffbfa;  --color-error-50: #fef3f2;  --color-error-100: #fee4e2;
-  --color-error-200: #fecdca; --color-error-300: #fda29b; --color-error-400: #f97066;
-  --color-error-500: #f04438; --color-error-600: #d92d20; --color-error-700: #b42318;
-  --color-error-800: #912018; --color-error-900: #7a271a; --color-error-950: #55160c;
+  /* Éxito -- 500 es el mismo azul de marca (0466c8): "positivo" lee como
+     el acento más vívido/activo en los dos temas, sin override de dark. */
+  --color-success-25:  #0466c80d; --color-success-50:  #0466c81a; --color-success-100: #0466c829;
+  --color-success-200: #0466c847; --color-success-300: #7d8597;   --color-success-400: #0353a4;
+  --color-success-500: #0466c8;   --color-success-600: #0353a4;   --color-success-700: #023e7d;
+  --color-success-800: #002855;   --color-success-900: #001845;   --color-success-950: #001233;
 
-  /* Warning (medium / high) */
-  --color-warning-25: #fffcf5;  --color-warning-50: #fffaeb;  --color-warning-100: #fef0c7;
-  --color-warning-200: #fedf89; --color-warning-300: #fec84b; --color-warning-400: #fdb022;
-  --color-warning-500: #f79009; --color-warning-600: #dc6803; --color-warning-700: #b54708;
-  --color-warning-800: #93370d; --color-warning-900: #7a2e0e; --color-warning-950: #4e1d09;
+  /* Error -- 700 es el ancla en claro (001233, el más oscuro/grave contra
+     fondo pálido); 300 es el ancla en oscuro (0466c8, el más vívido contra
+     fondo navy) -- ver [data-theme="dark"] para el resto de los overrides. */
+  --color-error-25:  #0012330d; --color-error-50:  #0012331a; --color-error-100: #00123329;
+  --color-error-200: #00123347; --color-error-300: #0466c8;   --color-error-400: #023e7d;
+  --color-error-500: #001233;   --color-error-600: #001845;   --color-error-700: #001233;
+  --color-error-800: #001233;   --color-error-900: #001233;   --color-error-950: #001233;
 
-  /* Azul claro (open) */
-  --color-blue-light-50: #f0f9ff; --color-blue-light-500: #0ba5ec; --color-blue-light-700: #026aa2;
+  /* Advertencia -- entre éxito (más vívido) y error (más oscuro/grave):
+     ancla en 002855, un paso más oscuro que la marca pero lejos del casi-
+     negro de error. */
+  --color-warning-25:  #0028550d; --color-warning-50:  #0028551a; --color-warning-100: #00285529;
+  --color-warning-200: #00285547; --color-warning-300: #023e7d;   --color-warning-400: #5c677d;
+  --color-warning-500: #002855;   --color-warning-600: #001845;   --color-warning-700: #001233;
+  --color-warning-800: #001233;   --color-warning-900: #001233;   --color-warning-950: #001233;
 
   /* Tipografía TailAdmin */
   --text-theme-xs: 12px; --text-theme-sm: 14px; --text-theme-xl: 20px;
@@ -86,7 +115,7 @@
   --shadow-theme-sm: 0px 1px 3px 0px rgba(16,24,40,0.1), 0px 1px 2px 0px rgba(16,24,40,0.06);
   --shadow-theme-md: 0px 4px 8px -2px rgba(16,24,40,0.1), 0px 2px 4px -2px rgba(16,24,40,0.06);
   --shadow-theme-lg: 0px 12px 16px -4px rgba(16,24,40,0.08), 0px 4px 6px -2px rgba(16,24,40,0.03);
-  --shadow-focus-ring: 0px 0px 0px 4px rgba(70,95,255,0.12);
+  --shadow-focus-ring: 0px 0px 0px 4px rgba(4,102,200,0.12);
 }
 
 /* ---- Base -------------------------------------------------------------- */
@@ -322,16 +351,32 @@
 }
 
 /* ===========================================================================
- * Tema oscuro — mismo azul TailAdmin que el tema claro (#465FFF), solo cambian
- * los fondos a negro/gris oscuro. Redefine variables bajo [data-theme="dark"];
- * como las utilidades de Tailwind v4 referencian var(--color-*), esto recolorea
- * la UI en dark de una sola vez. El tema claro queda intacto.
+ * Tema oscuro — misma paleta de 10 tonos que el tema claro, pero fondos del
+ * extremo más oscuro (001233/001845) en vez de blanco. Redefine variables
+ * bajo [data-theme="dark"]; como las utilidades de Tailwind v4 referencian
+ * var(--color-*), esto recolorea la UI en dark de una sola vez.
  * (Sin @layer = máxima prioridad.)
+ *
+ * success/warning/error se reasignan acá también: la regla "más oscuro =
+ * más grave" del tema claro invertiría el significado contra un fondo que
+ * YA es el tono más oscuro de la paleta (invisible). En oscuro la lectura
+ * pasa a ser "más saturado/vívido = más grave" -- ver el comentario grande
+ * donde se definen en el bloque @theme de arriba.
  * =========================================================================== */
 [data-theme="dark"] {
-  --color-gray-950: #050505;
-  --color-gray-900: #0a0a0a;   /* fondo de página (body) */
-  --color-gray-dark: #111311;  /* cards / sidebar / header */
-  --color-gray-800: #242824;   /* bordes */
-  --color-gray-700: #2c312b;   /* hovers sutiles */
+  --color-gray-950: #001233;
+  --color-gray-900: #001233;   /* fondo de página (body) */
+  --color-gray-dark: #001845;  /* cards / sidebar / header */
+  --color-gray-800: #33415c;   /* bordes */
+  --color-gray-700: #5c677d;   /* hovers sutiles */
+
+  --color-success-700: #7d8597; /* texto sobre fondo -500/15 (bg-success-500/15 text-success-300 ya usa 300, pero algunas tarjetas leen 700 directo) */
+
+  --color-warning-500: #0353a4;
+  --color-warning-600: #023e7d;
+  --color-warning-700: #002855;
+
+  --color-error-500: #023e7d;
+  --color-error-600: #0466c8;
+  --color-error-700: #979dac;
 }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
 <title>SOC L1 — Incidentes</title>
-<meta name="theme-color" content="#0a0a0a">
+<meta name="theme-color" content="#001233">
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
 <script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
@@ -83,9 +83,9 @@
 .prio-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .prio-tag{background:#ffffff12;color:var(--color-gray-300)}
 .prio-tag.critical{background:var(--color-error-50);color:var(--color-error-700)}
-[data-theme="dark"] .prio-tag.critical{background:#f0443826;color:#fda29b}
-.prio-tag.high{background:#fef6ec;color:#b45309}
-[data-theme="dark"] .prio-tag.high{background:#fdb02226;color:var(--color-warning-400)}
+[data-theme="dark"] .prio-tag.critical{background:#023e7d26;color:#0466c8}
+.prio-tag.high{background:#0028551a;color:#002855}
+[data-theme="dark"] .prio-tag.high{background:#0353a426;color:var(--color-warning-400)}
 
 /* Risk score tag -- same severity palette as .prio-tag above, just keyed
    off the numeric risk_score instead of the priority string: >=70 reads
@@ -95,9 +95,9 @@
 .risk-tag{display:inline-block;min-width:28px;text-align:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .risk-tag{background:#ffffff12;color:var(--color-gray-300)}
 .risk-tag.high{background:var(--color-error-50);color:var(--color-error-700)}
-[data-theme="dark"] .risk-tag.high{background:#f0443826;color:#fda29b}
-.risk-tag.mid{background:#fef6ec;color:#b45309}
-[data-theme="dark"] .risk-tag.mid{background:#fdb02226;color:var(--color-warning-400)}
+[data-theme="dark"] .risk-tag.high{background:#023e7d26;color:#0466c8}
+.risk-tag.mid{background:#0028551a;color:#002855}
+[data-theme="dark"] .risk-tag.mid{background:#0353a426;color:var(--color-warning-400)}
 
 /* Status tags: resolved/contained reuse the success tokens, everything
    else (open/in_progress) is the same neutral gray as an unmarked
@@ -105,14 +105,14 @@
 .status-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .status-tag{background:#ffffff12;color:var(--color-gray-300)}
 .status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-700)}
-[data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:#05603a33;color:#6ce9a6}
+[data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:#0466c833;color:#7d8597}
 .status-tag.closed{background:transparent;color:var(--color-gray-400)}
 
 /* Pending-approval indicator -- reuses the same warning palette as the
    "high" priority tag above, for the same reason (no dedicated warning-50/
    700 custom properties exist yet). */
-.pending-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#fef6ec;color:#b45309}
-[data-theme="dark"] .pending-badge{background:#fdb02226;color:var(--color-warning-400)}
+.pending-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#0028551a;color:#002855}
+[data-theme="dark"] .pending-badge{background:#0353a426;color:var(--color-warning-400)}
 
 /* Detail slide-over. Visual/structural pattern (overlay + card + head +
    close button + scrollable body) follows the read-only reference at
@@ -150,7 +150,7 @@
 .inc-action-result{margin-top:8px;font-size:12.5px;color:var(--color-gray-500)}
 [data-theme="dark"] .inc-action-result{color:var(--color-gray-400)}
 .inc-action-result.err{color:var(--color-error-700)}
-[data-theme="dark"] .inc-action-result.err{color:#fda29b}
+[data-theme="dark"] .inc-action-result.err{color:#0466c8}
 /* Detalle técnico crudo del error -- se conserva para debugging pero
    visualmente de-enfatizado respecto de la frase analista-friendly de
    arriba (ver friendlyActionError). */
@@ -178,11 +178,11 @@
   border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid transparent}
 .inc-timeline-icon svg{width:16px;height:16px}
 .inc-timeline-icon-done{background:var(--color-brand-50);color:var(--color-brand-600)}
-[data-theme="dark"] .inc-timeline-icon-done{background:#3641f533;color:var(--color-brand-300)}
+[data-theme="dark"] .inc-timeline-icon-done{background:#0353a433;color:var(--color-brand-300)}
 .inc-timeline-icon-success{background:var(--color-success-50);color:var(--color-success-600)}
-[data-theme="dark"] .inc-timeline-icon-success{background:#05603a33;color:#6ce9a6}
+[data-theme="dark"] .inc-timeline-icon-success{background:#0466c833;color:#7d8597}
 .inc-timeline-icon-error{background:var(--color-error-50);color:var(--color-error-600)}
-[data-theme="dark"] .inc-timeline-icon-error{background:#f0443826;color:#fda29b}
+[data-theme="dark"] .inc-timeline-icon-error{background:#023e7d26;color:#0466c8}
 .inc-timeline-icon-info{background:var(--color-gray-100);color:var(--color-gray-500)}
 [data-theme="dark"] .inc-timeline-icon-info{background:#ffffff12;color:var(--color-gray-400)}
 .inc-timeline-icon-pending{background:var(--color-white);color:var(--color-gray-400);border-color:var(--color-gray-200)}
