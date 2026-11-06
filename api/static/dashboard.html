@@ -273,6 +273,53 @@
     </div>
   </div>
 
+  <!-- Incidentes por día: creados vs resueltos -- idea tomada del dashboard
+       de Grupo Albanesi (soc-albanesi), adaptada a los campos que este
+       modelo de Incident realmente tiene: "resuelto" es un proxy sobre
+       updated_at cuando status=closed (no hay closed_at), documentado en
+       el endpoint. -->
+  <div class="section">
+    <h3 style="margin-bottom:2px;">Incidentes por día</h3>
+    <p style="margin:0 0 16px;font-size:13px;color:var(--color-gray-500);">Creados vs. resueltos, últimos 14 días.</p>
+    <div class="bar-canvas-wrap-lg"><canvas id="incidentsDailyCanvas"></canvas></div>
+  </div>
+
+  <!-- Por estado + técnicas MITRE más vistas -->
+  <div class="section">
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Incidentes por estado (últimos 30 días)</span>
+        </div>
+        <div class="bar-canvas-wrap" id="statusBarWrap" style="margin-top:38px;"><canvas id="statusBarCanvas"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Técnicas MITRE más vistas (últimos 30 días)</span>
+        </div>
+        <div class="bar-canvas-wrap" id="mitreTechWrap" style="margin-top:38px;"><canvas id="mitreTechCanvas"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alertas por nivel de regla + acciones por tipo -->
+  <div class="section">
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Alertas por nivel de regla (últimos 7 días)</span>
+        </div>
+        <div class="bar-canvas-wrap"><canvas id="severityBarCanvas"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <span class="chart-card-title">Acciones por tipo (últimos 7 días)</span>
+        </div>
+        <div class="bar-canvas-wrap" id="actionsByTypeWrap" style="margin-top:38px;"><canvas id="actionsByTypeCanvas"></canvas></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Incidentes recientes + actividad reciente -->
   <div class="section">
     <div class="recent-row">
@@ -318,12 +365,28 @@ let sparkAutomationRateChart = null;
 let actionsBreakdownChart = null;
 let priorityStackChart = null;
 let categoryBarChart = null;
+let incidentsDailyChart = null;
+let statusBarChart = null;
+let mitreTechChart = null;
+let severityBarChart = null;
+let actionsByTypeChart = null;
 
 const CATEGORY_LABEL = {
   malware: 'Malware', intrusion: 'Intrusión', policy_violation: 'Violación de política',
   anomaly: 'Anomalía', unauthorized_access: 'Acceso no autorizado',
   data_exfiltration: 'Exfiltración de datos', brute_force: 'Fuerza bruta',
   suspicious_activity: 'Actividad sospechosa',
+};
+
+const STATUS_LABEL = {
+  open: 'Abierto', in_progress: 'En proceso', contained: 'Contenido',
+  resolved: 'Resuelto', closed: 'Cerrado',
+};
+
+const ACTION_TYPE_LABEL = {
+  isolate_host: 'Aislar host', block_ip: 'Bloquear IP', disable_user: 'Deshabilitar usuario',
+  reset_password: 'Resetear contraseña', notify: 'Notificar',
+  quarantine_file: 'Cuarentena de archivo', create_ticket: 'Crear ticket', escalate: 'Escalar',
 };
 
 function showMsg(text, isError) {
@@ -383,6 +446,7 @@ const KPI_ICONS = {
   check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  mttr: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
 };
 
 function card(icon, label, valueHtml, trendHtml, subHtml) {
@@ -397,17 +461,32 @@ function card(icon, label, valueHtml, trendHtml, subHtml) {
   </div>`;
 }
 
+// mttr_minutes is null (never 0) when nothing closed in the window -- see
+// api/dashboard.py's /dashboard/mttr docstring. 0 would claim an instant
+// resolution that never happened.
+function formatDuration(minutes) {
+  if (minutes === null || minutes === undefined) return 'Sin datos';
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = Math.floor(minutes / 60);
+  const mins = Math.round(minutes % 60);
+  return mins ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
 async function loadKpis() {
   const grid = document.getElementById('kpiGrid');
   const btn = document.getElementById('dashRefreshBtn');
   btn.disabled = true;
   try {
-    const r = await fetch(`/dashboard/kpis?period=${encodeURIComponent(_period)}`);
+    const [r, rMttr] = await Promise.all([
+      fetch(`/dashboard/kpis?period=${encodeURIComponent(_period)}`),
+      fetch('/dashboard/mttr?days=30'),
+    ]);
     if (!r.ok) {
       grid.innerHTML = `<div class="error">Error cargando /dashboard/kpis (HTTP ${r.status})</div>`;
       return;
     }
     const data = await r.json();
+    const mttrData = rMttr.ok ? await rMttr.json() : { mttr_minutes: null, resolved_count: 0 };
 
     const actionsToday = data.actions_today || {total: 0, automated: 0, approved: 0};
     const mitre = data.mitre_coverage || {covered_count: 0, total: 0};
@@ -438,6 +517,12 @@ async function loadKpis() {
       escapeHtml(data.connectors_active ?? 0),
       '',
       '<a href="/static/marketplace.html">Ver marketplace</a>'
+    );
+    html += card(
+      'mttr', 'Tiempo medio de resolución',
+      escapeHtml(formatDuration(mttrData.mttr_minutes)),
+      '',
+      `${escapeHtml(mttrData.resolved_count ?? 0)} incidentes cerrados en los últimos 30 días`
     );
 
     grid.innerHTML = html;
@@ -850,6 +935,288 @@ async function loadIncidentsByCategory() {
 }
 
 // ---------------------------------------------------------------------------
+// Incidentes por día: creados vs. resueltos (line chart)
+// ---------------------------------------------------------------------------
+
+async function loadIncidentsDaily() {
+  try {
+    const r = await fetch('/dashboard/incidents-daily?days=14');
+    if (!r.ok) return;
+    const data = await r.json();
+    const labels = data.created.map(p => p.date.slice(5));
+    const brand = cssVar('--color-brand-500') || '#0466c8';
+    const success = cssVar('--color-success-500') || '#0466c8';
+
+    const datasets = [
+      { key: 'created', label: 'Creados', color: brand, data: data.created.map(p => p.count) },
+      { key: 'resolved', label: 'Resueltos', color: success, data: data.resolved.map(p => p.count) },
+    ].map(d => ({
+      label: d.label,
+      data: d.data,
+      borderColor: d.color,
+      backgroundColor: sparklineGradient(d.color, '22'),
+      fill: true,
+      tension: 0.4,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      borderWidth: 2,
+    }));
+
+    const config = {
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: { grid: { display: false } },
+          y: { beginAtZero: true, ticks: { precision: 0 } },
+        },
+        plugins: { legend: { display: true, position: 'bottom', labels: {
+          boxWidth: 10, font: { size: 11 },
+          generateLabels(chart) {
+            return chart.data.datasets.map((ds, i) => ({
+              text: ds.label, fillStyle: ds.borderColor, strokeStyle: ds.borderColor,
+              lineWidth: 0, hidden: !chart.isDatasetVisible(i), index: i,
+            }));
+          },
+        } } },
+      },
+    };
+
+    if (incidentsDailyChart) {
+      incidentsDailyChart.data = config.data;
+      incidentsDailyChart.update();
+    } else {
+      incidentsDailyChart = new Chart(document.getElementById('incidentsDailyCanvas'), config);
+    }
+  } catch (e) {
+    // Secondary widget -- fail silently, same rationale as loadActionsBreakdown.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Incidentes por estado (horizontal bar -- same treatment as "por categoría")
+// ---------------------------------------------------------------------------
+
+async function loadIncidentsByStatus() {
+  try {
+    const r = await fetch('/dashboard/incidents-by-status?days=30');
+    if (!r.ok) return;
+    const data = await r.json();
+    const byStatus = data.by_status || {};
+    const entries = Object.entries(byStatus)
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (!entries.length) {
+      statusBarChart = null;
+      document.getElementById('statusBarWrap').innerHTML =
+        '<p class="spark-empty">Sin incidentes en los últimos 30 días.</p>';
+      return;
+    }
+    if (!document.getElementById('statusBarCanvas')) {
+      document.getElementById('statusBarWrap').innerHTML = '<canvas id="statusBarCanvas"></canvas>';
+      statusBarChart = null;
+    }
+
+    const labels = entries.map(([status]) => STATUS_LABEL[status] || status);
+    const values = entries.map(([, count]) => count);
+    // gray-300, not warning-500: warning-500 measures 2.28:1 against this
+    // card's dark-mode background (computed via WCAG relative luminance),
+    // under the 3:1 minimum for non-text UI elements -- gray-300 clears
+    // 4.66:1 in both themes and is already the established "neutral,
+    // non-severity" chart color (used for the "low priority" line in
+    // "Incidentes por prioridad" above).
+    const neutral = cssVar('--color-gray-300') || '#7d8597';
+
+    const config = {
+      type: 'bar',
+      data: { labels, datasets: [{ data: values, backgroundColor: neutral, borderRadius: 8, borderSkipped: false }] },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: {
+          x: { beginAtZero: true, ticks: { precision: 0 }, grid: { display: false } },
+          y: { grid: { display: false } },
+        },
+        plugins: { legend: { display: false } },
+      },
+    };
+
+    if (statusBarChart) {
+      statusBarChart.data = config.data;
+      statusBarChart.update();
+    } else {
+      statusBarChart = new Chart(document.getElementById('statusBarCanvas'), config);
+    }
+  } catch (e) {
+    // Secondary widget -- fail silently, same rationale as loadActionsBreakdown.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Técnicas MITRE más vistas (horizontal bar, ya viene ranqueado de la API)
+// ---------------------------------------------------------------------------
+
+async function loadMitreTechniques() {
+  try {
+    const r = await fetch('/dashboard/mitre-techniques?days=30&limit=10');
+    if (!r.ok) return;
+    const data = await r.json();
+    const techniques = data.techniques || [];
+
+    if (!techniques.length) {
+      mitreTechChart = null;
+      document.getElementById('mitreTechWrap').innerHTML =
+        '<p class="spark-empty">Sin técnicas MITRE identificadas en los últimos 30 días.</p>';
+      return;
+    }
+    if (!document.getElementById('mitreTechCanvas')) {
+      document.getElementById('mitreTechWrap').innerHTML = '<canvas id="mitreTechCanvas"></canvas>';
+      mitreTechChart = null;
+    }
+
+    // Ya viene ordenado descendente desde /dashboard/mitre-techniques; se
+    // invierte para que, con indexAxis:'y', la técnica más vista quede
+    // arriba (Chart.js dibuja categorías de abajo hacia arriba).
+    const ordered = [...techniques].reverse();
+    const labels = ordered.map(t => t.technique_id);
+    const values = ordered.map(t => t.count);
+    const brand = cssVar('--color-brand-500') || '#0466c8';
+
+    const config = {
+      type: 'bar',
+      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 8, borderSkipped: false }] },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: {
+          x: { beginAtZero: true, ticks: { precision: 0 }, grid: { display: false } },
+          y: { grid: { display: false } },
+        },
+        plugins: { legend: { display: false } },
+      },
+    };
+
+    if (mitreTechChart) {
+      mitreTechChart.data = config.data;
+      mitreTechChart.update();
+    } else {
+      mitreTechChart = new Chart(document.getElementById('mitreTechCanvas'), config);
+    }
+  } catch (e) {
+    // Secondary widget -- fail silently, same rationale as loadActionsBreakdown.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Alertas por nivel de regla (vertical bar, escala fija 1-15 de Wazuh)
+// ---------------------------------------------------------------------------
+
+async function loadAlertsBySeverity() {
+  try {
+    const r = await fetch('/dashboard/alerts-by-severity?days=7');
+    if (!r.ok) return;
+    const data = await r.json();
+    const byLevel = data.by_rule_level || {};
+    // Escala fija 1-15 (no hay una convención de "bandas" de severidad en
+    // este codebase -- ver docstring del endpoint): se muestran las 15
+    // barras siempre, a diferencia de "por categoría"/"por estado" que
+    // ocultan los ceros, porque acá el eje completo es parte del contexto.
+    const labels = Array.from({ length: 15 }, (_, i) => String(i + 1));
+    const values = labels.map(l => byLevel[l] || 0);
+    const brand = cssVar('--color-brand-500') || '#0466c8';
+
+    const config = {
+      type: 'bar',
+      data: { labels, datasets: [{ data: values, backgroundColor: brand, borderRadius: 6, borderSkipped: false }] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: {
+          x: { grid: { display: false }, title: { display: true, text: 'Nivel de regla (Wazuh)', font: { size: 11 } } },
+          y: { beginAtZero: true, ticks: { precision: 0 } },
+        },
+        plugins: { legend: { display: false } },
+      },
+    };
+
+    if (severityBarChart) {
+      severityBarChart.data = config.data;
+      severityBarChart.update();
+    } else {
+      severityBarChart = new Chart(document.getElementById('severityBarCanvas'), config);
+    }
+  } catch (e) {
+    // Secondary widget -- fail silently, same rationale as loadActionsBreakdown.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Acciones por tipo (horizontal bar -- same treatment as "por categoría")
+// ---------------------------------------------------------------------------
+
+async function loadActionsByType() {
+  try {
+    const r = await fetch('/dashboard/actions-by-type?days=7');
+    if (!r.ok) return;
+    const data = await r.json();
+    const byType = data.by_action_type || {};
+    const entries = Object.entries(byType)
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (!entries.length) {
+      actionsByTypeChart = null;
+      document.getElementById('actionsByTypeWrap').innerHTML =
+        '<p class="spark-empty">Sin acciones decididas en los últimos 7 días.</p>';
+      return;
+    }
+    if (!document.getElementById('actionsByTypeCanvas')) {
+      document.getElementById('actionsByTypeWrap').innerHTML = '<canvas id="actionsByTypeCanvas"></canvas>';
+      actionsByTypeChart = null;
+    }
+
+    const labels = entries.map(([type]) => ACTION_TYPE_LABEL[type] || type);
+    const values = entries.map(([, count]) => count);
+    const success = cssVar('--color-success-500') || '#0466c8';
+
+    const config = {
+      type: 'bar',
+      data: { labels, datasets: [{ data: values, backgroundColor: success, borderRadius: 8, borderSkipped: false }] },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: {
+          x: { beginAtZero: true, ticks: { precision: 0 }, grid: { display: false } },
+          y: { grid: { display: false } },
+        },
+        plugins: { legend: { display: false } },
+      },
+    };
+
+    if (actionsByTypeChart) {
+      actionsByTypeChart.data = config.data;
+      actionsByTypeChart.update();
+    } else {
+      actionsByTypeChart = new Chart(document.getElementById('actionsByTypeCanvas'), config);
+    }
+  } catch (e) {
+    // Secondary widget -- fail silently, same rationale as loadActionsBreakdown.
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Ataques por país / incidentes por equipo (mini bar lists)
 // ---------------------------------------------------------------------------
 
@@ -995,6 +1362,11 @@ function loadAll() {
   loadActionsBreakdown();
   loadIncidentsByPriority();
   loadIncidentsByCategory();
+  loadIncidentsDaily();
+  loadIncidentsByStatus();
+  loadMitreTechniques();
+  loadAlertsBySeverity();
+  loadActionsByType();
   loadAttacksByCountry();
   loadIncidentsByAgent();
   loadRecentIncidents();

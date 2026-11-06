@@ -25,6 +25,10 @@ def _seed(fake_cache, incident: dict) -> None:
     asyncio.run(fake_cache.set_json(f"incident:{incident['id']}", incident))
 
 
+def _seed_alert(fake_cache, alert: dict) -> None:
+    asyncio.run(fake_cache.set_json(f"alert:{alert['id']}", alert))
+
+
 # ---------------------------------------------------------------------------
 # Empty state
 # ---------------------------------------------------------------------------
@@ -1121,3 +1125,311 @@ def test_incidents_by_agent_respects_the_window_and_limit_params(api_test_client
     body = resp.json()
     assert len(body["agents"]) == 2
     assert all(a["agent_name"] != "stale-host" for a in body["agents"])
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/incidents-by-status
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_by_status_zero_fills_known_statuses(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-STATUS-OPEN",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/incidents-by-status?days=30")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["by_status"]["open"] == 1
+    assert body["by_status"]["closed"] == 0  # present, zero-filled
+    assert set(body["by_status"].keys()) == {
+        "open", "in_progress", "contained", "resolved", "closed",
+    }
+
+
+def test_incidents_by_status_respects_the_window(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-STATUS-OLD",
+            "created_at": _iso(now - timedelta(days=40)),
+            "status": "closed",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/incidents-by-status?days=7")
+    assert resp.status_code == 200
+    assert resp.json()["by_status"]["closed"] == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/incidents-daily
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_daily_counts_created_and_resolved_on_their_own_days(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-DAILY-OPEN",
+            "created_at": _iso(now),
+            "updated_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-DAILY-CLOSED",
+            "created_at": _iso(now - timedelta(days=5)),
+            "updated_at": _iso(now),
+            "status": "closed",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/incidents-daily?days=14")
+    assert resp.status_code == 200
+    body = resp.json()
+    today = now.date().isoformat()
+    created_today = next(p["count"] for p in body["created"] if p["date"] == today)
+    resolved_today = next(p["count"] for p in body["resolved"] if p["date"] == today)
+    assert created_today == 1  # only INC-DAILY-OPEN was created today
+    assert resolved_today == 1  # INC-DAILY-CLOSED resolved (updated_at) today, though created 5 days ago
+
+
+def test_incidents_daily_empty_state_returns_zero_filled_series(api_test_client):
+    resp = api_test_client.get("/dashboard/incidents-daily?days=5")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["created"]) == 5
+    assert all(p["count"] == 0 for p in body["created"])
+    assert all(p["count"] == 0 for p in body["resolved"])
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/mttr
+# ---------------------------------------------------------------------------
+
+
+def test_mttr_averages_resolution_time_of_closed_incidents(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-MTTR-A",
+            "created_at": _iso(now - timedelta(minutes=60)),
+            "updated_at": _iso(now),
+            "status": "closed",
+            "priority": "high",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-MTTR-B",
+            "created_at": _iso(now - timedelta(minutes=20)),
+            "updated_at": _iso(now),
+            "status": "closed",
+            "priority": "low",
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-MTTR-STILL-OPEN",
+            "created_at": _iso(now - timedelta(minutes=600)),
+            "updated_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/mttr?days=30")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["resolved_count"] == 2
+    assert body["mttr_minutes"] == 40.0  # (60 + 20) / 2
+
+
+def test_mttr_is_null_not_zero_when_nothing_closed(api_test_client):
+    resp = api_test_client.get("/dashboard/mttr?days=30")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["mttr_minutes"] is None
+    assert body["resolved_count"] == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/mitre-techniques
+# ---------------------------------------------------------------------------
+
+
+def test_mitre_techniques_counts_each_technique_across_incidents(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-MITRE-A",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "mitre_techniques": ["T1110", "T1078"],
+            "actions_executed": [],
+        },
+    )
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-MITRE-B",
+            "created_at": _iso(now),
+            "status": "open",
+            "priority": "medium",
+            "mitre_techniques": ["T1110"],
+            "actions_executed": [],
+        },
+    )
+    resp = api_test_client.get("/dashboard/mitre-techniques?days=30")
+    assert resp.status_code == 200
+    body = resp.json()
+    techniques = {t["technique_id"]: t["count"] for t in body["techniques"]}
+    assert techniques["T1110"] == 2
+    assert techniques["T1078"] == 1
+
+
+def test_mitre_techniques_respects_the_limit_param(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    for i in range(5):
+        _seed(
+            fake_cache,
+            {
+                "id": f"INC-MITRE-LIMIT-{i}",
+                "created_at": _iso(now),
+                "status": "open",
+                "priority": "low",
+                "mitre_techniques": [f"T{1000 + i}"],
+                "actions_executed": [],
+            },
+        )
+    resp = api_test_client.get("/dashboard/mitre-techniques?days=30&limit=2")
+    assert resp.status_code == 200
+    assert len(resp.json()["techniques"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/alerts-by-severity
+# ---------------------------------------------------------------------------
+
+
+def test_alerts_by_severity_zero_fills_every_rule_level(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed_alert(
+        fake_cache,
+        {
+            "id": "ALERT-SEV-A",
+            "timestamp": _iso(now),
+            "agent_id": "001",
+            "agent_name": "host-1",
+            "rule_id": "5712",
+            "rule_description": "brute force",
+            "rule_level": 10,
+        },
+    )
+    resp = api_test_client.get("/dashboard/alerts-by-severity?days=7")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["by_rule_level"]["10"] == 1
+    assert body["by_rule_level"]["1"] == 0  # present, zero-filled
+    assert set(body["by_rule_level"].keys()) == {str(n) for n in range(1, 16)}
+
+
+def test_alerts_by_severity_with_no_alert_keys_returns_an_empty_histogram_not_an_error(
+    api_test_client,
+):
+    resp = api_test_client.get("/dashboard/alerts-by-severity?days=7")
+    assert resp.status_code == 200
+    assert all(count == 0 for count in resp.json()["by_rule_level"].values())
+
+
+def test_alerts_by_severity_respects_the_window(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed_alert(
+        fake_cache,
+        {
+            "id": "ALERT-SEV-OLD",
+            "timestamp": _iso(now - timedelta(days=30)),
+            "agent_id": "001",
+            "agent_name": "host-1",
+            "rule_id": "5712",
+            "rule_description": "brute force",
+            "rule_level": 12,
+        },
+    )
+    resp = api_test_client.get("/dashboard/alerts-by-severity?days=7")
+    assert resp.status_code == 200
+    assert resp.json()["by_rule_level"]["12"] == 0
+
+
+# ---------------------------------------------------------------------------
+# GET /dashboard/actions-by-type
+# ---------------------------------------------------------------------------
+
+
+def test_actions_by_type_zero_fills_known_types_and_counts_decided_actions(
+    api_test_client, fake_cache
+):
+    now = datetime.now(UTC)
+    _seed(
+        fake_cache,
+        {
+            "id": "INC-ACTIONTYPE-A",
+            "created_at": _iso(now),
+            "updated_at": _iso(now),
+            "status": "open",
+            "priority": "high",
+            "actions_executed": [
+                {
+                    "action": {"action_type": "block_ip", "target": "1.2.3.4", "automated": True},
+                    "status": "success",
+                    "executed_at": _iso(now),
+                    "approved_by": None,
+                },
+                {
+                    "action": {"action_type": "block_ip", "target": "5.6.7.8", "automated": True},
+                    "status": "success",
+                    "executed_at": _iso(now),
+                    "approved_by": None,
+                },
+                {
+                    "action": {"action_type": "isolate_host", "target": "host-1", "automated": False},
+                    "status": "pending_approval",
+                    "executed_at": None,
+                    "approved_by": None,
+                },
+            ],
+        },
+    )
+    resp = api_test_client.get("/dashboard/actions-by-type?days=7")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["by_action_type"]["block_ip"] == 2
+    assert body["by_action_type"]["isolate_host"] == 0  # still pending_approval, excluded
+    assert body["by_action_type"]["notify"] == 0  # present, zero-filled
+    assert set(body["by_action_type"].keys()) == set(
+        ["isolate_host", "block_ip", "disable_user", "reset_password",
+         "notify", "quarantine_file", "create_ticket", "escalate"]
+    )

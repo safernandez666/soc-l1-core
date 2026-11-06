@@ -314,6 +314,7 @@ import asyncpg
 import structlog
 from fastapi import APIRouter, Request
 
+from api.alerts_store import fetch_all_alerts
 from api.incidents_store import fetch_all_incidents
 from api.mitre import compute_mitre_coverage
 from api.plugin_state import is_plugin_enabled
@@ -363,6 +364,26 @@ _INCIDENT_CATEGORIES = (
     "brute_force",
     "suspicious_activity",
 )
+
+# core.models.IncidentStatus values, for /dashboard/incidents-by-status.
+_INCIDENT_STATUSES = ("open", "in_progress", "contained", "resolved", "closed")
+
+# core.models.ActionType values, for /dashboard/actions-by-type.
+_ACTION_TYPES = (
+    "isolate_host",
+    "block_ip",
+    "disable_user",
+    "reset_password",
+    "notify",
+    "quarantine_file",
+    "create_ticket",
+    "escalate",
+)
+
+# Alert.rule_level (core.models.Alert) is a Wazuh 1-15 integer severity
+# scale. Kept as plain string keys (not an enum import) for the same
+# reason as _INCIDENT_CATEGORIES above.
+_RULE_LEVELS = tuple(str(level) for level in range(1, 16))
 
 
 def _parse_iso(value: Any) -> datetime | None:
@@ -1045,3 +1066,215 @@ async def dashboard_incidents_by_agent(request: Request, days: int = 7, limit: i
         "days": days,
         "agents": [{"agent_name": agent_name, "count": count} for agent_name, count in ranked],
     }
+
+
+# ---------------------------------------------------------------------------
+# "Por estado" / "Incidentes por día" / "MTTR" -- inspired by the richer
+# dashboard already shipped for the Grupo Albanesi deployment
+# (soc-albanesi), ported here using only fields this codebase's own
+# Incident model actually has (status/created_at/updated_at) -- no
+# resolved_at/closed_at field exists, so "resolved" below is a documented
+# proxy, not an exact audit timestamp.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/dashboard/incidents-by-status")
+async def dashboard_incidents_by_status(request: Request, days: int = 30) -> dict:
+    """Total incident counts by ``Incident.status`` over the window,
+    zero-filled over every known status (same ``dict.fromkeys`` idiom as
+    ``/dashboard/incidents-by-category``), for the "Por estado" chart.
+    Counts incidents CREATED in the window by their CURRENT status -- a
+    snapshot of where incidents created in this window sit right now, not
+    a historical reconstruction of status at each point in time."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    counts: dict[str, int] = dict.fromkeys(_INCIDENT_STATUSES, 0)
+    for incident, _created_at in _incidents_since(incidents, since_date):
+        status = incident.get("status") or "open"
+        counts[status] = counts.get(status, 0) + 1
+
+    return {"days": days, "by_status": counts}
+
+
+@router.get("/dashboard/incidents-daily")
+async def dashboard_incidents_daily(request: Request, days: int = 14) -> dict:
+    """Daily created vs. resolved incident counts, for the "Incidentes por
+    día" line chart. "Created" buckets by ``created_at``, over the full
+    incident history (not just ones created in the window -- same reason
+    as ``/dashboard/new-assets``). "Resolved" is a documented proxy: this
+    model has no dedicated ``closed_at``/``resolved_at`` field, so a
+    closed incident is bucketed by ``updated_at`` -- the day it was LAST
+    touched, not necessarily the day it was first closed if something
+    edited it again afterward. Good enough for a trend line, not an
+    audit-grade resolution timestamp."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    created_bucket: dict[str, int] = {}
+    resolved_bucket: dict[str, int] = {}
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is not None and created_at.date() >= since_date:
+            key = created_at.date().isoformat()
+            created_bucket[key] = created_bucket.get(key, 0) + 1
+
+        if incident.get("status") == "closed":
+            updated_at = _parse_iso(incident.get("updated_at"))
+            if updated_at is not None and updated_at.date() >= since_date:
+                rkey = updated_at.date().isoformat()
+                resolved_bucket[rkey] = resolved_bucket.get(rkey, 0) + 1
+
+    return {
+        "days": days,
+        "created": _dated_series(created_bucket, days, now),
+        "resolved": _dated_series(resolved_bucket, days, now),
+    }
+
+
+@router.get("/dashboard/mttr")
+async def dashboard_mttr(request: Request, days: int = 30) -> dict:
+    """Mean time to resolve, in minutes, for incidents closed within the
+    window (closed-day approximated by ``updated_at`` -- see
+    ``/dashboard/incidents-daily``'s docstring for why). Resolution time
+    per incident is ``updated_at - created_at``, averaged across every
+    closed incident counted. ``mttr_minutes`` is ``None`` (never ``0``)
+    when nothing closed in the window -- ``0`` would claim an instant
+    resolution that never happened."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    total_minutes = 0.0
+    resolved_count = 0
+    for incident in incidents:
+        if incident.get("status") != "closed":
+            continue
+        created_at = _parse_iso(incident.get("created_at"))
+        updated_at = _parse_iso(incident.get("updated_at"))
+        if created_at is None or updated_at is None or updated_at.date() < since_date:
+            continue
+        total_minutes += (updated_at - created_at).total_seconds() / 60
+        resolved_count += 1
+
+    mttr_minutes = round(total_minutes / resolved_count, 1) if resolved_count else None
+    return {"days": days, "mttr_minutes": mttr_minutes, "resolved_count": resolved_count}
+
+
+# ---------------------------------------------------------------------------
+# "Técnicas MITRE más vistas" / "Alertas por nivel de regla" / "Acciones
+# por tipo" -- the 3 new widgets scoped directly with the user, built on
+# real fields nothing currently charts.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/dashboard/mitre-techniques")
+async def dashboard_mitre_techniques(request: Request, days: int = 30, limit: int = 10) -> dict:
+    """Total incident counts by MITRE ATT&CK technique id
+    (``Incident.mitre_techniques``, copied verbatim from the source
+    ``Alert`` by ``agents/triage_agent.py``, itself populated by
+    ``plugins/wazuh/connector.py``'s own MITRE tagging) over the last
+    ``days`` days, ranked descending and capped at ``limit``, for the
+    "Técnicas MITRE más vistas" chart. One incident can carry multiple
+    technique ids and contributes to every one of them -- unlike
+    ``/dashboard/incidents-by-category``, these counts are NOT mutually
+    exclusive and will not sum to the window's total incident count."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    limit = max(1, min(limit, _MAX_ACTIVITY_LIMIT))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    counts: dict[str, int] = {}
+    for incident, _created_at in _incidents_since(incidents, since_date):
+        for technique_id in incident.get("mitre_techniques") or []:
+            if not technique_id:
+                continue
+            counts[technique_id] = counts.get(technique_id, 0) + 1
+
+    ranked = _ranked_counts(counts, limit)
+    return {
+        "days": days,
+        "techniques": [{"technique_id": tid, "count": count} for tid, count in ranked],
+    }
+
+
+@router.get("/dashboard/alerts-by-severity")
+async def dashboard_alerts_by_severity(request: Request, days: int = 7) -> dict:
+    """Total alert counts by ``Alert.rule_level`` (Wazuh's own 1-15
+    severity scale, see ``core.models.Alert``) over the last ``days``
+    days, zero-filled over every level 1-15, for the "Alertas por nivel
+    de regla" chart. Reads raw ``alert:*`` Redis keys
+    (``api/alerts_store.py``) instead of the post-triage ``Incident`` --
+    see that module's docstring for why this is the vendor's own severity
+    score, not a duplicate of ``/dashboard/incidents-by-priority``'s
+    triage-agent-derived priority, even though today it covers the exact
+    same set of events. No fixed convention in this codebase maps
+    rule_level ranges to a named severity band (Low/Medium/High/
+    Critical); showing the raw 1-15 value avoids inventing one."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    alerts = await fetch_all_alerts(redis_client)
+
+    counts: dict[str, int] = dict.fromkeys(_RULE_LEVELS, 0)
+    for alert in alerts:
+        timestamp = _parse_iso(alert.get("timestamp"))
+        if timestamp is None or timestamp.date() < since_date:
+            continue
+        level = alert.get("rule_level")
+        if level is None:
+            continue
+        key = str(level)
+        counts[key] = counts.get(key, 0) + 1
+
+    return {"days": days, "by_rule_level": counts}
+
+
+@router.get("/dashboard/actions-by-type")
+async def dashboard_actions_by_type(request: Request, days: int = 7) -> dict:
+    """Total ``actions_executed`` counts by ``ActionType``
+    (``isolate_host``, ``block_ip``, ...) over the last ``days`` days,
+    zero-filled over every known type, for the "Acciones por tipo" chart.
+    Uses the same per-entry day attribution as
+    ``/dashboard/actions-breakdown`` (see ``_action_bucket_date``'s
+    docstring for the rejected-entry fallback caveat). Counts every entry
+    that has left ``pending_approval`` (success, failed, simulated, or
+    rejected) -- a still-pending action has no outcome yet, so it is
+    excluded rather than counted against its type."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    counts: dict[str, int] = dict.fromkeys(_ACTION_TYPES, 0)
+    for incident in incidents:
+        for entry in incident.get("actions_executed") or []:
+            if entry.get("status") == "pending_approval":
+                continue
+            bucket_dt = _action_bucket_date(entry, incident)
+            if bucket_dt is None or bucket_dt.date() < since_date:
+                continue
+            action_type = (entry.get("action") or {}).get("action_type")
+            if not action_type:
+                continue
+            counts[action_type] = counts.get(action_type, 0) + 1
+
+    return {"days": days, "by_action_type": counts}
