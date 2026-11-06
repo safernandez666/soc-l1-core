@@ -12,3 +12,5 @@ node_modules/
 
 # Perfil de Chrome que deja la automatización del navegador de Kimi Code
 .chrome-sidebar-review/
+.env.*
+!.env.example
