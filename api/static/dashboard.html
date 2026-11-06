@@ -259,7 +259,7 @@
         <div class="chart-card-head">
           <span class="chart-card-title">Incidentes por categoría (últimos 30 días)</span>
         </div>
-        <div class="bar-canvas-wrap" style="margin-top:38px;"><canvas id="categoryBarCanvas"></canvas></div>
+        <div class="bar-canvas-wrap" id="categoryBarWrap" style="margin-top:38px;"><canvas id="categoryBarCanvas"></canvas></div>
       </div>
     </div>
   </div>
@@ -792,9 +792,27 @@ async function loadIncidentsByCategory() {
     if (!r.ok) return;
     const data = await r.json();
     const byCategory = data.by_category || {};
+    // The API zero-fills every known category so the shape is predictable
+    // for any consumer, but a bar chart with 6 empty rows next to 2 real
+    // ones just reserves blank vertical space for categories nothing has
+    // matched in 30 days -- only chart the ones that actually happened.
     // Sort descending so the most common category reads first, top to
     // bottom -- more legible than enum-declaration order on a bar chart.
-    const entries = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+    const entries = Object.entries(byCategory)
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (!entries.length) {
+      categoryBarChart = null;
+      document.getElementById('categoryBarWrap').innerHTML =
+        '<p class="spark-empty">Sin incidentes categorizados en los últimos 30 días.</p>';
+      return;
+    }
+    if (!document.getElementById('categoryBarCanvas')) {
+      document.getElementById('categoryBarWrap').innerHTML = '<canvas id="categoryBarCanvas"></canvas>';
+      categoryBarChart = null;
+    }
+
     const labels = entries.map(([cat]) => CATEGORY_LABEL[cat] || cat);
     const values = entries.map(([, count]) => count);
     const brand = cssVar('--color-brand-500') || '#465fff';

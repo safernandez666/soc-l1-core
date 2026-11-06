@@ -55,6 +55,18 @@
 [data-theme="dark"] .mitre-kanban-card .nm{color:var(--color-gray-400)}
 .mitre-kanban-col-empty{font-size:11px;color:var(--color-gray-400);padding:6px 8px;text-align:center}
 
+/* El board es ~3x más ancho que la pantalla (una columna por táctica, 14
+   tácticas) y sólo tenía una scrollbar al pie del contenido, invisible sin
+   antes bajar hasta ahí -- nada avisaba que quedaban columnas a la derecha.
+   Este degradado aparece/desaparece según cuánto falte por scrollear
+   (ver updateKanbanScrollHint), así nunca miente sobre si queda más. */
+.mitre-kanban-scroll-wrap{position:relative}
+.mitre-kanban-fade{position:absolute;top:0;bottom:0;right:0;width:56px;
+  pointer-events:none;opacity:0;transition:opacity .15s ease;
+  background:linear-gradient(to right, transparent, var(--color-white) 80%)}
+[data-theme="dark"] .mitre-kanban-fade{background:linear-gradient(to right, transparent, var(--color-gray-dark) 80%)}
+.mitre-kanban-scroll-wrap.has-more-right .mitre-kanban-fade{opacity:1}
+
 /* Technique detail overlay/panel. Same shape as incidents.html's
    .inc-overlay/.inc-slideover (overlay + slide-in panel + head + close
    button + scrollable body), rebuilt from this page's own CSS tokens. */
@@ -138,8 +150,11 @@
       cubiertas por algún plugin habilitado. Hacé clic en una técnica para ver su sinopsis.
     </p>
 
-    <div id="mitreKanbanView" style="overflow-x:auto;">
-      <div id="mitreKanban"><div class="loading">Cargando...</div></div>
+    <div class="mitre-kanban-scroll-wrap">
+      <div id="mitreKanbanView" style="overflow-x:auto;">
+        <div id="mitreKanban"><div class="loading">Cargando...</div></div>
+      </div>
+      <div class="mitre-kanban-fade" aria-hidden="true"></div>
     </div>
   </div>
 
@@ -324,6 +339,22 @@ function renderTechniqueTag(id) {
   return `<span class="mitre-tag" title="${escapeHtml(tooltip)}">${escapeHtml(label)}</span>`;
 }
 
+// Muestra/oculta el degradado de "hay más columnas a la derecha" según
+// cuánto quede por scrollear -- nunca queda prendido si ya se llegó al final.
+function updateKanbanScrollHint() {
+  const view = document.getElementById('mitreKanbanView');
+  const wrap = view && view.closest('.mitre-kanban-scroll-wrap');
+  if (!view || !wrap) return;
+  const hasMore = (view.scrollWidth - view.clientWidth - view.scrollLeft) > 4;
+  wrap.classList.toggle('has-more-right', hasMore);
+}
+(function initKanbanScrollHint() {
+  const view = document.getElementById('mitreKanbanView');
+  if (!view) return;
+  view.addEventListener('scroll', updateKanbanScrollHint);
+  window.addEventListener('resize', updateKanbanScrollHint);
+})();
+
 async function loadCoverage() {
   const statsBox = document.getElementById('mitreStats');
   const kanbanBox = document.getElementById('mitreKanban');
@@ -356,6 +387,7 @@ async function loadCoverage() {
     } else {
       kanbanBox.innerHTML = '<div class="error">No se pudo cargar /mitre/matrix.</div>';
     }
+    updateKanbanScrollHint();
 
     const pluginIds = Object.keys(byPlugin).sort();
     if (!pluginIds.length) {

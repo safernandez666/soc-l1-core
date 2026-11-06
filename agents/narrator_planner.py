@@ -53,6 +53,17 @@ from core.models import (
 )
 
 
+# Same Spanish labels the UI's PRIORITY_LABEL (incidents.html) already
+# uses, kept in sync by hand since the enum lives in core/models.py and
+# nothing here imports JS. Used only by _build_summary's narrative text.
+_PRIORITY_LABEL_ES = {
+    Priority.CRITICAL.value: "Crítica",
+    Priority.HIGH.value: "Alta",
+    Priority.MEDIUM.value: "Media",
+    Priority.LOW.value: "Baja",
+}
+
+
 def _has_endpoint(incident: Incident) -> bool:
     """Whether the incident identifies an endpoint to act on.
 
@@ -400,30 +411,42 @@ class ResponsePlanner:
 
     @staticmethod
     def _build_summary(incident: Incident, actions: List[ResponseAction]) -> str:
-        """Compose a human-readable narrative paragraph for *incident*."""
-        parts = [f"Incident {incident.id}: {incident.title}"]
+        """Compose a human-readable narrative paragraph for *incident*.
+
+        Spanish, to match the rest of the panel (the source fork's version
+        of this method was English prose -- fine there, but every other
+        string an analyst sees in this app is Spanish, so an English
+        narrative read as broken/untranslated, not as a stylistic choice).
+        Priority uses the same Spanish labels as the UI's own
+        ``PRIORITY_LABEL`` (incidents.html); category is left as its raw
+        enum value, same as everywhere else in this app -- no Spanish
+        mapping for it exists anywhere, client or server side.
+        """
+        priority_es = _PRIORITY_LABEL_ES.get(incident.priority.value, incident.priority.value)
+        parts = [f"Incidente {incident.id}: {incident.title}"]
 
         if incident.threat_intel and incident.threat_intel.is_malicious:
             parts.append(
-                f"Source identified as malicious "
-                f"(confidence: {incident.threat_intel.confidence_score}%) "
-                f"by {incident.threat_intel.source}."
+                f"Origen identificado como malicioso "
+                f"(confianza: {incident.threat_intel.confidence_score}%) "
+                f"según {incident.threat_intel.source}."
             )
 
         if incident.source_geo:
             parts.append(
-                f"Origin: {incident.source_geo.city}, "
+                f"Origen geográfico: {incident.source_geo.city}, "
                 f"{incident.source_geo.country} "
                 f"({incident.source_geo.isp})."
             )
 
         if incident.user_context:
             user = incident.user_context
-            priv = "PRIVILEGED" if user.is_privileged else "standard"
+            priv = "privilegiada" if user.is_privileged else "estándar"
+            mfa = "habilitado" if user.mfa_enabled else "deshabilitado"
             parts.append(
-                f"Target user: {user.display_name} "
-                f"({user.department}, {priv} account, "
-                f"MFA: {'enabled' if user.mfa_enabled else 'disabled'})."
+                f"Usuario afectado: {user.display_name} "
+                f"({user.department}, cuenta {priv}, "
+                f"MFA: {mfa})."
             )
 
         actor = getattr(incident, "actor", None)
@@ -431,15 +454,15 @@ class ResponsePlanner:
             actor_line = f"Actor: {actor}"
             actor_ctx = getattr(incident, "actor_context", None)
             if actor_ctx:
-                priv = "PRIVILEGED" if actor_ctx.is_privileged else "standard"
-                actor_line += f" ({actor_ctx.display_name}, {priv} account)"
+                priv = "privilegiada" if actor_ctx.is_privileged else "estándar"
+                actor_line += f" ({actor_ctx.display_name}, cuenta {priv})"
             parts.append(actor_line + ".")
 
-        parts.append(f"Priority: {incident.priority.value} | Category: {incident.category.value}")
+        parts.append(f"Prioridad: {priority_es} | Categoría: {incident.category.value}")
         parts.append(
-            f"Planned actions: {len(actions)} "
-            f"({sum(1 for a in actions if a.automated)} automated, "
-            f"{sum(1 for a in actions if a.approval_required)} require approval)"
+            f"Acciones planificadas: {len(actions)} "
+            f"({sum(1 for a in actions if a.automated)} automáticas, "
+            f"{sum(1 for a in actions if a.approval_required)} requieren aprobación)"
         )
 
         return " ".join(parts)
