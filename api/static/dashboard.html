@@ -241,12 +241,14 @@
     </div>
   </div>
 
-  <!-- Acciones por día (tabbed) + incidentes por prioridad (stacked) + incidentes por categoría -->
+  <!-- Acciones por día (tabbed) + incidentes por categoría. "Incidentes por
+       prioridad" vivía acá como gráfico apilado chico; se promovió al
+       gráfico de línea a todo el ancho más arriba (ver esa sección). -->
   <div class="section">
     <div class="charts-row">
       <div class="chart-card">
         <div class="chart-card-head">
-          <span class="chart-card-title">Acciones por día</span>
+          <span class="chart-card-title">Acciones por día (últimos 7 días)</span>
         </div>
         <div class="chart-tabs" role="tablist" aria-label="Tipo de acción">
           <button type="button" class="chart-tab active" data-tab="automatic" onclick="setActionsTab('automatic')">Automáticas</button>
