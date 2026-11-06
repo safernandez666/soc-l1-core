@@ -12,8 +12,11 @@
 <style>
 .gr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
 .gr-updated{font-size:12px;color:var(--color-gray-400)}
-.gr-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);padding:16px;margin-bottom:12px;background:var(--color-white)}
-[data-theme="dark"] .gr-card{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+/* Sin borde propio -- detector de Impeccable: tarjeta-dentro-de-tarjeta
+   (.section ya trae borde+radius+shadow). Fondo con tinte en vez de
+   borde propio: agrupa sin la doble línea. */
+.gr-card{border-radius:var(--radius-xl,12px);padding:16px;margin-bottom:12px;background:var(--color-gray-50)}
+[data-theme="dark"] .gr-card{background:#ffffff08}
 .gr-card.disabled{opacity:.6}
 .gr-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .gr-card-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

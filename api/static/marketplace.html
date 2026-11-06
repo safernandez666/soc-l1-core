@@ -10,8 +10,11 @@
 <link rel="stylesheet" href="/static/sidebar.css">
 <script>try{if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');if(localStorage.getItem('soc.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
 <style>
-.plugin-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);padding:18px;margin-bottom:14px;background:var(--color-white)}
-[data-theme="dark"] .plugin-card{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+/* Sin borde propio -- detector de Impeccable: tarjeta-dentro-de-tarjeta
+   (.section ya trae borde+radius+shadow). Fondo con tinte en vez de
+   borde propio: agrupa sin la doble línea. */
+.plugin-card{border-radius:var(--radius-xl,12px);padding:18px;margin-bottom:14px;background:var(--color-gray-50)}
+[data-theme="dark"] .plugin-card{background:#ffffff08}
 .plugin-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .plugin-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .plugin-title strong{font-size:15px;color:var(--color-gray-800)}

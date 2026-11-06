@@ -42,7 +42,7 @@
   }
   .login-eye:hover { color: var(--color-gray-600); }
   .login-card .btn { width: 100%; padding-block: 11px; font-size: 14px; }
-  .login-mode { margin-top: 20px; text-align: center; font-size: 11.5px; color: var(--color-gray-400); }
+  .login-mode { margin-top: 20px; text-align: center; font-size: 12px; color: var(--color-gray-400); }
   .spinner {
     display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
     border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff;
@@ -50,21 +50,15 @@
   }
   @keyframes login-spin { to { transform: rotate(360deg); } }
 
-  /* Panel de marca: el mismo verde-lima/negro que ya es la identidad de este
-     producto en dark mode (api/tailwind/input.css), no el índigo de la
-     referencia -- un login no debería tener una paleta propia distinta del
-     resto del producto. */
+  /* Panel de marca: la misma paleta de 10 tonos que ya es la identidad de
+     este producto (api/tailwind/input.css), no una propia -- un login no
+     debería tener una paleta distinta del resto del producto. Sin grid
+     decorativo de fondo: Impeccable lo marcó como una firma típica de UI
+     generada (codex-grid-background) y no aportaba nada real. */
   .login-brand-side {
     flex: 1 1 480px; display: none; position: relative; overflow: hidden;
     background: var(--color-gray-900); color: var(--color-white);
     align-items: center; justify-content: center; text-align: center;
-  }
-  .login-brand-side::before {
-    content: ""; position: absolute; inset: 0;
-    background-image: linear-gradient(var(--color-gray-800) 1px, transparent 1px),
-      linear-gradient(90deg, var(--color-gray-800) 1px, transparent 1px);
-    background-size: 56px 56px; opacity: .5;
-    mask-image: radial-gradient(circle at center, black 0%, transparent 75%);
   }
   .login-brand-side .inner { position: relative; z-index: 1; padding: 32px; }
   .login-brand-side .shield { width: 40px; height: 40px; }

@@ -16,8 +16,12 @@
 <script src="/static/vendor/chart.umd.min.js"></script>
 <style>
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
-.kpi-card{border:1px solid var(--color-gray-200);border-radius:var(--radius-xl,12px);padding:18px;background:var(--color-white)}
-[data-theme="dark"] .kpi-card{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+/* Sin borde propio -- detector de Impeccable: tarjeta-dentro-de-tarjeta
+   (.section ya trae borde+radius+shadow; duplicarlo acá era sólo ruido
+   visual). El fondo con tinte sigue agrupando cada estadística sin la
+   doble línea. */
+.kpi-card{border-radius:var(--radius-xl,12px);padding:18px;background:var(--color-gray-50)}
+[data-theme="dark"] .kpi-card{background:#ffffff08}
 .kpi-label{font-size:12px;color:var(--color-gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .kpi-value-row{display:flex;align-items:baseline;gap:8px;margin-top:8px;flex-wrap:wrap}
 .kpi-value{font-size:30px;font-weight:700;color:var(--color-gray-800)}
@@ -742,7 +746,21 @@ async function loadIncidentsByPriority() {
           x: { grid: { display: false } },
           y: { beginAtZero: true, ticks: { precision: 0 } },
         },
-        plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+        plugins: { legend: { display: true, position: 'bottom', labels: {
+          boxWidth: 10, font: { size: 11 },
+          // Default swatch fill reads backgroundColor, que acá es la
+          // función de gradiente del relleno del área (necesaria para esa
+          // función, inservible como color plano) -- Chart.js no puede
+          // aplanarla a un cuadradito sólido, así que la leyenda salía
+          // hueca. Generarla a mano con el borderColor sólido de cada
+          // dataset en vez de dejar que Chart.js use el default.
+          generateLabels(chart) {
+            return chart.data.datasets.map((ds, i) => ({
+              text: ds.label, fillStyle: ds.borderColor, strokeStyle: ds.borderColor,
+              lineWidth: 0, hidden: !chart.isDatasetVisible(i), index: i,
+            }));
+          },
+        } } },
       },
     };
 

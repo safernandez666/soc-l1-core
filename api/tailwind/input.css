@@ -269,7 +269,17 @@
            text-[13px] font-medium no-underline cursor-pointer border-0 transition-colors;
   }
   .btn-primary { @apply bg-brand-500 text-white hover:bg-brand-600; }
-  .btn-danger { @apply bg-error-500 text-white hover:bg-error-600; }
+  /* Acciones destructivas: antes bg-error-500 (en este tema, literalmente
+     el mismo hex que gray-800/900/950 -- el mismo "rojo" de la paleta
+     TailAdmin era lo único que las distinguía de cualquier botón oscuro, y
+     esa paleta ya no existe). Reservar un anchor saturado sólo para esto
+     chocaría con brand-500 (ya es el acento primario en todos lados), así
+     que la señal pasa a ser de FORMA en vez de matiz: fondo pálido +
+     borde, el mismo lenguaje visual que .prio-tag.critical/.tag-blacklist
+     ya usan para "esto es grave" en esta misma paleta -- no un patrón
+     nuevo, uno reusado. */
+  .btn-danger { @apply bg-error-50 text-error-700 border border-error-200 hover:bg-error-100; }
+  [data-theme="dark"] .btn-danger { @apply bg-error-500/15 text-error-300 border-error-500/30 hover:bg-error-500/25; }
   .btn-secondary {
     @apply bg-white text-gray-700 border border-gray-300 hover:bg-gray-50;
   }
