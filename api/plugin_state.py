@@ -66,7 +66,13 @@ CONFIG_KEY_PREFIX = "plugin_config:"
 # anywhere an operator looks. ``GET /config`` echoing the rule list back
 # through a route with no filtering of its own was the second half of the
 # same finding.
-RESERVED_KEY_PREFIXES = (ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY)
+# Operator preference of which plugin executes each action type when more
+# than one enabled plugin declares it (e.g. ``block_ip`` on both Wazuh and
+# Fortinet). Stored as ``{"preferences": {"block_ip": "fortinet"}}``;
+# reserved for the same reason as the prefixes above.
+ACTION_PROVIDERS_KEY = "action_providers"
+
+RESERVED_KEY_PREFIXES = (ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY, ACTION_PROVIDERS_KEY)
 
 
 def enabled_key(plugin_id: str) -> str:
@@ -100,6 +106,26 @@ async def is_plugin_enabled(config_service: ConfigServiceLike, plugin_id: str) -
 async def set_plugin_enabled(config_service: ConfigServiceLike, plugin_id: str, enabled: bool) -> None:
     """Persist *plugin_id*'s enabled/disabled state."""
     await config_service.set(enabled_key(plugin_id), {"enabled": enabled})
+
+
+async def get_action_preferences(config_service: ConfigServiceLike) -> dict[str, str]:
+    """``{action_type: plugin_id}`` the operator chose; ``{}`` when none."""
+    stored = await config_service.get(ACTION_PROVIDERS_KEY, default={}) or {}
+    prefs = stored.get("preferences") if isinstance(stored, dict) else None
+    return {str(k): str(v) for k, v in (prefs or {}).items()}
+
+
+async def set_action_preference(
+    config_service: ConfigServiceLike, action_type: str, plugin_id: str | None
+) -> dict[str, str]:
+    """Persist (or, with ``None``, clear) the preferred plugin for *action_type*."""
+    prefs = await get_action_preferences(config_service)
+    if plugin_id is None:
+        prefs.pop(action_type, None)
+    else:
+        prefs[action_type] = plugin_id
+    await config_service.set(ACTION_PROVIDERS_KEY, {"preferences": prefs})
+    return prefs
 
 
 def schema_defaults(config_schema: dict) -> dict:

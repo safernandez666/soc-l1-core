@@ -82,7 +82,7 @@ from agents.guardrails import (
     rule_label,
 )
 from agents.narrator_planner import ResponsePlanner
-from agents.plugin_lookup import build_action_provider_map
+from agents.plugin_lookup import build_action_provider_map, resolve_action_providers
 
 
 def _initial_status(action: ResponseAction, guardrail_rules: Sequence[dict] = ()) -> str:
@@ -195,6 +195,13 @@ class NarratorAgent(BaseAgent):
     async def process(self, payload: dict) -> Optional[dict]:
         """Generate narrative and response plan for *payload*."""
         incident = Incident(**payload)
+
+        # Which plugin executes each action type, resolved live: only
+        # ENABLED plugins, honouring the operator's preference when two
+        # declare the same type (e.g. block_ip on Wazuh and Fortinet).
+        # The import-time map above is only the no-config-service fallback.
+        self.action_providers = await resolve_action_providers(self.registry, self.config_service)
+        self.planner.action_providers = self.action_providers
 
         narrative: Optional[str] = None
         response_plan: Optional[ResponsePlan] = None

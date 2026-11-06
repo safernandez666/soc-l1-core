@@ -19,7 +19,13 @@ from core.models import ActionType
 def test_map_is_built_from_the_real_plugin_manifests(fake_registry_with_wazuh_and_ad):
     mapping = build_action_provider_map(fake_registry_with_wazuh_and_ad)
 
-    assert mapping[ActionType.BLOCK_IP.value] == "wazuh"
+    # block_ip is declared by both wazuh and fortinet: with no enabled-state
+    # filter and no preference, the lowest plugin id wins (see the conflict
+    # rule); restricted to the enabled plugins it goes back to wazuh.
+    assert mapping[ActionType.BLOCK_IP.value] == "fortinet"
+    assert build_action_provider_map(
+        fake_registry_with_wazuh_and_ad, enabled_ids={"wazuh", "ad"}
+    )[ActionType.BLOCK_IP.value] == "wazuh"
     assert mapping[ActionType.ISOLATE_HOST.value] == "wazuh"
     assert mapping[ActionType.DISABLE_USER.value] == "ad"
     assert mapping[ActionType.RESET_PASSWORD.value] == "ad"
@@ -50,7 +56,7 @@ def test_a_new_action_plugin_is_picked_up_with_no_core_or_agent_edits(
         "pager", types=["action"], action_types=["notify", "escalate"]
     )
 
-    mapping = build_action_provider_map(registry)
+    mapping = build_action_provider_map(registry, enabled_ids={"wazuh", "ad", "pager"})
     assert mapping["notify"] == "pager"
     assert mapping["escalate"] == "pager"
     # The incumbents are untouched.
@@ -198,3 +204,52 @@ async def test_operator_override_still_wins_over_environment_and_manifest_defaul
 
     assert plugin._client.verify_ssl is True
     assert plugin._client.api_url == "https://ui-manager:55000"
+
+
+# ---------------------------------------------------------------------------
+# Enabled-only candidates + operator preference (added with the Fortinet
+# plugin, which declares block_ip like Wazuh does).
+# ---------------------------------------------------------------------------
+
+
+def test_disabled_plugins_are_never_selected_even_with_the_lowest_id(make_loaded_plugin):
+    registry = {
+        "fortinet": make_loaded_plugin("fortinet", types=["action"], action_types=["block_ip"]),
+        "wazuh": make_loaded_plugin("wazuh", types=["action"], action_types=["block_ip", "isolate_host"]),
+    }
+    mapping = build_action_provider_map(registry, enabled_ids={"wazuh"})
+    assert mapping == {"block_ip": "wazuh", "isolate_host": "wazuh"}
+    assert build_action_provider_map(registry, enabled_ids=set()) == {}
+
+
+def test_operator_preference_wins_when_its_plugin_is_a_candidate(make_loaded_plugin):
+    registry = {
+        "fortinet": make_loaded_plugin("fortinet", types=["action"], action_types=["block_ip"]),
+        "wazuh": make_loaded_plugin("wazuh", types=["action"], action_types=["block_ip"]),
+    }
+    both = {"fortinet", "wazuh"}
+    assert build_action_provider_map(registry, enabled_ids=both)["block_ip"] == "fortinet"  # lowest id
+    assert build_action_provider_map(registry, enabled_ids=both, preferences={"block_ip": "wazuh"})["block_ip"] == "wazuh"
+    # A preference for a plugin that is disabled (or doesn't declare the type) is ignored, not honoured blindly.
+    assert build_action_provider_map(registry, enabled_ids={"wazuh"}, preferences={"block_ip": "fortinet"})["block_ip"] == "wazuh"
+
+
+@pytest.mark.asyncio
+async def test_resolve_action_providers_reads_enabled_state_and_preference(
+    make_loaded_plugin, fake_config_service
+):
+    from agents.plugin_lookup import resolve_action_providers
+    from api.plugin_state import set_action_preference
+
+    registry = {
+        "fortinet": make_loaded_plugin("fortinet", types=["action"], action_types=["block_ip"]),
+        "wazuh": make_loaded_plugin("wazuh", types=["action"], action_types=["block_ip"]),
+    }
+    assert await resolve_action_providers(registry, fake_config_service) == {}  # nothing enabled yet
+    await set_plugin_enabled(fake_config_service, "wazuh", True)
+    assert (await resolve_action_providers(registry, fake_config_service))["block_ip"] == "wazuh"
+    await set_plugin_enabled(fake_config_service, "fortinet", True)
+    await set_action_preference(fake_config_service, "block_ip", "fortinet")
+    assert (await resolve_action_providers(registry, fake_config_service))["block_ip"] == "fortinet"
+    # No config service at all (dev/tests): every registered plugin counts.
+    assert (await resolve_action_providers(registry, None))["block_ip"] == "fortinet"

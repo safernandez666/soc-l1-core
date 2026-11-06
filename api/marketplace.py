@@ -43,13 +43,16 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from agents.plugin_lookup import build_action_provider_map
 from api.plugin_state import (
     config_key,
     effective_config,
+    get_action_preferences,
     is_plugin_enabled,
     redact,
     required_fields,
     secret_fields,
+    set_action_preference,
     set_plugin_enabled,
 )
 
@@ -85,10 +88,73 @@ async def list_plugins(request: Request) -> list[dict]:
                 "type": manifest.type,
                 "enabled": await is_plugin_enabled(config_service, plugin_id),
                 "mitre_techniques": manifest.mitre_techniques,
+                "action_types": manifest.action_types,
                 "config_schema": manifest.config_schema,
             }
         )
     return out
+
+
+@router.get("/plugins/action-providers")
+async def list_action_providers(request: Request) -> list[dict]:
+    """Which plugin executes each action type, and the alternatives.
+
+    One row per action type any installed ``action`` plugin declares:
+    ``candidates`` (every declaring plugin, with its enabled state),
+    ``preferred`` (the operator's stored choice, if any) and ``selected``
+    (what the planner will actually use right now -- only enabled plugins
+    count, the preference wins when its plugin is enabled, otherwise the
+    lowest id; ``None`` when no declaring plugin is enabled).
+    """
+    registry = _registry(request)
+    config_service = _config_service(request)
+    preferences = await get_action_preferences(config_service)
+    enabled = {pid for pid in registry if await is_plugin_enabled(config_service, pid)}
+    selected = build_action_provider_map(registry, enabled_ids=enabled, preferences=preferences)
+
+    rows: dict[str, dict] = {}
+    for plugin_id, loaded in sorted(registry.items()):
+        manifest = loaded.manifest
+        if "action" not in manifest.type:
+            continue
+        for action_type in manifest.action_types:
+            row = rows.setdefault(action_type, {"action_type": action_type, "candidates": []})
+            row["candidates"].append(
+                {"id": plugin_id, "label": manifest.label, "enabled": plugin_id in enabled}
+            )
+    for action_type, row in rows.items():
+        row["preferred"] = preferences.get(action_type)
+        row["selected"] = selected.get(action_type)
+    return [rows[key] for key in sorted(rows)]
+
+
+@router.post("/plugins/action-providers")
+async def set_action_provider(request: Request) -> dict:
+    """``{"action_type": "block_ip", "plugin_id": "fortinet"}`` -- choose which
+    plugin executes an action type; ``"plugin_id": null`` clears the choice.
+    The plugin must exist, fill the ``action`` role and declare that type;
+    it need not be enabled yet (the choice simply takes effect once it is).
+    """
+    registry = _registry(request)
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - garbled/empty body
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("action_type"), str):
+        raise HTTPException(status_code=400, detail="Body must be {action_type: str, plugin_id: str | null}")
+    action_type = body["action_type"]
+    plugin_id = body.get("plugin_id")
+    if plugin_id is not None:
+        if not isinstance(plugin_id, str) or plugin_id not in registry:
+            raise HTTPException(status_code=404, detail=f"Unknown plugin {plugin_id!r}")
+        manifest = registry[plugin_id].manifest
+        if "action" not in manifest.type or action_type not in manifest.action_types:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Plugin {plugin_id!r} does not execute action type {action_type!r}",
+            )
+    preferences = await set_action_preference(_config_service(request), action_type, plugin_id)
+    return {"action_type": action_type, "preferred": preferences.get(action_type)}
 
 
 @router.post("/plugins/{plugin_id}/enable")

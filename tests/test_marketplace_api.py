@@ -240,3 +240,48 @@ def test_ad_probe_reports_bind_result(api_test_client, monkeypatch):
     body = api_test_client.post("/plugins/ad/test-connection").json()
     assert body["success"] is False and body["tested"] is True
     assert "invalidCredentials" in body["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Action providers: who executes each action type (GET/POST /plugins/action-providers)
+# ---------------------------------------------------------------------------
+
+
+def test_action_providers_lists_candidates_and_the_live_selection(api_test_client, enable_plugin):
+    rows = {r["action_type"]: r for r in api_test_client.get("/plugins/action-providers").json()}
+    block = rows["block_ip"]
+    assert sorted(c["id"] for c in block["candidates"]) == ["fortinet", "wazuh"]
+    assert block["selected"] is None  # nothing enabled -> nobody would execute it
+    assert block["preferred"] is None
+
+    enable_plugin("wazuh")
+    rows = {r["action_type"]: r for r in api_test_client.get("/plugins/action-providers").json()}
+    assert rows["block_ip"]["selected"] == "wazuh"
+
+    resp = api_test_client.post("/plugins/action-providers", json={"action_type": "block_ip", "plugin_id": "fortinet"})
+    assert resp.status_code == 200 and resp.json()["preferred"] == "fortinet"
+    rows = {r["action_type"]: r for r in api_test_client.get("/plugins/action-providers").json()}
+    assert rows["block_ip"]["preferred"] == "fortinet"
+    assert rows["block_ip"]["selected"] == "wazuh"  # preference waits until fortinet is enabled
+
+    enable_plugin("fortinet")
+    rows = {r["action_type"]: r for r in api_test_client.get("/plugins/action-providers").json()}
+    assert rows["block_ip"]["selected"] == "fortinet"
+
+    resp = api_test_client.post("/plugins/action-providers", json={"action_type": "block_ip", "plugin_id": None})
+    assert resp.status_code == 200 and resp.json()["preferred"] is None
+
+
+def test_action_provider_choice_is_validated(api_test_client):
+    assert api_test_client.post("/plugins/action-providers", json={"action_type": "block_ip", "plugin_id": "nope"}).status_code == 404
+    assert api_test_client.post("/plugins/action-providers", json={"action_type": "disable_user", "plugin_id": "fortinet"}).status_code == 409
+    assert api_test_client.post("/plugins/action-providers", json={"plugin_id": "fortinet"}).status_code == 400
+    # The preference key is reserved: not readable or writable through the generic /config routes.
+    assert "action_providers" not in api_test_client.get("/config").json()
+    assert api_test_client.post("/config/action_providers", json={"preferences": {}}).status_code in (400, 403, 409)
+
+
+def test_plugin_list_exposes_action_types(api_test_client):
+    by_id = {p["id"]: p for p in api_test_client.get("/plugins").json()}
+    assert by_id["fortinet"]["action_types"] == ["block_ip"]
+    assert by_id["wazuh"]["action_types"] == ["block_ip", "isolate_host"]

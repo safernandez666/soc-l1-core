@@ -27,6 +27,8 @@ from core.config_service import ConfigService
 from core.message_broker import BrokerClient
 from plugins.registry import load_registry
 
+from agents.plugin_lookup import apply_config, resolve_enabled_plugins
+
 from agents.enrichment_agent import EnrichmentAgent
 from agents.executor_agent import ExecutorAgent
 from agents.narrator_agent import NarratorAgent
@@ -74,6 +76,40 @@ def _env_config() -> dict:
     return cfg
 
 
+def _dry_run_flag(cfg: dict) -> bool:
+    return cfg.get("dry_run", "true").lower() not in ("0", "false", "no")
+
+
+async def maintenance_loop(
+    registry: dict, config_service: ConfigService, dry_run: bool, interval_seconds: int = 900
+) -> None:
+    """Periodic upkeep for action plugins that need it.
+
+    Duck-typed and generic: every ENABLED action plugin exposing an async
+    ``maintain(dry_run)`` is called each interval with its operator config
+    applied (e.g. plugins/fortinet lifts firewall blocks whose TTL
+    elapsed). A plugin without the hook is simply never called; one that
+    raises is logged and retried next interval -- never stops the loop.
+    """
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            resolved = await resolve_enabled_plugins(registry, config_service, "action")
+        except Exception as exc:  # noqa: BLE001 -- config service hiccup
+            logger.warning("plugin_maintenance_resolve_failed", error=str(exc))
+            continue
+        for item in resolved:
+            maintain = getattr(item.obj, "maintain", None)
+            if not callable(maintain):
+                continue
+            apply_config(item.obj, item.config)
+            try:
+                result = await maintain(dry_run=dry_run)
+                logger.info("plugin_maintenance", plugin=item.plugin_id, result=result)
+            except Exception as exc:  # noqa: BLE001 -- one plugin's upkeep is not fatal
+                logger.warning("plugin_maintenance_failed", plugin=item.plugin_id, error=str(exc))
+
+
 async def build_agents(
     broker: BrokerClient, cache: RedisClient, config_service: ConfigService
 ) -> list[BaseAgent]:
@@ -81,7 +117,7 @@ async def build_agents(
     logger.info("registry_loaded", plugin_ids=sorted(registry))
 
     cfg = _env_config()
-    dry_run = cfg.get("dry_run", "true").lower() not in ("0", "false", "no")
+    dry_run = _dry_run_flag(cfg)
 
     return [
         TriageAgent(broker, cache, config=cfg),
@@ -120,6 +156,16 @@ async def main() -> None:
         loop.add_signal_handler(sig, stop.set_result, None)
 
     runners = [asyncio.create_task(agent.run(), name=agent.name) for agent in agents]
+    runners.append(
+        asyncio.create_task(
+            maintenance_loop(
+                load_registry(__import__("pathlib").Path("plugins")),
+                config_service,
+                _dry_run_flag(_env_config()),
+            ),
+            name="plugin-maintenance",
+        )
+    )
     logger.info("agents_started", agents=[a.name for a in agents])
 
     try:

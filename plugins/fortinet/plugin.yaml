@@ -1,0 +1,69 @@
+# Fortinet FortiGate plugin manifest -- action only (``block_ip``).
+#
+# Blocks an attacker IP on the firewall by adding a ``SOAR_<ip>`` address
+# object to a pre-provisioned address group that a DENY policy references
+# (see plugins/fortinet/action.py). The admin wires the group into a deny
+# policy ONCE; this plugin only manages the group's membership, and lifts
+# each block when its TTL elapses (``maintain()``, run by agents/runner.py).
+#
+# `mitre_techniques` is empty on purpose: coverage counts techniques a
+# plugin can DETECT or enrich; a firewall block is a response, it does not
+# add detection coverage. Listing techniques here would inflate the
+# dashboard's MITRE number with nothing behind it.
+#
+# `action_types`: ``block_ip`` is also declared by the Wazuh plugin. Which
+# one executes it is decided at plan time among ENABLED plugins, with an
+# operator preference per action type (POST /plugins/action-providers) --
+# see agents/plugin_lookup.build_action_provider_map.
+#
+# `env` on a property: the environment variable that pre-fills this field
+# when no operator override is stored -- see api/plugin_state.py.
+id: fortinet
+type:
+  - action
+label: "Fortinet FortiGate"
+action_types:
+  - block_ip
+mitre_techniques: []
+config_schema:
+  type: object
+  properties:
+    url:
+      env: FORTIGATE_API_URL
+      type: string
+      description: "FortiGate REST API base URL, e.g. https://fw.empresa.local:443."
+      default: ""
+    token:
+      env: FORTIGATE_API_TOKEN
+      type: string
+      description: "REST API token of an api-user admin (profile with write access to firewall address objects and groups)."
+      secret: true
+      default: ""
+    address_group:
+      env: FORTIGATE_ADDRESS_GROUP
+      type: string
+      description: "Pre-provisioned address group referenced by a DENY policy; this plugin only manages its members."
+      default: "SOAR_Blocklist"
+    vdom:
+      env: FORTIGATE_VDOM
+      type: string
+      description: "VDOM the blocklist lives in."
+      default: "root"
+    verify_ssl:
+      env: FORTIGATE_VERIFY_SSL
+      type: boolean
+      description: "Validate the management interface's TLS certificate (off for the factory self-signed cert)."
+      default: false
+    timeout:
+      env: FORTIGATE_TIMEOUT
+      type: integer
+      description: "API request timeout in seconds."
+      default: 15
+    default_ttl_seconds:
+      env: FORTIGATE_BLOCK_TTL_SECONDS
+      type: integer
+      description: "How long a block stays (seconds) when the plan sets no ttl_seconds; -1 = permanent."
+      default: 86400
+  required:
+    - url
+    - token

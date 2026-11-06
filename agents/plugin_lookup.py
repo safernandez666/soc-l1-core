@@ -22,7 +22,7 @@ from typing import Any, NamedTuple, Optional
 
 import structlog
 
-from api.plugin_state import is_plugin_enabled, operator_override
+from api.plugin_state import get_action_preferences, is_plugin_enabled, operator_override
 
 logger = structlog.get_logger(__name__)
 
@@ -42,7 +42,12 @@ class ResolvedPlugin(NamedTuple):
     config: dict
 
 
-def build_action_provider_map(registry: dict | None) -> dict[str, str]:
+def build_action_provider_map(
+    registry: dict | None,
+    *,
+    enabled_ids: set[str] | None = None,
+    preferences: dict[str, str] | None = None,
+) -> dict[str, str]:
     """Map each declared action-type string to the plugin id that executes it.
 
     Args:
@@ -59,30 +64,57 @@ def build_action_provider_map(registry: dict | None) -> dict[str, str]:
         plugin with no ``action`` role is ignored (it could never be
         dispatched to).
 
-    Conflicts (two plugins declaring the same action type) are resolved
-    deterministically -- lowest plugin id wins -- and logged. Picking a
-    winner silently-but-stably is better than a random one per process
-    start; which plugin *should* win when an operator installs two
-    overlapping action plugins is a product decision for a later phase
-    (e.g. an explicit per-action-type preference in runtime config).
+    *enabled_ids*, when given, restricts the candidates to those plugins
+    (``resolve_action_providers`` passes the currently ENABLED ones): a
+    disabled plugin must never be chosen, or every action of that type
+    would be planned against a provider the executor then refuses.
+
+    Conflicts (two candidates declaring the same action type) are resolved
+    by *preferences* -- ``{action_type: plugin_id}``, the operator's choice
+    stored via ``api/plugin_state.set_action_preference`` -- when the
+    preferred plugin is a candidate; otherwise deterministically, lowest
+    plugin id wins, and the conflict is logged so it is visible.
     """
-    mapping: dict[str, str] = {}
+    candidates: dict[str, list[str]] = {}
     for plugin_id, loaded in sorted((registry or {}).items()):
+        if enabled_ids is not None and plugin_id not in enabled_ids:
+            continue
         manifest = getattr(loaded, "manifest", None)
         if manifest is None or "action" not in getattr(manifest, "type", []):
             continue
         for action_type in getattr(manifest, "action_types", None) or []:
-            key = str(action_type)
-            if key in mapping:
+            candidates.setdefault(str(action_type), []).append(plugin_id)
+
+    mapping: dict[str, str] = {}
+    for key, plugin_ids in candidates.items():
+        preferred = (preferences or {}).get(key)
+        if preferred in plugin_ids:
+            mapping[key] = preferred
+        else:
+            mapping[key] = plugin_ids[0]
+            if len(plugin_ids) > 1:
                 logger.warning(
                     "action_type_declared_by_multiple_plugins",
                     action_type=key,
                     kept=mapping[key],
-                    ignored=plugin_id,
+                    ignored=plugin_ids[1:],
+                    hint="set a preference via POST /plugins/action-providers",
                 )
-                continue
-            mapping[key] = plugin_id
     return mapping
+
+
+async def resolve_action_providers(registry: dict | None, config_service: Any) -> dict[str, str]:
+    """The ``build_action_provider_map`` an agent should plan with RIGHT NOW:
+    only enabled plugins, honouring the operator's per-action-type
+    preference. Called per incident, like the other resolvers here, so an
+    operator enabling Fortinet and preferring it for ``block_ip`` takes
+    effect on the next incident, not the next restart. With no config
+    service (dev/tests) every registered plugin counts as enabled."""
+    if config_service is None:
+        return build_action_provider_map(registry)
+    enabled = {r.plugin_id for r in await resolve_enabled_plugins(registry, config_service, "action")}
+    preferences = await get_action_preferences(config_service)
+    return build_action_provider_map(registry, enabled_ids=enabled, preferences=preferences)
 
 
 # ---------------------------------------------------------------------------

@@ -21,12 +21,20 @@ from core.models import DESTRUCTIVE_ACTIONS, IncidentCategory, Priority
 
 @pytest.mark.asyncio
 async def test_narrator_agent_falls_back_to_heuristic_plan(
-    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service
 ):
+    # Providers are resolved among ENABLED plugins per incident: with wazuh
+    # and ad enabled (and fortinet, which also declares block_ip, not),
+    # block_ip routes to wazuh and disable_user to ad.
+    from api.plugin_state import set_plugin_enabled
+
+    await set_plugin_enabled(fake_config_service, "wazuh", True)
+    await set_plugin_enabled(fake_config_service, "ad", True)
     agent = NarratorAgent(
         broker=fake_broker,
         cache=fake_cache,
         registry=fake_registry_with_wazuh_and_ad,
+        config_service=fake_config_service,
         config={"llm_provider": "openai", "llm_openai_api_key": ""},
     )
     assert agent.llm.is_configured is False
