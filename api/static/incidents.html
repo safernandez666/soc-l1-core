@@ -321,18 +321,6 @@
 
 <script src="/static/sidebar.js"></script>
 <script>
-const STATUS_LABEL = {
-  open: 'Abierto', in_progress: 'En progreso', contained: 'Contenido',
-  resolved: 'Resuelto', closed: 'Cerrado',
-};
-const PRIORITY_LABEL = { critical: 'Crítica', high: 'Alta', medium: 'Media', low: 'Baja' };
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, function (c) {
-    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-  });
-}
-
 function showMsg(text, isError) {
   const el = document.getElementById('incMsg');
   el.className = isError ? 'error' : 'success';
@@ -341,36 +329,12 @@ function showMsg(text, isError) {
   setTimeout(() => { el.style.display = 'none'; }, 5000);
 }
 
-function prioTag(priority) {
-  const cls = (priority === 'critical' || priority === 'high') ? priority : '';
-  return `<span class="prio-tag ${cls}">${escapeHtml(PRIORITY_LABEL[priority] || priority || '—')}</span>`;
-}
-
-function statusTag(status) {
-  const cls = (status === 'resolved' || status === 'contained' || status === 'closed') ? status : '';
-  return `<span class="status-tag ${cls}">${escapeHtml(STATUS_LABEL[status] || status || '—')}</span>`;
-}
-
 function riskTag(score) {
   if (score === null || score === undefined || score === '') {
     return `<span class="risk-tag">—</span>`;
   }
   const cls = score >= 70 ? 'high' : (score >= 40 ? 'mid' : '');
   return `<span class="risk-tag ${cls}">${escapeHtml(String(score))}</span>`;
-}
-
-function relativeTime(iso) {
-  if (!iso) return '—';
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return '—';
-  const diffMs = Date.now() - then;
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'ahora';
-  if (mins < 60) return `hace ${mins} min`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `hace ${hours} h`;
-  const days = Math.floor(hours / 24);
-  return `hace ${days} d`;
 }
 
 let _incidents = [];

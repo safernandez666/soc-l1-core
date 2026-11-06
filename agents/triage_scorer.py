@@ -155,20 +155,6 @@ class RiskScorer:
 
         return min(score, 100), terms
 
-    def calculate_score(self, alert: Alert) -> int:
-        """Calculate a risk score (0-100) for *alert*.
-
-        The rule level is the backbone: the rule author already judged how
-        bad the thing is, so the base carries that judgement and the bonuses
-        only modulate around it. The final score is the minimum of 100 and
-        the sum of:
-        - ``min(rule_level * 6.6, 100)`` as the base score
-        - ``+10`` if the alert involves a genuinely aggravating MITRE technique
-        - ``+10`` if the alert fired outside business hours
-        - ``+10`` if the source IP belongs to a sensitive network range
-        """
-        return self.score_breakdown(alert)[0]
-
     @staticmethod
     def score_to_priority(score: int) -> Priority:
         """Map a numeric *score* to a :class:`Priority` enum member.

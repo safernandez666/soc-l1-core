@@ -98,12 +98,6 @@
 
 <script src="/static/sidebar.js"></script>
 <script>
-function escapeHtml(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-  });
-}
-
 var ROLE_LABEL = { admin: 'Administrador — podés aprobar acciones y cambiar la configuración', readonly: 'Solo lectura — podés ver todo el panel, no ejecutar ni configurar nada' };
 var MODE_LABEL = { basic: 'Básica (usuario y contraseña)', oidc: 'SSO (OpenID Connect)' };
 

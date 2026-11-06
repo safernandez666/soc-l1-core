@@ -308,7 +308,7 @@ breakdown is meaningless by construction, not merely incomplete.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Iterator
 
 import asyncpg
 import structlog
@@ -376,6 +376,21 @@ def _parse_iso(value: Any) -> datetime | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed
+
+
+def _incidents_since(incidents: list[dict], since_date: Any) -> Iterator[tuple[dict, datetime]]:
+    """Yield ``(incident, created_at)`` for every *incidents* entry whose
+    ``created_at`` parses and falls on/after *since_date*.
+
+    Every ``/dashboard/incidents-by-*`` endpoint below repeated this same
+    parse-and-filter step before doing its own counting; this is that one
+    step, factored out.
+    """
+    for incident in incidents:
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None or created_at.date() < since_date:
+            continue
+        yield incident, created_at
 
 
 def _resolve_period(period: str | None) -> tuple[str, timedelta]:
@@ -839,10 +854,7 @@ async def dashboard_incidents_by_priority(request: Request, days: int = 7) -> di
     incidents = await fetch_all_incidents(redis_client)
 
     buckets: dict[str, dict[str, int]] = {p: {} for p in _OPEN_PRIORITIES}
-    for incident in incidents:
-        created_at = _parse_iso(incident.get("created_at"))
-        if created_at is None or created_at.date() < since_date:
-            continue
+    for incident, created_at in _incidents_since(incidents, since_date):
         priority = incident.get("priority")
         if priority not in buckets:
             continue
@@ -947,10 +959,7 @@ async def dashboard_incidents_by_category(request: Request, days: int = 30) -> d
     incidents = await fetch_all_incidents(redis_client)
 
     counts: dict[str, int] = dict.fromkeys(_INCIDENT_CATEGORIES, 0)
-    for incident in incidents:
-        created_at = _parse_iso(incident.get("created_at"))
-        if created_at is None or created_at.date() < since_date:
-            continue
+    for incident, _created_at in _incidents_since(incidents, since_date):
         category = incident.get("category") or "suspicious_activity"
         counts[category] = counts.get(category, 0) + 1
 
@@ -988,10 +997,7 @@ async def dashboard_attacks_by_country(request: Request, days: int = 30, limit: 
     incidents = await fetch_all_incidents(redis_client)
 
     counts: dict[str, int] = {}
-    for incident in incidents:
-        created_at = _parse_iso(incident.get("created_at"))
-        if created_at is None or created_at.date() < since_date:
-            continue
+    for incident, _created_at in _incidents_since(incidents, since_date):
         geo = incident.get("source_geo") or {}
         country = geo.get("country") if isinstance(geo, dict) else None
         if not country:
@@ -1028,10 +1034,7 @@ async def dashboard_incidents_by_agent(request: Request, days: int = 7, limit: i
     incidents = await fetch_all_incidents(redis_client)
 
     counts: dict[str, int] = {}
-    for incident in incidents:
-        created_at = _parse_iso(incident.get("created_at"))
-        if created_at is None or created_at.date() < since_date:
-            continue
+    for incident, _created_at in _incidents_since(incidents, since_date):
         agent_name = incident.get("agent_name")
         if not agent_name or agent_name.lower() == "unknown":
             continue

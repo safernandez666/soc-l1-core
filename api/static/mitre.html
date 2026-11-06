@@ -181,12 +181,6 @@
 
 <script src="/static/sidebar.js"></script>
 <script>
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, function (c) {
-    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-  });
-}
-
 // id -> {id, name, tactics} lookup built from /mitre/matrix (the single
 // source of truth, data/mitre_attack_matrix.json) -- never hand-duplicated
 // here. Populated by loadMatrix() before loadCoverage() renders tags.

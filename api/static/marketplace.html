@@ -85,12 +85,6 @@
 
 <script src="/static/sidebar.js"></script>
 <script>
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, function (c) {
-    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-  });
-}
-
 function showMsg(id, text, isError) {
   const el = document.getElementById(id);
   el.className = isError ? 'error' : 'success';

@@ -187,14 +187,7 @@ const CATEGORIES = {
   anomaly: 'Anomalía', unauthorized_access: 'Acceso no autorizado', data_exfiltration: 'Exfiltración de datos',
   brute_force: 'Fuerza bruta', suspicious_activity: 'Actividad sospechosa',
 };
-const PRIORITY_LABEL = { critical: 'Crítica', high: 'Alta', medium: 'Media', low: 'Baja' };
 const EFFECT_LABEL = { block: 'Bloquear', require_approval: 'Requerir aprobación', escalate_priority: 'Escalar prioridad' };
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, function (c) {
-    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-  });
-}
 
 function showMsg(text, isError) {
   const el = document.getElementById('grMsg');

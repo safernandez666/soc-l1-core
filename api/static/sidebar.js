@@ -372,11 +372,54 @@
     return menu;
   }
 
+  // Global: every page's own inline <script> calls this directly (it used
+  // to carry its own identical copy -- 6 of 7 were a byte-for-byte dupe of
+  // this one, the 7th a strictly-worse variant that didn't guard null/undefined).
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  window.escapeHtml = escapeHtml;
+
+  // Shared label maps + tag renderers -- were copy-pasted identically across
+  // dashboard.html/incidents.html (both) and guardrails.html (PRIORITY_LABEL
+  // only); moved here so there's one definition instead of three.
+  var PRIORITY_LABEL = { critical: "Crítica", high: "Alta", medium: "Media", low: "Baja" };
+  var STATUS_LABEL = {
+    open: "Abierto", in_progress: "En progreso", contained: "Contenido",
+    resolved: "Resuelto", closed: "Cerrado",
+  };
+
+  function prioTag(priority) {
+    var cls = (priority === "critical" || priority === "high") ? priority : "";
+    return '<span class="prio-tag ' + cls + '">' + escapeHtml(PRIORITY_LABEL[priority] || priority || "—") + "</span>";
+  }
+
+  function statusTag(status) {
+    var cls = (status === "resolved" || status === "contained" || status === "closed") ? status : "";
+    return '<span class="status-tag ' + cls + '">' + escapeHtml(STATUS_LABEL[status] || status || "—") + "</span>";
+  }
+
+  function relativeTime(iso) {
+    if (!iso) return "—";
+    var then = new Date(iso).getTime();
+    if (Number.isNaN(then)) return "—";
+    var diffMs = Date.now() - then;
+    var mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return "ahora";
+    if (mins < 60) return "hace " + mins + " min";
+    var hours = Math.floor(mins / 60);
+    if (hours < 24) return "hace " + hours + " h";
+    var days = Math.floor(hours / 24);
+    return "hace " + days + " d";
+  }
+
+  window.PRIORITY_LABEL = PRIORITY_LABEL;
+  window.STATUS_LABEL = STATUS_LABEL;
+  window.prioTag = prioTag;
+  window.statusTag = statusTag;
+  window.relativeTime = relativeTime;
 
   function initAll() {
     init();

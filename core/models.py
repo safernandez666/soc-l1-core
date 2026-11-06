@@ -342,18 +342,6 @@ class Alert(BaseModel):
     priority: Priority = Priority.MEDIUM
     incident_id: Optional[str] = None
 
-    @computed_field
-    @property
-    def is_high_severity(self) -> bool:
-        """Return True if the alert rule level indicates high severity."""
-        return self.rule_level >= 10
-
-    @computed_field
-    @property
-    def mitre_count(self) -> int:
-        """Return the number of associated MITRE techniques."""
-        return len(self.mitre_techniques)
-
 
 class Incident(BaseModel):
     """Central incident model aggregating pipeline data.
@@ -434,40 +422,6 @@ class Incident(BaseModel):
 
     @computed_field
     @property
-    def is_resolved(self) -> bool:
-        """Return True if the incident has been resolved or closed."""
-        return self.status in (IncidentStatus.RESOLVED, IncidentStatus.CLOSED)
-
-    @computed_field
-    @property
-    def is_contained(self) -> bool:
-        """Return True if the incident has been contained."""
-        return self.status in (
-            IncidentStatus.CONTAINED,
-            IncidentStatus.RESOLVED,
-            IncidentStatus.CLOSED,
-        )
-
-    @computed_field
-    @property
-    def actions_successful(self) -> int:
-        """Return the count of successfully executed actions."""
-        return sum(1 for a in self.actions_executed if a.status == "success")
-
-    @computed_field
-    @property
-    def actions_failed(self) -> int:
-        """Return the count of failed actions."""
-        return sum(1 for a in self.actions_executed if a.status == "failed")
-
-    @computed_field
-    @property
     def has_user_context(self) -> bool:
         """Return True if user context enrichment is available."""
         return self.user_context is not None
-
-    @computed_field
-    @property
-    def has_threat_intel(self) -> bool:
-        """Return True if threat intelligence enrichment is available."""
-        return self.threat_intel is not None

@@ -293,11 +293,6 @@
 
 <script src="/static/sidebar.js"></script>
 <script>
-const PRIORITY_LABEL = { critical: 'Crítica', high: 'Alta', medium: 'Media', low: 'Baja' };
-const STATUS_LABEL = {
-  open: 'Abierto', in_progress: 'En progreso', contained: 'Contenido',
-  resolved: 'Resuelto', closed: 'Cerrado',
-};
 const PERIOD_LABEL = { day: 'hoy', week: 'esta semana', month: 'este mes' };
 const EVENT_TYPE_LABEL = {
   incident_created: 'creó el incidente',
@@ -325,12 +320,6 @@ const CATEGORY_LABEL = {
   suspicious_activity: 'Actividad sospechosa',
 };
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, function (c) {
-    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-  });
-}
-
 function showMsg(text, isError) {
   const el = document.getElementById('dashMsg');
   el.className = isError ? 'error' : 'success';
@@ -341,30 +330,6 @@ function showMsg(text, isError) {
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-function prioTag(priority) {
-  const cls = (priority === 'critical' || priority === 'high') ? priority : '';
-  return `<span class="prio-tag ${cls}">${escapeHtml(PRIORITY_LABEL[priority] || priority || '—')}</span>`;
-}
-
-function statusTag(status) {
-  const cls = (status === 'resolved' || status === 'contained' || status === 'closed') ? status : '';
-  return `<span class="status-tag ${cls}">${escapeHtml(STATUS_LABEL[status] || status || '—')}</span>`;
-}
-
-function relativeTime(iso) {
-  if (!iso) return '—';
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return '—';
-  const diffMs = Date.now() - then;
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'ahora';
-  if (mins < 60) return `hace ${mins} min`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `hace ${hours} h`;
-  const days = Math.floor(hours / 24);
-  return `hace ${days} d`;
 }
 
 // ---------------------------------------------------------------------------
