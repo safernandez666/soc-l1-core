@@ -14,6 +14,11 @@
 .inc-updated{font-size:12px;color:var(--color-gray-400)}
 .inc-filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .inc-filters .form-row{margin-bottom:0}
+/* "Cargar más" -- misma fila, pie de la tabla: cuenta a la izquierda
+   ("Mostrando X de Y", leída de X-Total-Count), botón reusando .btn/
+   .btn-secondary (el mismo estilo que "Actualizar" arriba, nada nuevo). */
+.inc-load-more{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px}
+.inc-load-more[hidden]{display:none}
 .inc-row{cursor:pointer}
 .inc-row:hover{background-color:var(--color-gray-50)}
 [data-theme="dark"] .inc-row:hover{background-color:#ffffff0d}
@@ -290,6 +295,10 @@
         <tbody id="incTableBody"><tr><td colspan="7" class="loading">Cargando...</td></tr></tbody>
       </table>
     </div>
+    <div class="inc-load-more">
+      <span class="inc-updated" id="incLoadMoreCount"></span>
+      <button type="button" class="btn btn-secondary btn-sm" id="incLoadMoreBtn" onclick="loadMoreIncidents()">Cargar más</button>
+    </div>
   </div>
 
 </div><!-- /container -->
@@ -365,49 +374,117 @@ function relativeTime(iso) {
 
 let _incidents = [];
 
+// Paginación de /incidents (ver api/incidents.py): el body sigue siendo un
+// array plano, la metadata viaja en headers (X-Total-Count/X-Has-More), así
+// que el estado de "cuánto llevamos cargado" vive acá, no en la respuesta.
+const INC_PAGE_SIZE = 25; // mismo número que _DEFAULT_LIMIT del backend
+let _incOffset = 0;
+let _incTotal = 0;
+
+function incFilterParams() {
+  const params = new URLSearchParams();
+  const status = document.getElementById('incFilterStatus').value;
+  const priority = document.getElementById('incFilterPriority').value;
+  if (status) params.set('status', status);
+  if (priority) params.set('priority', priority);
+  return params;
+}
+
+function renderIncidentRow(inc) {
+  const label = `Incidente ${inc.title || inc.id}, prioridad ${PRIORITY_LABEL[inc.priority] || inc.priority || 'sin prioridad'}, estado ${STATUS_LABEL[inc.status] || inc.status || 'sin estado'}`;
+  return `
+    <tr class="inc-row" role="button" tabindex="0" aria-label="${escapeHtml(label)}" onclick="openDetail('${escapeHtml(inc.id)}')">
+      <td class="inc-title-cell">
+        <strong>${escapeHtml(inc.title || inc.id)}</strong>
+        <span class="cat">${escapeHtml(inc.category || '—')}</span>
+      </td>
+      <td><span class="inc-cell-label">Equipo</span>${escapeHtml(inc.agent_name || '—')}</td>
+      <td><span class="inc-cell-label">Prioridad</span>${prioTag(inc.priority)}</td>
+      <td><span class="inc-cell-label">Estado</span>${statusTag(inc.status)}</td>
+      <td><span class="inc-cell-label">Risk score</span>${riskTag(inc.risk_score)}</td>
+      <td><span class="inc-cell-label">Hace</span>${escapeHtml(relativeTime(inc.created_at))}</td>
+      <td>${inc.has_pending_approval ? `<span class="inc-cell-label">Aprobación</span><span class="pending-badge">Pendiente</span>` : ''}</td>
+    </tr>
+  `;
+}
+
+// Actualiza el contador "Mostrando X de Y" y muestra/oculta "Cargar más"
+// según X-Has-More -- compartido por la carga inicial y por cada página
+// siguiente, así las dos nunca pueden mostrar un conteo inconsistente.
+function updateLoadMoreUi(hasMore) {
+  const countEl = document.getElementById('incLoadMoreCount');
+  const btnEl = document.getElementById('incLoadMoreBtn');
+  countEl.textContent = `Mostrando ${_incidents.length} de ${_incTotal}`;
+  btnEl.hidden = !hasMore;
+}
+
 async function loadIncidents() {
   const body = document.getElementById('incTableBody');
   const btn = document.getElementById('incRefreshBtn');
   btn.disabled = true;
+  // Un filtro nuevo (o "Actualizar") es una consulta nueva, no una
+  // continuación -- siempre arranca de offset 0 y reemplaza la tabla.
+  _incOffset = 0;
   try {
-    const params = new URLSearchParams();
-    const status = document.getElementById('incFilterStatus').value;
-    const priority = document.getElementById('incFilterPriority').value;
-    if (status) params.set('status', status);
-    if (priority) params.set('priority', priority);
+    const params = incFilterParams();
+    params.set('limit', String(INC_PAGE_SIZE));
+    params.set('offset', '0');
 
-    const r = await fetch(`/incidents${params.toString() ? '?' + params.toString() : ''}`);
+    const r = await fetch(`/incidents?${params.toString()}`);
     if (!r.ok) {
       body.innerHTML = `<tr><td colspan="7" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
+      document.getElementById('incLoadMoreBtn').hidden = true;
       return;
     }
     _incidents = await r.json();
+    _incTotal = parseInt(r.headers.get('X-Total-Count') || String(_incidents.length), 10);
+    _incOffset = _incidents.length;
+
     if (!_incidents.length) {
       body.innerHTML = '<tr><td colspan="7" class="empty">No hay incidentes para este filtro.</td></tr>';
+      document.getElementById('incLoadMoreCount').textContent = '';
+      document.getElementById('incLoadMoreBtn').hidden = true;
     } else {
-      body.innerHTML = _incidents.map(inc => {
-        const label = `Incidente ${inc.title || inc.id}, prioridad ${PRIORITY_LABEL[inc.priority] || inc.priority || 'sin prioridad'}, estado ${STATUS_LABEL[inc.status] || inc.status || 'sin estado'}`;
-        return `
-        <tr class="inc-row" role="button" tabindex="0" aria-label="${escapeHtml(label)}" onclick="openDetail('${escapeHtml(inc.id)}')">
-          <td class="inc-title-cell">
-            <strong>${escapeHtml(inc.title || inc.id)}</strong>
-            <span class="cat">${escapeHtml(inc.category || '—')}</span>
-          </td>
-          <td><span class="inc-cell-label">Equipo</span>${escapeHtml(inc.agent_name || '—')}</td>
-          <td><span class="inc-cell-label">Prioridad</span>${prioTag(inc.priority)}</td>
-          <td><span class="inc-cell-label">Estado</span>${statusTag(inc.status)}</td>
-          <td><span class="inc-cell-label">Risk score</span>${riskTag(inc.risk_score)}</td>
-          <td><span class="inc-cell-label">Hace</span>${escapeHtml(relativeTime(inc.created_at))}</td>
-          <td>${inc.has_pending_approval ? `<span class="inc-cell-label">Aprobación</span><span class="pending-badge">Pendiente</span>` : ''}</td>
-        </tr>
-      `;
-      }).join('');
+      body.innerHTML = _incidents.map(renderIncidentRow).join('');
+      updateLoadMoreUi(r.headers.get('X-Has-More') === 'true');
     }
     document.getElementById('incUpdated').textContent = `Actualizado: ${new Date().toLocaleTimeString()}`;
   } catch (e) {
     body.innerHTML = `<tr><td colspan="7" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
+    document.getElementById('incLoadMoreBtn').hidden = true;
   } finally {
     btn.disabled = false;
+  }
+}
+
+// Trae la página siguiente y la AGREGA al final de la tabla -- a diferencia
+// de loadIncidents(), nunca reemplaza lo que ya está, para no perder la
+// posición de scroll de quien venía leyendo.
+async function loadMoreIncidents() {
+  const body = document.getElementById('incTableBody');
+  const loadMoreBtn = document.getElementById('incLoadMoreBtn');
+  loadMoreBtn.disabled = true;
+  try {
+    const params = incFilterParams();
+    params.set('limit', String(INC_PAGE_SIZE));
+    params.set('offset', String(_incOffset));
+
+    const r = await fetch(`/incidents?${params.toString()}`);
+    if (!r.ok) {
+      showMsg(`Error cargando más incidentes (HTTP ${r.status})`, true);
+      return;
+    }
+    const nextPage = await r.json();
+    _incidents = _incidents.concat(nextPage);
+    _incTotal = parseInt(r.headers.get('X-Total-Count') || String(_incidents.length), 10);
+    _incOffset = _incidents.length;
+
+    body.insertAdjacentHTML('beforeend', nextPage.map(renderIncidentRow).join(''));
+    updateLoadMoreUi(r.headers.get('X-Has-More') === 'true');
+  } catch (e) {
+    showMsg(`Error de conexión: ${e.message}`, true);
+  } finally {
+    loadMoreBtn.disabled = false;
   }
 }
 
