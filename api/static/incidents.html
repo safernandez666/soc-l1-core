@@ -17,6 +17,55 @@
 .inc-row{cursor:pointer}
 .inc-row:hover{background-color:var(--color-gray-50)}
 [data-theme="dark"] .inc-row:hover{background-color:#ffffff0d}
+/* Foco visible: cada fila es activable por teclado (role=button+tabindex=0
+   más abajo), así que necesita su propio anillo de foco -- una <tr> no trae
+   ninguno por defecto. */
+.inc-row:focus-visible{outline:2px solid var(--color-brand-500);outline-offset:-2px}
+
+/* Reflow responsive de la tabla de incidentes (7 columnas: clipea sin forma
+   de hacer scroll visible por debajo de ~700px). La cabecera sidebar.css usa
+   900px para colapsar el nav -- esto es un problema distinto (contenido de
+   tabla, no layout del shell), así que un breakpoint más angosto es
+   correcto: a 900px la tabla todavía entra con el nav colapsado. Técnica
+   estándar "tabla como tarjetas apiladas": thead desaparece, cada <tr> pasa
+   a ser una tarjeta con borde propio, y cada <td> se divide en
+   label/valor -- el label es el <span class="inc-cell-label"> que ya viaja
+   en el HTML (ver loadIncidents), oculto en desktop y mostrado sólo acá. */
+.inc-cell-label { display: none; }
+@media (max-width: 700px) {
+  .inc-table-wrap table, .inc-table-wrap tbody, .inc-table-wrap tr, .inc-table-wrap td {
+    display: block;
+    width: 100%;
+  }
+  .inc-table-wrap thead { display: none; }
+  .inc-table-wrap tr.inc-row {
+    margin-bottom: 10px;
+    border: 1px solid var(--color-gray-200);
+    border-radius: var(--radius-xl, 12px);
+    padding: 10px 12px;
+  }
+  [data-theme="dark"] .inc-table-wrap tr.inc-row { border-color: var(--color-gray-800); }
+  .inc-table-wrap td {
+    border-bottom: none;
+    padding: 4px 2px;
+  }
+  .inc-table-wrap td:not(.inc-title-cell) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .inc-table-wrap td.inc-title-cell { padding-bottom: 6px; }
+  .inc-cell-label {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: var(--color-gray-400);
+    flex-shrink: 0;
+  }
+}
 .inc-title-cell strong{color:var(--color-gray-800)}
 [data-theme="dark"] .inc-title-cell strong{color:var(--color-white)}
 .inc-title-cell .cat{display:block;font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
@@ -225,7 +274,7 @@
         </div>
       </div>
     </div>
-    <div style="overflow-x:auto;">
+    <div class="inc-table-wrap" style="overflow-x:auto;">
       <table>
         <thead>
           <tr>
@@ -336,20 +385,23 @@ async function loadIncidents() {
     if (!_incidents.length) {
       body.innerHTML = '<tr><td colspan="7" class="empty">No hay incidentes para este filtro.</td></tr>';
     } else {
-      body.innerHTML = _incidents.map(inc => `
-        <tr class="inc-row" onclick="openDetail('${escapeHtml(inc.id)}')">
+      body.innerHTML = _incidents.map(inc => {
+        const label = `Incidente ${inc.title || inc.id}, prioridad ${PRIORITY_LABEL[inc.priority] || inc.priority || 'sin prioridad'}, estado ${STATUS_LABEL[inc.status] || inc.status || 'sin estado'}`;
+        return `
+        <tr class="inc-row" role="button" tabindex="0" aria-label="${escapeHtml(label)}" onclick="openDetail('${escapeHtml(inc.id)}')">
           <td class="inc-title-cell">
             <strong>${escapeHtml(inc.title || inc.id)}</strong>
             <span class="cat">${escapeHtml(inc.category || '—')}</span>
           </td>
-          <td>${escapeHtml(inc.agent_name || '—')}</td>
-          <td>${prioTag(inc.priority)}</td>
-          <td>${statusTag(inc.status)}</td>
-          <td>${riskTag(inc.risk_score)}</td>
-          <td>${escapeHtml(relativeTime(inc.created_at))}</td>
-          <td>${inc.has_pending_approval ? '<span class="pending-badge">Pendiente</span>' : ''}</td>
+          <td><span class="inc-cell-label">Equipo</span>${escapeHtml(inc.agent_name || '—')}</td>
+          <td><span class="inc-cell-label">Prioridad</span>${prioTag(inc.priority)}</td>
+          <td><span class="inc-cell-label">Estado</span>${statusTag(inc.status)}</td>
+          <td><span class="inc-cell-label">Risk score</span>${riskTag(inc.risk_score)}</td>
+          <td><span class="inc-cell-label">Hace</span>${escapeHtml(relativeTime(inc.created_at))}</td>
+          <td>${inc.has_pending_approval ? `<span class="inc-cell-label">Aprobación</span><span class="pending-badge">Pendiente</span>` : ''}</td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
     document.getElementById('incUpdated').textContent = `Actualizado: ${new Date().toLocaleTimeString()}`;
   } catch (e) {
@@ -639,6 +691,19 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.getElementById('incSlideover').classList.contains('open')) {
     closeDetail();
   }
+});
+
+// Delegado en el <tbody> (sobrevive a que loadIncidents() reemplace su
+// innerHTML en cada refresh) -- activa la misma fila con Enter O con Espacio,
+// igual que un <tr role="button" tabindex="0"> necesita para ser alcanzable
+// y operable sin mouse. preventDefault en Espacio: sin esto, la página
+// scrollea como si la tecla fuese "page down".
+document.getElementById('incTableBody').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+  const row = e.target.closest ? e.target.closest('.inc-row') : null;
+  if (!row) return;
+  e.preventDefault();
+  row.click();
 });
 
 loadIncidents();
