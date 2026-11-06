@@ -76,6 +76,26 @@
 .inc-title-cell .cat{display:block;font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
 .inc-title-cell .cat code{font-family:var(--font-mono);color:var(--color-gray-400)}
 
+/* Ordenar por columna (Risk score / Hace) -- ordena lo que ya está
+   cargado (ver "Mostrando X de Y" al pie), no la cola completa en el
+   servidor: con paginación por offset, un sort de todo el dataset
+   requeriría soporte nuevo en el backend; esto usa el dato que cada fila
+   ya trae, sin fabricar nada. */
+th.inc-sortable{cursor:pointer;user-select:none}
+th.inc-sortable:hover{color:var(--color-gray-700)}
+[data-theme="dark"] th.inc-sortable:hover{color:var(--color-gray-100)}
+.inc-sort-arrow{display:inline-block;margin-left:4px;opacity:.35}
+.inc-sort-arrow.active{opacity:1;color:var(--color-brand-500)}
+
+/* Selección masiva: aparece solo con algo seleccionado, nunca ocupa
+   espacio en el estado por defecto. */
+.inc-bulk-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px;
+  border-radius:var(--radius-lg,8px);background:var(--color-brand-50);border:1px solid var(--color-brand-200)}
+[data-theme="dark"] .inc-bulk-bar{background:#ffffff0d;border-color:var(--color-gray-700)}
+.inc-bulk-bar[hidden]{display:none}
+#incBulkCount{font-size:13px;font-weight:600;color:var(--color-gray-700);margin-right:4px}
+[data-theme="dark"] #incBulkCount{color:var(--color-gray-300)}
+
 /* Priority tags -- same colors dashboard.html's kpi-tag convention already
    established for critical/high; medium/low fall back to the same neutral
    gray .tag the rest of this app uses (no dedicated medium/low tokens exist
@@ -280,20 +300,27 @@
         </div>
       </div>
     </div>
+    <div class="inc-bulk-bar" id="incBulkBar" hidden>
+      <span id="incBulkCount"></span>
+      <button type="button" class="btn btn-success btn-sm" id="incBulkApproveBtn" onclick="bulkApprove()">Aprobar pendientes seleccionados</button>
+      <button type="button" class="btn btn-danger btn-sm" onclick="bulkReject()">Rechazar seleccionados</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="clearSelection()">Cancelar selección</button>
+    </div>
     <div class="inc-table-wrap" style="overflow-x:auto;">
       <table>
         <thead>
           <tr>
+            <th><input type="checkbox" id="incSelectAll" onchange="toggleSelectAll(this)" aria-label="Seleccionar todos los incidentes mostrados"></th>
             <th>Incidente</th>
             <th>Equipo</th>
             <th>Prioridad</th>
             <th>Estado</th>
-            <th>Risk score</th>
-            <th>Hace</th>
+            <th class="inc-sortable" onclick="toggleSort('risk_score')">Risk score<span class="inc-sort-arrow" id="incSortArrow-risk_score"></span></th>
+            <th class="inc-sortable" onclick="toggleSort('created_at')">Hace<span class="inc-sort-arrow" id="incSortArrow-created_at"></span></th>
             <th></th>
           </tr>
         </thead>
-        <tbody id="incTableBody"><tr><td colspan="7" class="loading">Cargando...</td></tr></tbody>
+        <tbody id="incTableBody"><tr><td colspan="8" class="loading">Cargando...</td></tr></tbody>
       </table>
     </div>
     <div class="inc-load-more">
@@ -346,6 +373,16 @@ const INC_PAGE_SIZE = 25; // mismo número que _DEFAULT_LIMIT del backend
 let _incOffset = 0;
 let _incTotal = 0;
 
+// Orden por columna -- client-side, sobre lo ya cargado (ver comentario en
+// el CSS de .inc-sortable). null = sin ordenar (orden del servidor, más
+// reciente primero).
+let _incSortKey = null; // 'risk_score' | 'created_at'
+let _incSortDir = 'desc';
+
+// Selección para acciones en lote. Un Set de IDs, no de filas, para que
+// sobreviva a cualquier re-render (sort, "Cargar más").
+let _incSelected = new Set();
+
 function incFilterParams() {
   const params = new URLSearchParams();
   const status = document.getElementById('incFilterStatus').value;
@@ -368,6 +405,7 @@ function renderIncidentRow(inc) {
   const label = `Incidente ${inc.title || inc.id}, prioridad ${PRIORITY_LABEL[inc.priority] || inc.priority || 'sin prioridad'}, estado ${STATUS_LABEL[inc.status] || inc.status || 'sin estado'}`;
   return `
     <tr class="inc-row" role="button" tabindex="0" aria-label="${escapeHtml(label)}" onclick="openDetail('${escapeHtml(inc.id)}')">
+      <td onclick="event.stopPropagation()"><input type="checkbox" class="inc-row-checkbox" aria-label="Seleccionar ${escapeHtml(label)}" ${_incSelected.has(inc.id) ? 'checked' : ''} onchange="toggleRowSelect('${escapeHtml(inc.id)}', this.checked)"></td>
       <td class="inc-title-cell">
         <strong>${escapeHtml(inc.title || inc.id)}</strong>
         <span class="cat">${escapeHtml(inc.category || '—')} · <code title="${escapeHtml(inc.id)}">#${escapeHtml(incShortId(inc.id))}</code></span>
@@ -380,6 +418,126 @@ function renderIncidentRow(inc) {
       <td>${inc.has_pending_approval ? `<span class="inc-cell-label">Aprobación</span><span class="pending-badge">Pendiente</span>` : ''}</td>
     </tr>
   `;
+}
+
+// Devuelve _incidents ordenado si hay un sort activo, o tal cual (orden
+// del servidor) si no. Nulls de risk_score van al final en cualquier
+// dirección -- "sin dato" no es ni lo más ni lo menos urgente, es lo
+// desconocido, y mezclarlo arriba de todo en modo ascendente sería más
+// confuso que dejarlo afuera del ranking.
+function sortedIncidents() {
+  if (!_incSortKey) return _incidents;
+  const key = _incSortKey;
+  const dir = _incSortDir === 'asc' ? 1 : -1;
+  const withValue = [];
+  const withoutValue = [];
+  for (const inc of _incidents) {
+    const v = key === 'created_at' ? inc.created_at : inc.risk_score;
+    (v === null || v === undefined || v === '') ? withoutValue.push(inc) : withValue.push(inc);
+  }
+  withValue.sort((a, b) => {
+    const av = key === 'created_at' ? new Date(a.created_at).getTime() : a.risk_score;
+    const bv = key === 'created_at' ? new Date(b.created_at).getTime() : b.risk_score;
+    return (av - bv) * dir;
+  });
+  return withValue.concat(withoutValue);
+}
+
+function renderTableBody() {
+  document.getElementById('incTableBody').innerHTML = sortedIncidents().map(renderIncidentRow).join('');
+}
+
+function updateSortArrows() {
+  for (const key of ['risk_score', 'created_at']) {
+    const el = document.getElementById(`incSortArrow-${key}`);
+    if (key !== _incSortKey) { el.textContent = ''; el.className = 'inc-sort-arrow'; continue; }
+    el.textContent = _incSortDir === 'asc' ? '↑' : '↓';
+    el.className = 'inc-sort-arrow active';
+  }
+}
+
+function toggleSort(key) {
+  if (_incSortKey === key) {
+    _incSortDir = _incSortDir === 'desc' ? 'asc' : 'desc';
+  } else {
+    _incSortKey = key;
+    // Primer click: lo más alto/reciente primero -- el orden en que un
+    // analista normalmente querría triagear.
+    _incSortDir = 'desc';
+  }
+  updateSortArrows();
+  renderTableBody();
+}
+
+function toggleRowSelect(id, checked) {
+  if (checked) _incSelected.add(id); else _incSelected.delete(id);
+  updateBulkBar();
+}
+
+function toggleSelectAll(checkbox) {
+  const ids = sortedIncidents().map(i => i.id);
+  if (checkbox.checked) ids.forEach(id => _incSelected.add(id));
+  else ids.forEach(id => _incSelected.delete(id));
+  renderTableBody();
+  updateBulkBar();
+}
+
+function clearSelection() {
+  _incSelected.clear();
+  const selectAll = document.getElementById('incSelectAll');
+  if (selectAll) selectAll.checked = false;
+  renderTableBody();
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const bar = document.getElementById('incBulkBar');
+  const count = _incSelected.size;
+  document.getElementById('incBulkCount').textContent = count ? `${count} seleccionado${count === 1 ? '' : 's'}` : '';
+  bar.hidden = count === 0;
+  const hasPending = _incidents.some(i => _incSelected.has(i.id) && i.has_pending_approval);
+  document.getElementById('incBulkApproveBtn').hidden = !hasPending;
+}
+
+// Aprobar/rechazar en lote llaman al mismo endpoint por-incidente que ya
+// usa el panel de detalle (approveAction/rejectIncident más abajo), uno
+// por uno -- no existe (ni se agrega acá) un endpoint de aprobación o
+// rechazo masivo en el backend; esto es la persona apretando "Aprobar"/
+// "Rechazar" N veces seguidas, no una vía nueva que salte los guardrails.
+async function bulkApprove() {
+  const targets = _incidents.filter(i => _incSelected.has(i.id) && i.has_pending_approval);
+  if (!targets.length) return;
+  if (!confirm(`¿Aprobar todas las acciones pendientes de ${targets.length} incidente${targets.length === 1 ? '' : 's'}?`)) return;
+  let ok = 0, fail = 0;
+  for (const inc of targets) {
+    try {
+      const r = await fetch(`/incidents/${encodeURIComponent(inc.id)}/approve`, { method: 'POST' });
+      if (r.ok) ok++; else fail++;
+    } catch (e) { fail++; }
+  }
+  showMsg(fail ? `Aprobadas ${ok}, fallaron ${fail}` : `Aprobadas ${ok} incidente${ok === 1 ? '' : 's'}`, fail > 0);
+  clearSelection();
+  loadIncidents();
+}
+
+async function bulkReject() {
+  const targets = _incidents.filter(i => _incSelected.has(i.id));
+  if (!targets.length) return;
+  if (!confirm(`¿Rechazar y cerrar ${targets.length} incidente${targets.length === 1 ? '' : 's'}? Esta acción no se puede deshacer.`)) return;
+  let ok = 0, fail = 0;
+  for (const inc of targets) {
+    try {
+      const r = await fetch(`/incidents/${encodeURIComponent(inc.id)}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Rechazado en lote desde la cola de incidentes' }),
+      });
+      if (r.ok) ok++; else fail++;
+    } catch (e) { fail++; }
+  }
+  showMsg(fail ? `Rechazados ${ok}, fallaron ${fail}` : `Rechazados ${ok} incidente${ok === 1 ? '' : 's'}`, fail > 0);
+  clearSelection();
+  loadIncidents();
 }
 
 // Actualiza el contador "Mostrando X de Y" y muestra/oculta "Cargar más"
@@ -398,7 +556,13 @@ async function loadIncidents() {
   btn.disabled = true;
   // Un filtro nuevo (o "Actualizar") es una consulta nueva, no una
   // continuación -- siempre arranca de offset 0 y reemplaza la tabla.
+  // La selección tampoco sobrevive: son IDs de un resultado que ya no es
+  // el que se ve. No se llama a clearSelection() acá (haría un render
+  // vacío antes de tiempo, pisando el "Cargando..." de abajo) -- el fetch
+  // reemplaza la tabla entera de todos modos.
   _incOffset = 0;
+  _incSelected.clear();
+  updateBulkBar();
   try {
     const params = incFilterParams();
     params.set('limit', String(INC_PAGE_SIZE));
@@ -406,7 +570,7 @@ async function loadIncidents() {
 
     const r = await fetch(`/incidents?${params.toString()}`);
     if (!r.ok) {
-      body.innerHTML = `<tr><td colspan="7" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
+      body.innerHTML = `<tr><td colspan="8" class="error">Error cargando /incidents (HTTP ${r.status})</td></tr>`;
       document.getElementById('incLoadMoreBtn').hidden = true;
       return;
     }
@@ -415,16 +579,16 @@ async function loadIncidents() {
     _incOffset = _incidents.length;
 
     if (!_incidents.length) {
-      body.innerHTML = '<tr><td colspan="7" class="empty">No hay incidentes para este filtro.</td></tr>';
+      body.innerHTML = '<tr><td colspan="8" class="empty">No hay incidentes para este filtro.</td></tr>';
       document.getElementById('incLoadMoreCount').textContent = '';
       document.getElementById('incLoadMoreBtn').hidden = true;
     } else {
-      body.innerHTML = _incidents.map(renderIncidentRow).join('');
+      renderTableBody();
       updateLoadMoreUi(r.headers.get('X-Has-More') === 'true');
     }
     document.getElementById('incUpdated').textContent = `Actualizado: ${new Date().toLocaleTimeString()}`;
   } catch (e) {
-    body.innerHTML = `<tr><td colspan="7" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="8" class="error">Error de conexión: ${escapeHtml(e.message)}</td></tr>`;
     document.getElementById('incLoadMoreBtn').hidden = true;
   } finally {
     btn.disabled = false;
@@ -453,7 +617,12 @@ async function loadMoreIncidents() {
     _incTotal = parseInt(r.headers.get('X-Total-Count') || String(_incidents.length), 10);
     _incOffset = _incidents.length;
 
-    body.insertAdjacentHTML('beforeend', nextPage.map(renderIncidentRow).join(''));
+    // Con un orden activo, las filas nuevas tienen que entreverarse con
+    // las que ya estaban (no simplemente agregarse al final) -- redibuja
+    // todo. Sin orden, se mantiene el append-only de siempre (conserva el
+    // scroll de quien venía leyendo).
+    if (_incSortKey) renderTableBody();
+    else body.insertAdjacentHTML('beforeend', nextPage.map(renderIncidentRow).join(''));
     updateLoadMoreUi(r.headers.get('X-Has-More') === 'true');
   } catch (e) {
     showMsg(`Error de conexión: ${e.message}`, true);
@@ -751,6 +920,10 @@ document.addEventListener('keydown', e => {
 // scrollea como si la tecla fuese "page down".
 document.getElementById('incTableBody').addEventListener('keydown', e => {
   if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+  // El checkbox de selección maneja su propio Espacio (toggle nativo) --
+  // sin este corte, el handler de la fila le ganaba de mano con
+  // preventDefault() y abría el detalle en vez de tildar la fila.
+  if (e.target.tagName === 'INPUT') return;
   const row = e.target.closest ? e.target.closest('.inc-row') : null;
   if (!row) return;
   e.preventDefault();
