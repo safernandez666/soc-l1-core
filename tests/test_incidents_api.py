@@ -158,6 +158,89 @@ def test_list_incidents_empty_state(api_test_client):
 
 
 # ---------------------------------------------------------------------------
+# GET /incidents -- limit/offset pagination
+# ---------------------------------------------------------------------------
+
+
+def _seed_many(fake_cache, n: int, *, prefix="INC", **extra) -> None:
+    """Seed ``n`` incidents, oldest first, newest last (INC-{n-1} is newest)."""
+    now = datetime.now(UTC)
+    for i in range(n):
+        _seed(
+            fake_cache,
+            _incident(f"{prefix}-{i}", created_at=now - timedelta(minutes=(n - i)), **extra),
+        )
+
+
+def test_list_incidents_default_limit_is_applied_when_omitted(api_test_client, fake_cache):
+    _seed_many(fake_cache, 30)
+
+    resp = api_test_client.get("/incidents")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 25  # _DEFAULT_LIMIT
+    assert resp.headers["X-Total-Count"] == "30"
+    assert resp.headers["X-Has-More"] == "true"
+
+
+def test_list_incidents_explicit_limit_and_offset_return_expected_slice(api_test_client, fake_cache):
+    _seed_many(fake_cache, 10)
+
+    resp = api_test_client.get("/incidents", params={"limit": 3, "offset": 2})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 3
+    # Newest-first overall order is INC-9, INC-8, ..., INC-0.
+    assert [i["id"] for i in body] == ["INC-7", "INC-6", "INC-5"]
+    assert resp.headers["X-Total-Count"] == "10"
+    assert resp.headers["X-Has-More"] == "true"
+
+
+def test_list_incidents_offset_past_the_end_has_no_more_pages(api_test_client, fake_cache):
+    _seed_many(fake_cache, 5)
+
+    resp = api_test_client.get("/incidents", params={"limit": 10, "offset": 3})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    assert resp.headers["X-Total-Count"] == "5"
+    assert resp.headers["X-Has-More"] == "false"
+
+
+def test_list_incidents_limit_is_clamped_to_the_hard_cap(api_test_client, fake_cache, monkeypatch):
+    import api.incidents as incidents_module
+
+    monkeypatch.setattr(incidents_module, "_MAX_RESULTS", 3)
+
+    _seed_many(fake_cache, 10)
+
+    resp = api_test_client.get("/incidents", params={"limit": 1000})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 3  # clamped to the (monkeypatched) hard cap, not 1000
+    assert resp.headers["X-Total-Count"] == "10"
+    assert resp.headers["X-Has-More"] == "true"
+
+
+def test_list_incidents_total_count_header_reflects_filtered_count(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    for i in range(5):
+        _seed(fake_cache, _incident(f"INC-OPEN-CRIT-{i}", created_at=now, status="open", priority="critical"))
+    for i in range(4):
+        _seed(fake_cache, _incident(f"INC-OTHER-{i}", created_at=now, status="closed", priority="low"))
+
+    resp = api_test_client.get(
+        "/incidents", params={"status": "open", "priority": "critical", "limit": 2}
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    # Total counts the FILTERED set (5), not the unfiltered one (9).
+    assert resp.headers["X-Total-Count"] == "5"
+    assert resp.headers["X-Has-More"] == "true"
+
+
+# ---------------------------------------------------------------------------
 # has_pending_approval
 # ---------------------------------------------------------------------------
 
