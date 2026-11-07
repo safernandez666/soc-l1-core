@@ -1,0 +1,287 @@
+"""MITRE ATT&CK advisor: what this SOC should prioritise, from its own data.
+
+``GET /mitre/advisor?days=30`` crosses two facts the platform already has:
+
+- OBSERVED: the techniques the incidents of the last *days* days carried
+  (``Incident.mitre_techniques``, tagged by the source connector), with
+  counts, categories and the last time each was seen;
+- COVERED: the techniques the ENABLED plugins declare in their manifests
+  (``compute_mitre_coverage``), plus what the DISABLED plugins would cover.
+
+From those it derives the gaps (seen, not covered), the idle coverage
+(covered, never seen) and how many incidents arrived untagged. When an LLM is
+configured (Configuración → Análisis con IA) the model turns that evidence
+into a prioritised recommendation with a rationale; without one, the same
+evidence is ranked deterministically and the response says so (``mode``).
+The model only ever ranks ids that appear in the evidence: it cannot invent
+a technique this SOC never saw and no plugin covers.
+
+The result is cached in Redis for an hour (the model call costs money and
+the evidence moves slowly); ``?refresh=1`` recomputes.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import structlog
+from fastapi import APIRouter, Request
+
+from api.incidents_store import fetch_all_incidents
+from api.mitre import _load_matrix, compute_mitre_coverage
+from api.plugin_state import is_plugin_enabled
+from core import llm_settings
+
+router = APIRouter()
+logger = structlog.get_logger()
+
+CACHE_KEY = "mitre:advisor:{days}"
+CACHE_TTL = 3600
+MAX_DAYS = 365
+PRIORITIES = ("alta", "media", "baja")
+
+NOTICE_HEURISTIC = (
+    "Recomendación por reglas (sin IA): ordenada por cuántas veces apareció cada técnica. "
+    "Configurá un proveedor en Configuración → Análisis con IA para una recomendación con fundamento."
+)
+
+
+def _parse_iso(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+async def mitre_evidence(registry: dict, config_service: Any, redis_client: Any, days: int) -> dict:
+    """The facts, with nothing interpreted yet."""
+    matrix = _load_matrix()
+    by_id = {t["id"]: t for t in matrix.get("techniques", [])}
+    coverage = await compute_mitre_coverage(registry, config_service)
+    covered = set(coverage["covered"])
+
+    plugins = []
+    for plugin_id, loaded in registry.items():
+        manifest = loaded.manifest
+        plugins.append({
+            "id": plugin_id,
+            "label": getattr(manifest, "label", plugin_id) or plugin_id,
+            "enabled": await is_plugin_enabled(config_service, plugin_id),
+            "techniques": list(manifest.mitre_techniques),
+            "action_types": list(getattr(manifest, "action_types", []) or []),
+        })
+
+    since_date = (datetime.now(UTC) - timedelta(days=days - 1)).date()
+    counts: Counter[str] = Counter()
+    last_seen: dict[str, datetime] = {}
+    categories: dict[str, Counter[str]] = {}
+    samples: dict[str, list[str]] = {}
+    in_window = 0
+    untagged = 0
+    for incident in await fetch_all_incidents(redis_client):
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None or created_at.date() < since_date:
+            continue
+        in_window += 1
+        techniques = [t for t in (incident.get("mitre_techniques") or []) if t]
+        if not techniques:
+            untagged += 1
+            continue
+        for tid in techniques:
+            counts[tid] += 1
+            if tid not in last_seen or created_at > last_seen[tid]:
+                last_seen[tid] = created_at
+            categories.setdefault(tid, Counter())[str(incident.get("category") or "unknown")] += 1
+            if len(samples.setdefault(tid, [])) < 3 and incident.get("id"):
+                samples[tid].append(incident["id"])
+
+    def describe(tid: str) -> dict:
+        ref = by_id.get(tid, {})
+        return {
+            "technique_id": tid,
+            "name": ref.get("name", ""),
+            "tactics": list(ref.get("tactics", [])),
+            "known": tid in by_id,
+        }
+
+    observed = []
+    for tid, count in counts.most_common():
+        observed.append({
+            **describe(tid),
+            "count": count,
+            "last_seen": last_seen[tid].isoformat(),
+            "categories": dict(categories[tid].most_common(3)),
+            "sample_incidents": samples.get(tid, []),
+            "covered": tid in covered,
+            "covered_by": [p["id"] for p in plugins if p["enabled"] and tid in p["techniques"]],
+            "candidates": [p["id"] for p in plugins if not p["enabled"] and tid in p["techniques"]],
+        })
+    gaps = [o for o in observed if not o["covered"]]
+    idle = [
+        {**describe(tid), "covered_by": [p["id"] for p in plugins if p["enabled"] and tid in p["techniques"]]}
+        for tid in sorted(covered - set(counts))
+    ]
+    return {
+        "days": days,
+        "incidents_in_window": in_window,
+        "incidents_untagged": untagged,
+        "observed": observed,
+        "gaps": gaps,
+        "idle_coverage": idle,
+        "coverage": {"covered_count": coverage["covered_count"], "total": coverage["total"]},
+        "plugins": plugins,
+    }
+
+
+def heuristic_recommendations(evidence: dict) -> list[dict]:
+    """Gaps ranked by how often they were seen; top third high, next medium."""
+    gaps = evidence["gaps"]
+    out = []
+    for index, gap in enumerate(gaps):
+        share = (index + 1) / max(len(gaps), 1)
+        priority = "alta" if share <= 1 / 3 else "media" if share <= 2 / 3 else "baja"
+        if gap["candidates"]:
+            how = "Habilitar y configurar: " + ", ".join(gap["candidates"]) + " (ya lo declara)."
+        else:
+            how = "Ningún plugin instalado declara esta técnica: hace falta un conector o una regla nueva."
+        out.append({
+            "technique_id": gap["technique_id"],
+            "name": gap["name"],
+            "tactics": gap["tactics"],
+            "priority": priority,
+            "why": f"Apareció en {gap['count']} incidente(s) en {evidence['days']} días y ningún plugin habilitado la cubre.",
+            "how": how,
+            "evidence": {"count": gap["count"], "last_seen": gap["last_seen"], "sample_incidents": gap["sample_incidents"]},
+        })
+    return out
+
+
+def build_prompt(evidence: dict) -> str:
+    allowed = sorted({o["technique_id"] for o in evidence["observed"]} | {i["technique_id"] for i in evidence["idle_coverage"]})
+    facts = {
+        "ventana_dias": evidence["days"],
+        "incidentes_en_ventana": evidence["incidents_in_window"],
+        "incidentes_sin_tecnica": evidence["incidents_untagged"],
+        "observadas": [
+            {k: o[k] for k in ("technique_id", "name", "tactics", "count", "last_seen", "categories", "covered", "covered_by", "candidates")}
+            for o in evidence["observed"]
+        ],
+        "cubiertas_sin_incidentes": [{k: i[k] for k in ("technique_id", "name", "covered_by")} for i in evidence["idle_coverage"]],
+        "plugins": evidence["plugins"],
+        "cobertura": evidence["coverage"],
+    }
+    return (
+        "Sos el analista senior de un SOC de nivel 1. Con los datos de abajo (y SOLO con ellos) recomendá qué técnicas "
+        "de MITRE ATT&CK conviene priorizar en cobertura y respuesta. Técnicas permitidas en la respuesta: "
+        + ", ".join(allowed)
+        + ". No inventes técnicas ni plugins que no estén en los datos; si un dato falta, decilo.\n\n"
+        "Respondé ÚNICAMENTE con JSON válido, sin markdown, con esta forma:\n"
+        '{"summary": "2-4 frases en español sobre el estado de cobertura y el principal riesgo",\n'
+        ' "recommendations": [{"technique_id": "T....", "priority": "alta|media|baja", '
+        '"why": "por qué, citando conteos", "how": "qué plugin habilitar/configurar o qué regla/conector falta"}],\n'
+        ' "next_steps": ["acción concreta", "..."]}\n\n'
+        "Datos:\n" + json.dumps(facts, ensure_ascii=False, default=str)
+    )
+
+
+def _parse_llm_json(raw: str) -> dict | None:
+    cleaned = raw.strip()
+    for prefix in ("```json", "```"):
+        if cleaned.startswith(prefix):
+            cleaned = cleaned[len(prefix):]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    try:
+        data = json.loads(cleaned.strip())
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def llm_recommendations(data: dict, evidence: dict) -> tuple[list[dict], list[str]]:
+    """Keep only what the evidence supports: ids the SOC saw or covers."""
+    known = {o["technique_id"]: o for o in evidence["observed"]}
+    known.update({i["technique_id"]: i for i in evidence["idle_coverage"]})
+    out, dropped = [], []
+    for item in data.get("recommendations") or []:
+        if not isinstance(item, dict):
+            continue
+        tid = str(item.get("technique_id") or "").strip().upper()
+        ref = known.get(tid)
+        if ref is None:
+            dropped.append(tid or "?")
+            continue
+        priority = str(item.get("priority") or "media").lower()
+        out.append({
+            "technique_id": tid,
+            "name": ref.get("name", ""),
+            "tactics": ref.get("tactics", []),
+            "priority": priority if priority in PRIORITIES else "media",
+            "why": str(item.get("why") or ""),
+            "how": str(item.get("how") or ""),
+            "evidence": {
+                "count": ref.get("count", 0),
+                "last_seen": ref.get("last_seen"),
+                "sample_incidents": ref.get("sample_incidents", []),
+            },
+        })
+    return out, dropped
+
+
+async def advise(evidence: dict, config_service: Any) -> dict:
+    """Evidence + a recommendation: from the model when one is configured,
+    from the ranking rule otherwise. ``mode`` always says which."""
+    base = {**evidence, "generated_at": datetime.now(UTC).isoformat()}
+    cfg = await llm_settings.effective_config(config_service)
+    state = llm_settings.describe(cfg)
+    if not state["configured"]:
+        return {**base, "mode": "heuristic", "notice": NOTICE_HEURISTIC, "summary": None,
+                "recommendations": heuristic_recommendations(evidence), "next_steps": []}
+    client = llm_settings.build_client(cfg)
+    try:
+        raw = await client.generate_strict(build_prompt(evidence))
+        data = _parse_llm_json(raw or "")
+        if data is None:
+            raise ValueError("la respuesta del modelo no es JSON")
+    except Exception as exc:  # noqa: BLE001 - say what happened, fall back
+        logger.warning("mitre_advisor_llm_failed", provider=state["provider"], error=str(exc))
+        return {**base, "mode": "heuristic",
+                "notice": f"La IA ({state['provider']}, {state['model']}) no respondió: {type(exc).__name__}: {exc}. "
+                          "Se muestra la recomendación por reglas.",
+                "summary": None, "recommendations": heuristic_recommendations(evidence), "next_steps": []}
+    recommendations, dropped = llm_recommendations(data, evidence)
+    if dropped:
+        logger.info("mitre_advisor_dropped_unknown_techniques", dropped=dropped)
+    return {
+        **base,
+        "mode": "llm",
+        "provider": state["provider"],
+        "model": state["model"],
+        "notice": None,
+        "summary": str(data.get("summary") or ""),
+        "recommendations": recommendations,
+        "next_steps": [str(s) for s in (data.get("next_steps") or []) if s],
+    }
+
+
+@router.get("/mitre/advisor")
+async def mitre_advisor(request: Request, days: int = 30, refresh: bool = False) -> dict:
+    days = max(1, min(days, MAX_DAYS))
+    redis_client = request.app.state.redis_client
+    key = CACHE_KEY.format(days=days)
+    if not refresh:
+        cached = await redis_client.get_json(key)
+        if cached:
+            return {**cached, "cached": True}
+    evidence = await mitre_evidence(
+        request.app.state.plugin_registry, request.app.state.config_service, redis_client, days
+    )
+    result = await advise(evidence, request.app.state.config_service)
+    await redis_client.set_json(key, result, ttl=CACHE_TTL)
+    return {**result, "cached": False}
