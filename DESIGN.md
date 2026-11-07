@@ -178,6 +178,19 @@ su separación física del contenido.
   fallo y resultado no informado, sin convertir una configuración completa en
   una conexión verificada.
 
+### Login
+
+- Adapta el signin de TailAdmin: formulario a la izquierda y panel de marca a
+  la derecha en desktop; mobile conserva una sola columna.
+- `/auth/config` decide entre cuenta local/directorio, SSO o ambos; no muestra
+  métodos que el despliegue no tenga configurados.
+- El formulario usa `POST /auth/login` y presenta los errores en la página, sin
+  un desafío HTTP Basic para abrir el modal nativo al rechazar credenciales.
+- Las navegaciones HTML protegidas redirigen al login cuando no hay sesión; el
+  desafío Basic se reserva para llamadas API de clientes de máquina.
+- No incluye registro, recuperación de contraseña ni proveedores sociales que
+  no existen en el producto.
+
 ### Cards y widgets
 
 - `.section` es la unidad principal de agrupación.

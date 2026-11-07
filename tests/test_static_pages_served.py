@@ -90,6 +90,16 @@ def test_every_page_restores_the_selected_theme_before_css(api_test_client: Test
         ), page
 
 
+def test_login_uses_the_in_page_password_flow(unauthenticated_test_client: TestClient) -> None:
+    text = unauthenticated_test_client.get("/static/login.html").text
+    assert "fetch('/auth/login'" in text
+    assert "method: 'POST'" in text
+    assert "cfg.password_login" in text
+    assert "cfg.sso_login" in text
+    assert "Authorization': 'Basic" not in text
+    assert 'class="login-brand-side"' in text
+
+
 def test_shared_topbar_has_theme_toggle_before_bell(api_test_client: TestClient) -> None:
     script = api_test_client.get("/static/sidebar.js").text
     assert 'themeBtn.className = "topbar-theme-btn"' in script

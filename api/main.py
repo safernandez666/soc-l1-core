@@ -252,14 +252,15 @@ def create_app(
         - 503 (nothing configured): answer with the detail message, which
           names the missing env vars. A blank page or a bare 401 here sends an
           operator looking for a wrong password that does not exist.
-        - oidc + a browser navigation: redirect to the login page, which
-          starts the flow.
-        - basic: 401 with `WWW-Authenticate: Basic` so the browser prompts.
+        - a browser navigation: redirect to the login page, never open the
+          native HTTP Basic prompt.
+        - an API request: preserve the 401 and the Basic challenge for machine
+          clients in basic mode.
         """
         if exc.status_code == 503:
             return JSONResponse({"detail": exc.detail}, status_code=503)
         wants_html = "text/html" in request.headers.get("accept", "")
-        if _auth().mode in (MODE_OIDC, MODE_LDAP) and wants_html:
+        if wants_html:
             return RedirectResponse(url=LOGIN_PAGE, status_code=302)
         headers = dict(exc.headers or {})
         if _auth().mode == MODE_BASIC and exc.status_code == 401:

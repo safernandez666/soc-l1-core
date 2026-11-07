@@ -123,6 +123,19 @@ def test_a_gated_static_page_needs_a_session(
         assert api_test_client.get(f"/static/{page}").status_code == 200, page
 
 
+def test_a_browser_navigation_redirects_to_login_without_the_native_prompt(
+    unauthenticated_test_client: TestClient,
+) -> None:
+    resp = unauthenticated_test_client.get(
+        "/static/dashboard.html",
+        headers={"Accept": "text/html"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "/static/login.html"
+    assert "WWW-Authenticate" not in resp.headers
+
+
 # ---------------------------------------------------------------------------
 # ...and lets exactly the login flow through
 # ---------------------------------------------------------------------------
