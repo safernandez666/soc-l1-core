@@ -202,7 +202,22 @@ services:
     environment:
       <<: [*core-env, *plugin-env]
       DRY_RUN: ${DRY_RUN:-true}
+      # Narrador: con `none` (o sin clave) la narrativa y el plan salen del
+      # planificador heurístico; con un proveedor configurado los redacta
+      # el modelo (análisis + plan estructurado).
       LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_ANTHROPIC_API_KEY: ${LLM_ANTHROPIC_API_KEY:-}
+      LLM_ANTHROPIC_MODEL: ${LLM_ANTHROPIC_MODEL:-}
+      LLM_OPENAI_API_KEY: ${LLM_OPENAI_API_KEY:-}
+      LLM_OPENAI_MODEL: ${LLM_OPENAI_MODEL:-}
+      LLM_OPENAI_BASE_URL: ${LLM_OPENAI_BASE_URL:-}
+      LLM_OPENROUTER_API_KEY: ${LLM_OPENROUTER_API_KEY:-}
+      LLM_OPENROUTER_MODEL: ${LLM_OPENROUTER_MODEL:-}
+      LLM_OLLAMA_URL: ${LLM_OLLAMA_URL:-}
+      LLM_OLLAMA_MODEL: ${LLM_OLLAMA_MODEL:-}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-}
     depends_on:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }

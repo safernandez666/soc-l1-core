@@ -50,8 +50,14 @@ def _env_config() -> dict:
         "llm_ollama_model",
         "llm_openai_api_key",
         "llm_openai_model",
+        "llm_openai_base_url",
         "llm_openrouter_api_key",
+        "llm_openrouter_model",
         "llm_anthropic_api_key",
+        "llm_anthropic_model",
+        "llm_temperature",
+        "llm_max_tokens",
+        "llm_timeout",
         "soc_notification_email",
         "security_leads_email",
         "dry_run",
@@ -62,8 +68,14 @@ def _env_config() -> dict:
         "llm_ollama_model": "LLM_OLLAMA_MODEL",
         "llm_openai_api_key": "LLM_OPENAI_API_KEY",
         "llm_openai_model": "LLM_OPENAI_MODEL",
+        "llm_openai_base_url": "LLM_OPENAI_BASE_URL",
         "llm_openrouter_api_key": "LLM_OPENROUTER_API_KEY",
+        "llm_openrouter_model": "LLM_OPENROUTER_MODEL",
         "llm_anthropic_api_key": "LLM_ANTHROPIC_API_KEY",
+        "llm_anthropic_model": "LLM_ANTHROPIC_MODEL",
+        "llm_temperature": "LLM_TEMPERATURE",
+        "llm_max_tokens": "LLM_MAX_TOKENS",
+        "llm_timeout": "LLM_TIMEOUT",
         "soc_notification_email": "SOC_NOTIFICATION_EMAIL",
         "security_leads_email": "SECURITY_LEADS_EMAIL",
         "dry_run": "DRY_RUN",
@@ -71,8 +83,11 @@ def _env_config() -> dict:
     cfg: dict = {}
     for key in keys:
         value = os.environ.get(env_names[key])
-        if value is not None:
-            cfg[key] = value
+        # docker-compose exports every declared variable, as "" when the
+        # operator left it blank: that is "not set", so the agent's own
+        # default applies (an empty model name would disable the LLM).
+        if value is not None and value.strip() != "":
+            cfg[key] = value.strip()
     return cfg
 
 
