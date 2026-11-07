@@ -72,7 +72,13 @@ CONFIG_KEY_PREFIX = "plugin_config:"
 # reserved for the same reason as the prefixes above.
 ACTION_PROVIDERS_KEY = "action_providers"
 
-RESERVED_KEY_PREFIXES = (ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY, ACTION_PROVIDERS_KEY)
+# Operator-stored authentication settings (api/settings.py): SSO provider,
+# group -> profile mapping, local account. Reserved for the same reason.
+AUTH_SETTINGS_KEY = "auth_settings"
+
+RESERVED_KEY_PREFIXES = (
+    ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY, ACTION_PROVIDERS_KEY, AUTH_SETTINGS_KEY,
+)
 
 
 def enabled_key(plugin_id: str) -> str:

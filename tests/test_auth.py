@@ -26,6 +26,7 @@ import pytest
 from fastapi import HTTPException
 
 from core.auth import (
+    ROLE_AUDITOR,
     DENY_NO_GROUP,
     DENY_NO_MAPPING,
     DENY_OVERAGE,
@@ -230,7 +231,7 @@ def test_a_session_with_no_role_falls_back_to_the_least_privileged_profile():
     Treated as read-only: the mistake costs permissions, never grants them."""
     mgr = _oidc_mgr()
     tok = sign_session({"upn": "juan@example.test", "exp": time.time() + 600}, KEY)
-    assert mgr._auth_oidc(_Req({SESSION_COOKIE: tok}))["role"] == ROLE_READONLY
+    assert mgr._auth_oidc(_Req({SESSION_COOKIE: tok}))["role"] == ROLE_AUDITOR
 
 
 def test_oidc_rejects_a_missing_or_invalid_session():
@@ -242,10 +243,14 @@ def test_oidc_rejects_a_missing_or_invalid_session():
         mgr._auth_oidc(_Req({SESSION_COOKIE: "garbage.sig"}))
 
 
-def test_make_session_token_defaults_to_read_only():
+def test_make_session_token_defaults_to_the_least_privileged_profile():
+    """``readonly`` is now ``auditor``; a session minted without deciding the
+    profile must never be more than that."""
+    from core.auth import ROLE_AUDITOR
+
     mgr = _oidc_mgr()
     tok = mgr.make_session_token({"preferred_username": "juan@example.test"})
-    assert verify_session(tok, KEY)["role"] == ROLE_READONLY
+    assert verify_session(tok, KEY)["role"] == ROLE_AUDITOR
 
 
 def test_upn_falls_back_through_the_usual_claims():
@@ -277,8 +282,12 @@ def test_the_admin_group_earns_the_admin_profile():
     assert _oidc_mgr().resolve_role({"groups": [GID_ADMINS]}) == (ROLE_ADMIN, None)
 
 
-def test_the_readonly_group_earns_the_readonly_profile():
-    assert _oidc_mgr().resolve_role({"groups": [GID_READONLY]}) == (ROLE_READONLY, None)
+def test_the_legacy_readonly_group_earns_the_auditor_profile():
+    """``oidc_group_readonly`` (pre-profiles configs) keeps working as the
+    auditor mapping."""
+    from core.auth import ROLE_AUDITOR
+
+    assert _oidc_mgr().resolve_role({"groups": [GID_READONLY]}) == (ROLE_AUDITOR, None)
 
 
 def test_belonging_to_both_earns_the_higher_profile():

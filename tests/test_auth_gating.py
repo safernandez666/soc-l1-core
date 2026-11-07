@@ -145,7 +145,11 @@ def test_the_login_pages_assets_are_public(unauthenticated_test_client: TestClie
 def test_the_auth_routes_are_public(unauthenticated_test_client: TestClient) -> None:
     resp = unauthenticated_test_client.get("/auth/config")
     assert resp.status_code == 200
-    assert resp.json() == {"mode": "basic", "enabled": True, "login_url": "/auth/login"}
+    body = resp.json()
+    assert (body["mode"], body["enabled"], body["login_url"]) == ("basic", True, "/auth/login")
+    # What the login page draws: a password form here, no SSO button.
+    assert body["password_login"] is True and body["sso_login"] is False
+    assert [r["id"] for r in body["roles"]] == ["admin", "analyst", "auditor"]
     # /auth/login reachable with no session (it is what creates one).
     resp = unauthenticated_test_client.get("/auth/login", follow_redirects=False)
     assert resp.status_code == 302
@@ -239,9 +243,8 @@ def test_an_unconfigured_deployment_still_serves_the_login_page(unconfigured_app
     """So the operator sees the explanation instead of a blank 503 page."""
     client = TestClient(unconfigured_app)
     assert client.get("/static/login.html").status_code == 200
-    assert client.get("/auth/config").json() == {
-        "mode": "basic", "enabled": False, "login_url": "/auth/login"
-    }
+    body = client.get("/auth/config").json()
+    assert (body["mode"], body["enabled"], body["login_url"]) == ("basic", False, "/auth/login")
 
 
 # ---------------------------------------------------------------------------
@@ -342,7 +345,7 @@ def test_a_readonly_session_cannot_mutate_anything(oidc_app) -> None:
     ):
         resp = getattr(client, method)(path)
         assert resp.status_code == 403, path
-        assert "read-only" in resp.json()["detail"]
+        assert "Auditor" in resp.json()["detail"]  # legacy readonly == auditor
 
 
 def test_the_write_gate_is_by_method_so_a_new_route_is_born_protected(oidc_app) -> None:

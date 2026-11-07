@@ -75,16 +75,25 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import Response
 
-from api import dashboard, guardrails, incidents, marketplace, mitre
+from api import dashboard, guardrails, incidents, marketplace, mitre, settings
 from api.guardrails import ensure_default_guardrails
 from api.plugin_state import is_reserved_config_key
+from api.oidc_presets import apply_preset
+from api.settings import load_auth_manager, stored_auth_settings
 from core.auth import (
     MODE_BASIC,
+    MODE_LDAP,
     MODE_OIDC,
     OAUTH_STATE_COOKIE,
     ROLE_ADMIN,
+    ROLE_HELP,
+    ROLE_LABELS,
     SESSION_COOKIE,
     AuthManager,
+    config_from_env,
+    deny_message,
+    is_allowed,
+    normalize_role,
 )
 from core.cache import RedisClient
 from core.config_service import ConfigService
@@ -145,38 +154,12 @@ HOME_PAGE = "/static/dashboard.html"
 
 
 def auth_config_from_env() -> dict:
-    """Build ``core.auth.AuthManager``'s config dict from the environment.
-
-    The single place that names the auth environment variables, so a
-    deployment's checklist is this function. ``AUTH_MODE`` defaults to
-    ``basic``: a lab only has to set ``UI_AUTH_USERNAME``/``UI_AUTH_PASSWORD``.
-
-    With nothing set, the resulting manager is NOT enabled, and that is not a
-    silent fallback to open access -- every request is denied with a 503 that
-    names these variables (see ``AuthManager.authenticate``).
-    """
-    return {
-        "auth_mode": os.environ.get("AUTH_MODE", "basic"),
-        # basic mode
-        "ui_auth_username": os.environ.get("UI_AUTH_USERNAME", ""),
-        "ui_auth_password": os.environ.get("UI_AUTH_PASSWORD", ""),
-        # oidc mode (any OpenID Connect provider -- see core/auth.py's
-        # docstring for the Entra ID / Keycloak / Okta configurations)
-        "oidc_authorize_url": os.environ.get("OIDC_AUTHORIZE_URL", ""),
-        "oidc_token_url": os.environ.get("OIDC_TOKEN_URL", ""),
-        "oidc_tenant_id": os.environ.get("OIDC_TENANT_ID", ""),
-        "oidc_client_id": os.environ.get("OIDC_CLIENT_ID", ""),
-        "oidc_client_secret": os.environ.get("OIDC_CLIENT_SECRET", ""),
-        "oidc_redirect_uri": os.environ.get("OIDC_REDIRECT_URI", ""),
-        "oidc_scopes": os.environ.get("OIDC_SCOPES", ""),
-        "oidc_groups_claim": os.environ.get("OIDC_GROUPS_CLAIM", ""),
-        "oidc_group_admins": os.environ.get("OIDC_GROUP_ADMINS", ""),
-        "oidc_group_readonly": os.environ.get("OIDC_GROUP_READONLY", ""),
-        # session cookie
-        "session_secret": os.environ.get("SESSION_SECRET", ""),
-        "session_ttl_minutes": os.environ.get("SESSION_TTL_MINUTES", "") or 480,
-        "api_public_url": os.environ.get("API_PUBLIC_URL", ""),
-    }
+    """``core.auth.AuthManager``'s config dict from the environment -- see
+    ``core.auth.config_from_env`` (and ``AUTH_SETTINGS_SCHEMA``), the single
+    place that names the auth environment variables. With nothing set the
+    manager is NOT enabled: every request is denied with a 503 naming the
+    variables, never open access."""
+    return apply_preset(config_from_env())
 
 
 def create_app(
@@ -218,14 +201,20 @@ def create_app(
     # Session authentication (core/auth.py). An empty config is NOT open
     # access: an unconfigured manager denies every request with a 503 that
     # names the missing settings. See `require_authentication` below.
-    auth_manager = AuthManager(auth_config or {})
-    app.state.auth_manager = auth_manager
+    app.state.auth_manager = AuthManager(auth_config or {})
+    app.state.auth_settings = {}
+
+    def _auth() -> AuthManager:
+        """The CURRENT manager: a settings save (api/settings.py) swaps it on
+        app.state without a restart, so nothing here may hold a reference."""
+        return app.state.auth_manager
 
     app.include_router(marketplace.router)
     app.include_router(mitre.router)
     app.include_router(dashboard.router)
     app.include_router(incidents.router)
     app.include_router(guardrails.router)
+    app.include_router(settings.router)
 
     if STATIC_DIR.is_dir():
         app.mount("/static", _NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -270,10 +259,10 @@ def create_app(
         if exc.status_code == 503:
             return JSONResponse({"detail": exc.detail}, status_code=503)
         wants_html = "text/html" in request.headers.get("accept", "")
-        if auth_manager.mode == MODE_OIDC and wants_html:
+        if _auth().mode in (MODE_OIDC, MODE_LDAP) and wants_html:
             return RedirectResponse(url=LOGIN_PAGE, status_code=302)
         headers = dict(exc.headers or {})
-        if auth_manager.mode == MODE_BASIC and exc.status_code == 401:
+        if _auth().mode == MODE_BASIC and exc.status_code == 401:
             headers.setdefault("WWW-Authenticate", "Basic")
         return JSONResponse(
             {"detail": exc.detail or "Authentication required"},
@@ -299,26 +288,26 @@ def create_app(
         if _is_public(request.url.path):
             return await call_next(request)
         try:
-            user = await auth_manager.authenticate(request)
+            user = await _auth().authenticate(request)
         except HTTPException as exc:
             return _auth_failure(request, exc)
         request.state.user = user
-        if request.method in HTTP_WRITE_METHODS and user.get("role") != ROLE_ADMIN:
+        role = user.get("role")
+        path = request.url.path
+        # The profile matrix (core.auth.is_allowed): reads for everyone,
+        # incident decisions for analysts, everything else for admins.
+        # /settings/* is admin-only even to READ: the SSO configuration
+        # (masked secrets included) is not an analyst's business.
+        settings_page = path.startswith("/settings")
+        if (settings_page and normalize_role(role) != ROLE_ADMIN) or not is_allowed(role, request.method, path):
             logger.warning(
-                "write_denied_readonly",
+                "access_denied_by_profile",
                 user=user.get("username"),
+                role=role,
                 method=request.method,
-                path=request.url.path,
+                path=path,
             )
-            return JSONResponse(
-                status_code=403,
-                content={
-                    "detail": (
-                        "Your profile is read-only: you can see the whole console, "
-                        "but not execute actions or change configuration."
-                    )
-                },
-            )
+            return JSONResponse(status_code=403, content={"detail": deny_message(role)})
         return await call_next(request)
 
     async def get_current_user(request: Request) -> dict:
@@ -339,16 +328,16 @@ def create_app(
         user = getattr(request.state, "user", None)
         if user is not None:
             return user
-        return await auth_manager.authenticate(request)
+        return await _auth().authenticate(request)
 
     def _set_session_cookie(response: Response, token: str) -> None:
         response.set_cookie(
             SESSION_COOKIE,
             token,
-            max_age=auth_manager.session_ttl,
+            max_age=_auth().session_ttl,
             httponly=True,
             samesite="lax",
-            secure=auth_manager.cookie_secure,
+            secure=_auth().cookie_secure,
         )
 
     @app.get("/auth/me")
@@ -362,30 +351,71 @@ def create_app(
         gated page -- the cookie is what carries the session across it.
         """
         user = await get_current_user(request)
-        if auth_manager.mode == MODE_BASIC:
-            _set_session_cookie(
-                response, auth_manager.make_basic_session_token(user.get("username") or "")
-            )
+        # Always (re)issue the cookie: the local account authenticates with a
+        # header the browser will not replay on the next navigation, and a
+        # provider session gets its lifetime extended while in use.
+        _set_session_cookie(response, _auth().make_user_session_token(user))
+        role = normalize_role(user.get("role"))
+        return {
+            "authenticated": True,
+            # The shape sidebar.js's marcarPerfil() reads -- kept as-is.
+            "user": {"username": user.get("username"), "name": user.get("name", ""), "role": role},
+            # What the UI should show for this profile: the approve/reject
+            # controls, and the configuration pages (marketplace, guardrails,
+            # authentication settings) -- admin only.
+            "profile": {
+                "role": role,
+                "label": ROLE_LABELS[role],
+                "help": ROLE_HELP[role],
+                "permissions": {
+                    "can_approve": is_allowed(role, "POST", "/incidents/x/approve"),
+                    "can_configure": role == ROLE_ADMIN,
+                },
+            },
+        }
+
+    @app.post("/auth/login")
+    async def auth_password_login(request: Request, response: Response) -> dict:
+        """Username/password login for the login form: the local account in
+        any mode, or the directory in ``ldap`` mode. Issues the session cookie."""
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001 - garbled/empty body
+            body = None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="Body must be {username, password}")
+        user = await _auth().login_with_password(str(body.get("username") or ""), str(body.get("password") or ""))
+        _set_session_cookie(response, _auth().make_user_session_token(user))
+        logger.info("password_login_ok", user=user.get("username"), role=user.get("role"), via=user.get("auth"))
         return {"authenticated": True, "user": user}
 
     @app.get("/auth/config")
     async def auth_config_route() -> dict:
         """The auth mode this deployment runs, so the login page knows what to
         draw. Safe to call unauthenticated -- no secrets, by construction."""
+        manager = _auth()
         return {
-            "mode": auth_manager.mode,
-            "enabled": auth_manager.is_enabled,
+            "mode": manager.mode,
+            "enabled": manager.is_enabled,
             "login_url": "/auth/login",
+            "provider": manager.provider if manager.mode == MODE_OIDC else manager.mode,
+            # The login page draws a username/password form when the local
+            # account or the directory can take one, and an SSO button when
+            # a provider is configured -- both at once in oidc mode with a
+            # break-glass account.
+            "password_login": manager.password_login,
+            "sso_login": manager.mode == MODE_OIDC,
+            "roles": [{"id": r, "label": ROLE_LABELS[r]} for r in ROLE_LABELS],
         }
 
     @app.get("/auth/login")
     async def auth_login() -> Response:
         """Start the OIDC flow, or send the user to the login form."""
-        if auth_manager.mode != MODE_OIDC:
+        if _auth().mode != MODE_OIDC:
             return RedirectResponse(url=LOGIN_PAGE, status_code=302)
         state = secrets.token_urlsafe(24)
         resp = RedirectResponse(
-            url=auth_manager.build_authorize_url(state), status_code=302
+            url=_auth().build_authorize_url(state), status_code=302
         )
         resp.set_cookie(
             OAUTH_STATE_COOKIE,
@@ -393,7 +423,7 @@ def create_app(
             max_age=600,
             httponly=True,
             samesite="lax",
-            secure=auth_manager.cookie_secure,
+            secure=_auth().cookie_secure,
         )
         return resp
 
@@ -416,7 +446,7 @@ def create_app(
         if not code or not state or not expected or not secrets.compare_digest(state, expected):
             return RedirectResponse(url=f"{LOGIN_PAGE}?error=state", status_code=302)
         try:
-            claims = await auth_manager.exchange_code(code)
+            claims = await _auth().exchange_code(code)
         except Exception as exc:  # noqa: BLE001 - any provider failure is one error to the user
             logger.error("oidc_callback_failed", error=str(exc))
             return RedirectResponse(url=f"{LOGIN_PAGE}?error=auth", status_code=302)
@@ -424,14 +454,14 @@ def create_app(
         # Authenticating is not being authorized: the profile comes from the
         # group claim, and with no matching group NO session is issued.
         # See core.auth.AuthManager.resolve_role.
-        upn = auth_manager.upn_from_claims(claims)
-        role, reason = auth_manager.resolve_role(claims)
+        upn = _auth().upn_from_claims(claims)
+        role, reason = _auth().resolve_role(claims)
         if role is None:
             logger.warning("oidc_login_denied", user=upn, reason=reason)
             return RedirectResponse(url=f"{LOGIN_PAGE}?error={reason}", status_code=302)
 
         resp = RedirectResponse(url=HOME_PAGE, status_code=302)
-        _set_session_cookie(resp, auth_manager.make_session_token(claims, role))
+        _set_session_cookie(resp, _auth().make_session_token(claims, role))
         resp.delete_cookie(OAUTH_STATE_COOKIE)
         logger.info("oidc_login_ok", user=upn, role=role)
         return resp
@@ -765,6 +795,16 @@ def _build_production_app() -> FastAPI:
                 logger.info("default_guardrail_seeded", rule_id=seeded.get("id"))
         except Exception as exc:  # noqa: BLE001 -- log, don't block startup
             logger.error("default_guardrail_seed_failed", error=str(exc))
+        # Operator-stored auth settings (api/settings.py) over the environment.
+        # A failure keeps the env-built manager: the console stays reachable
+        # with whatever the deployment's variables say.
+        try:
+            app.state.auth_settings = await stored_auth_settings(app.state.config_service)
+            app.state.auth_manager = await load_auth_manager(app.state.config_service)
+            logger.info("auth_settings_loaded", mode=app.state.auth_manager.mode,
+                        stored_keys=sorted(app.state.auth_settings))
+        except Exception as exc:  # noqa: BLE001 -- log, keep the env manager
+            logger.error("auth_settings_load_failed", error=str(exc))
         logger.info("api_startup_complete")
         try:
             yield
