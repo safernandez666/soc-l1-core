@@ -171,12 +171,11 @@ su separación física del contenido.
 - Foco con borde y anillo `--color-soc-focus`.
 - Placeholders y labels mantienen contraste AA.
 - Checkbox y switches usan el naranja de marca para selección.
-- La configuración de `notify` se agrupa en Correo, Telegram, Slack, Teams y
-  Mensajes. Las plantillas multilínea usan `textarea` y muestran las variables
-  disponibles; `panel_url` acompaña a Mensajes porque alimenta `{incident_url}`.
-- La prueba de `notify` desglosa el resultado por canal y distingue éxito,
-  fallo y resultado no informado, sin convertir una configuración completa en
-  una conexión verificada.
+- La sección Notificaciones de `config.html` incluye habilitación y agrupa los
+  campos en Correo, Telegram, Slack, Teams y Mensajes. Las plantillas multilínea
+  usan `textarea` y muestran las variables; `panel_url` alimenta `{incident_url}`.
+- La prueba desglosa el resultado por canal y distingue éxito, fallo y resultado
+  no informado, sin convertir una configuración completa en conexión verificada.
 
 ### Login
 
@@ -203,13 +202,13 @@ su separación física del contenido.
 
 ### Integraciones
 
-- Marketplace adapta las tarjetas de TailAdmin Integrations: logo, nombre,
-  descripción, tipos, configuración, prueba y switch de habilitación.
+- Marketplace contiene sólo integraciones externas; Notificaciones vive en
+  Configuración. Adapta TailAdmin Integrations con logo, nombre, descripción,
+  tipos, configuración, prueba y switch de habilitación.
 - La grilla usa tres columnas en desktop amplio, dos en espacios intermedios y
   una en mobile. Configurar expande la tarjeta para dar espacio al formulario.
-- Los logos de Wazuh, Entra ID, Fortinet, Telegram, Slack y Teams se sirven
-  desde `api/static/assets/integrations/`; correo usa un ícono propio porque el
-  plugin es SMTP genérico, no Gmail. No se agregan integraciones ni menús falsos.
+- Los logos de Wazuh, Entra ID y Fortinet se sirven localmente desde
+  `api/static/assets/integrations/`. No se agregan integraciones ni menús falsos.
 
 ### Dashboard
 

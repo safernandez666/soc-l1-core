@@ -16,8 +16,8 @@ def test_marketplace_page_served(api_test_client: TestClient) -> None:
     assert "/plugins" in resp.text
 
 
-def test_marketplace_notify_tabs_templates_and_channel_results(api_test_client: TestClient) -> None:
-    text = api_test_client.get("/static/marketplace.html").text
+def test_config_notify_tabs_templates_and_channel_results(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/config.html").text
     for label in ("Correo", "Telegram", "Slack", "Teams", "Mensajes"):
         assert f"label: '{label}'" in text
     assert "name.startsWith('template_')" in text
@@ -26,12 +26,14 @@ def test_marketplace_notify_tabs_templates_and_channel_results(api_test_client: 
     for variable in ("incident_id", "priority_label", "pending_count", "incident_url"):
         assert f"'{variable}'" in text
     assert "function notifyConnectionHtml(data)" in text
+    assert "function toggleNotifyEnabled(checkbox)" in text
     assert "/test-connection" in text
 
 
 def test_marketplace_uses_integration_cards_with_local_logos(api_test_client: TestClient) -> None:
     text = api_test_client.get("/static/marketplace.html").text
     assert "const PLUGIN_PRESENTATION" in text
+    assert ".filter(p => p.id !== 'notify')" in text
     assert "grid-template-columns:repeat(3" in text
     assert "plugin-card.expanded" in text
     assert "/static/assets/integrations/" in text

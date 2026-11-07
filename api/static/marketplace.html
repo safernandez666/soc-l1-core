@@ -48,26 +48,6 @@
 [data-theme="dark"] .conn-result.fail{background:var(--color-error-50);color:var(--color-error-300)}
 [data-theme="dark"] .conn-result.unknown{background:#ffffff12;color:var(--color-gray-300)}
 .secret-hint{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
-.notify-tabs{display:flex;gap:3px;flex-wrap:wrap;padding:3px;border-radius:10px;background:var(--color-gray-50);margin-bottom:18px}
-.notify-tab{min-height:38px;padding:8px 14px;border:0;border-radius:7px;background:transparent;color:var(--color-gray-500);font-size:12px;font-weight:600;cursor:pointer}
-.notify-tab:hover{color:var(--color-soc-text)}
-.notify-tab[aria-selected="true"]{background:var(--color-gray-dark);color:var(--color-soc-text);box-shadow:var(--shadow-theme-xs)}
-.notify-tab:focus-visible{outline:2px solid var(--color-soc-focus);outline-offset:2px}
-.notify-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:18px}
-.notify-fields label{display:block;margin-bottom:6px;font-size:12px;font-weight:500;color:var(--color-gray-500)}
-.notify-fields input,.notify-fields textarea{width:100%;border:1px solid var(--color-gray-200);border-radius:8px;background:var(--color-gray-950);padding:9px 12px;font-size:13px;color:var(--color-soc-text)}
-.notify-fields input:focus,.notify-fields textarea:focus{outline:0;border-color:var(--color-soc-focus);box-shadow:var(--shadow-focus-ring)}
-.notify-fields textarea{min-height:170px;resize:vertical;line-height:1.55;font-family:var(--font-mono)}
-.notify-field-wide{grid-column:1/-1}
-.template-variables{grid-column:1/-1;padding:12px 14px;border-radius:8px;background:var(--color-gray-50)}
-.template-variables>strong{display:block;margin-bottom:8px;font-size:12px;color:var(--color-soc-text)}
-.template-variable-list{display:flex;flex-wrap:wrap;gap:6px}
-.template-variable-list code{padding:3px 6px;border-radius:5px;background:var(--color-gray-100);font-size:11px;color:var(--color-soc-text)}
-.template-variables p{margin:8px 0 0;font-size:12px;color:var(--color-gray-500)}
-.conn-channels{display:grid;gap:8px;margin-top:12px}
-.conn-channels .conn-result{margin-top:0;display:flex;gap:10px;align-items:baseline}
-.conn-channel-name{font-weight:600;white-space:nowrap}
-@media(max-width:640px){.notify-fields{grid-template-columns:1fr}.notify-field-wide{grid-column:auto}.conn-channels .conn-result{display:block}.conn-channel-name{display:block;margin-bottom:3px}}
 </style>
 </head>
 <body>
@@ -98,7 +78,7 @@
 
   <section class="marketplace-section" aria-labelledby="marketplaceHeading">
     <h2 id="marketplaceHeading">Integraciones</h2>
-    <p>Conectá las fuentes, identidades, respuestas y canales de notificación de tu operación. Los cambios se aplican sin reiniciar.</p>
+    <p>Conectá las fuentes, identidades y acciones de respuesta de tu operación. Los cambios se aplican sin reiniciar.</p>
     <div id="marketplaceMsg"></div>
     <div id="pluginList"><div class="loading">Cargando...</div></div>
   </section>
@@ -123,14 +103,9 @@ const PLUGIN_PRESENTATION = {
   ad: {logo: 'entra-id.png', description: 'Enriquece identidades y administra cuentas de Active Directory o LDAP.'},
   fortinet: {logo: 'fortinet.svg', description: 'Ejecuta bloqueos de IP con vencimiento automático en FortiGate.'},
   wazuh: {logo: 'wazuh.svg', wide: true, tile: true, description: 'Ingresa alertas, enriquece actividad y ejecuta respuestas en tus equipos.'},
-  notify: {description: 'Envía incidentes, aprobaciones y escalamientos por correo, Telegram, Slack o Teams.'},
 };
 
 function integrationLogos(p) {
-  if (p.id === 'notify') {
-    const channels = [['email', 'Correo'], ['telegram', 'Telegram'], ['slack', 'Slack'], ['microsoftteams', 'Microsoft Teams']];
-    return `<div class="plugin-logos plugin-channel-logos" role="img" aria-label="Correo, Telegram, Slack y Microsoft Teams">${channels.map(([name, label]) => `<img class="plugin-logo" src="/static/assets/integrations/${name}.svg" alt="${label}">`).join('')}</div>`;
-  }
   const meta = PLUGIN_PRESENTATION[p.id] || {};
   const source = meta.logo ? `/static/assets/integrations/${meta.logo}` : '/static/assets/soar-shield.svg';
   return `<div class="plugin-logos"><img class="plugin-logo${meta.wide ? ' plugin-logo-wide' : ''}${meta.tile ? ' plugin-logo-tile' : ''}" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"></div>`;
@@ -144,7 +119,7 @@ async function loadPlugins() {
       wrap.innerHTML = `<div class="error">Error cargando /plugins (HTTP ${r.status})</div>`;
       return;
     }
-    _plugins = await r.json();
+    _plugins = (await r.json()).filter(p => p.id !== 'notify');
     if (!_plugins.length) {
       wrap.innerHTML = '<div class="empty">No hay plugins registrados.</div>';
       return;
@@ -260,57 +235,6 @@ function inputForField(pluginId, name, spec, currentValue) {
   </div>`;
 }
 
-const NOTIFY_TEMPLATE_VARIABLES = [
-  'incident_id', 'title', 'priority_label', 'category', 'risk_score', 'narrative',
-  'source_ip', 'user', 'agent_name', 'rule_id', 'mitre', 'actions', 'pending_count',
-  'incident_url',
-];
-
-function setupNotifyTabs() {
-  const tabs = [...document.querySelectorAll('.notify-tab')];
-  function activate(tab, focus = false) {
-    for (const item of tabs) {
-      const selected = item === tab;
-      item.setAttribute('aria-selected', String(selected));
-      item.tabIndex = selected ? 0 : -1;
-      document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
-    }
-    if (focus) tab.focus();
-  }
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => activate(tab));
-    tab.addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      let next = index;
-      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-      if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
-      if (event.key === 'Home') next = 0;
-      if (event.key === 'End') next = tabs.length - 1;
-      activate(tabs[next], true);
-    });
-  });
-}
-
-function notifyConfigHtml(pluginId, props, required, config) {
-  const names = Object.keys(props);
-  const groups = [
-    {key: 'email', label: 'Correo', fields: names.filter(name => name.startsWith('smtp_') || ['email_to', 'email_escalation_to'].includes(name))},
-    {key: 'telegram', label: 'Telegram', fields: names.filter(name => name.startsWith('telegram_'))},
-    {key: 'slack', label: 'Slack', fields: names.filter(name => name.startsWith('slack_'))},
-    {key: 'teams', label: 'Teams', fields: names.filter(name => name.startsWith('teams_'))},
-    {key: 'messages', label: 'Mensajes', fields: names.filter(name => name.startsWith('template_') || name === 'panel_url')},
-  ].filter(group => group.fields.length);
-  const tabs = groups.map((group, index) => `<button type="button" class="notify-tab" id="notify-tab-${group.key}" role="tab" aria-selected="${index === 0}" aria-controls="notify-panel-${group.key}" tabindex="${index === 0 ? 0 : -1}">${group.label}</button>`).join('');
-  const variables = NOTIFY_TEMPLATE_VARIABLES.map(name => `<code>{${name}}</code>`).join('');
-  const panels = groups.map((group, index) => {
-    const fields = group.fields.map(name => inputForField(pluginId, name, Object.assign({}, props[name], {required_marker: required.has(name)}), config[name])).join('');
-    const help = group.key === 'messages' ? `<div class="template-variables"><strong>Variables disponibles</strong><div class="template-variable-list">${variables}</div><p>Se reemplazan con los datos del incidente al enviar cada mensaje.</p></div>` : '';
-    return `<div class="notify-fields" id="notify-panel-${group.key}" role="tabpanel" aria-labelledby="notify-tab-${group.key}" ${index === 0 ? '' : 'hidden'}>${fields}${help}</div>`;
-  }).join('');
-  return `<div class="notify-tabs" role="tablist" aria-label="Configuración de notificaciones">${tabs}</div>${panels}`;
-}
-
 async function loadPluginConfig(pluginId) {
   const body = document.getElementById(`plugin-body-${pluginId}`);
   try {
@@ -324,13 +248,8 @@ async function loadPluginConfig(pluginId) {
     const props = schema.properties || {};
     const required = new Set(schema.required || []);
     const config = data.config || {};
-    if (pluginId === 'notify') {
-      body.innerHTML = notifyConfigHtml(pluginId, props, required, config);
-      setupNotifyTabs();
-    } else {
-      const fields = Object.entries(props).map(([name, spec]) => inputForField(pluginId, name, Object.assign({}, spec, {required_marker: required.has(name)}), config[name])).join('');
-      body.innerHTML = `<div class="form-row">${fields}</div>`;
-    }
+    const fields = Object.entries(props).map(([name, spec]) => inputForField(pluginId, name, Object.assign({}, spec, {required_marker: required.has(name)}), config[name])).join('');
+    body.innerHTML = `<div class="form-row">${fields}</div>`;
     body.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-primary" onclick="savePluginConfig('${pluginId}')">Guardar configuración</button>`);
     body.dataset.schema = JSON.stringify(props);
   } catch (e) {
@@ -385,27 +304,6 @@ async function savePluginConfig(pluginId) {
   }
 }
 
-function notifyConnectionHtml(data) {
-  const labels = {email: 'Correo', telegram: 'Telegram', slack: 'Slack', teams: 'Teams'};
-  const details = {};
-  for (const part of String(data.detail || '').split(';')) {
-    const separator = part.indexOf(':');
-    if (separator < 0) continue;
-    const reported = part.slice(0, separator).trim();
-    const channel = Object.keys(labels).find(name => reported === name || reported.startsWith(`${name} (`));
-    if (channel) details[channel] = part.slice(separator + 1).trim();
-  }
-  const channels = (Array.isArray(data.channels) ? data.channels : Object.keys(details)).filter(name => labels[name]);
-  if (!channels.length) return '';
-  const results = channels.map(channel => {
-    const detail = details[channel];
-    const state = detail === undefined ? 'unknown' : detail.toLowerCase() === 'ok' ? 'ok' : 'fail';
-    const text = state === 'ok' ? 'Conexión verificada' : state === 'fail' ? `Falló: ${detail}` : 'Sin resultado informado';
-    return `<div class="conn-result ${state}"><span class="conn-channel-name">${labels[channel]}</span><span>${escapeHtml(text)}</span></div>`;
-  }).join('');
-  return `<div class="conn-channels" role="status">${results}</div>`;
-}
-
 async function testConnection(pluginId) {
   const box = document.getElementById(`plugin-conn-${pluginId}`);
   box.setAttribute('aria-live', 'polite');
@@ -417,13 +315,6 @@ async function testConnection(pluginId) {
       const detail = typeof data.detail === 'string' ? data.detail : `HTTP ${r.status}`;
       box.innerHTML = `<div class="conn-result fail">No se pudo probar la conexión: ${escapeHtml(detail)}</div>`;
       return;
-    }
-    if (pluginId === 'notify') {
-      const channelResults = notifyConnectionHtml(data);
-      if (channelResults) {
-        box.innerHTML = channelResults;
-        return;
-      }
     }
     // A null success means complete-looking config, not a verified connection.
     if (data.success === true) {

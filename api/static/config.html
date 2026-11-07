@@ -9,6 +9,41 @@
 <script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0F0E17':'#FFFFFE';})()</script>
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
+<style>
+.notify-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.notify-toggle{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.notify-toggle .status-on,.notify-toggle .status-off{font-size:11px;white-space:nowrap}
+#notifyConfig{margin-top:18px}
+.notify-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.conn-result{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px}
+.conn-result.ok{background:var(--color-success-50);color:var(--color-success-700)}
+.conn-result.fail{background:var(--color-error-50);color:var(--color-error-700)}
+.conn-result.unknown{background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .conn-result.ok{background:var(--color-success-50);color:var(--color-success-300)}
+[data-theme="dark"] .conn-result.fail{background:var(--color-error-50);color:var(--color-error-300)}
+[data-theme="dark"] .conn-result.unknown{background:#ffffff12;color:var(--color-gray-300)}
+.secret-hint{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
+.notify-tabs{display:flex;gap:3px;flex-wrap:wrap;padding:3px;border-radius:10px;background:var(--color-gray-50);margin-bottom:18px}
+.notify-tab{min-height:38px;padding:8px 14px;border:0;border-radius:7px;background:transparent;color:var(--color-gray-500);font-size:12px;font-weight:600;cursor:pointer}
+.notify-tab:hover{color:var(--color-soc-text)}
+.notify-tab[aria-selected="true"]{background:var(--color-gray-dark);color:var(--color-soc-text);box-shadow:var(--shadow-theme-xs)}
+.notify-tab:focus-visible{outline:2px solid var(--color-soc-focus);outline-offset:2px}
+.notify-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:18px}
+.notify-fields label{display:block;margin-bottom:6px;font-size:12px;font-weight:500;color:var(--color-gray-500)}
+.notify-fields input,.notify-fields textarea{width:100%;border:1px solid var(--color-gray-200);border-radius:8px;background:var(--color-gray-950);padding:9px 12px;font-size:13px;color:var(--color-soc-text)}
+.notify-fields input:focus,.notify-fields textarea:focus{outline:0;border-color:var(--color-soc-focus);box-shadow:var(--shadow-focus-ring)}
+.notify-fields textarea{min-height:170px;resize:vertical;line-height:1.55;font-family:var(--font-mono)}
+.notify-field-wide{grid-column:1/-1}
+.template-variables{grid-column:1/-1;padding:12px 14px;border-radius:8px;background:var(--color-gray-50)}
+.template-variables>strong{display:block;margin-bottom:8px;font-size:12px;color:var(--color-soc-text)}
+.template-variable-list{display:flex;flex-wrap:wrap;gap:6px}
+.template-variable-list code{padding:3px 6px;border-radius:5px;background:var(--color-gray-100);font-size:11px;color:var(--color-soc-text)}
+.template-variables p{margin:8px 0 0;font-size:12px;color:var(--color-gray-500)}
+.conn-channels{display:grid;gap:8px;margin-top:12px}
+.conn-channels .conn-result{margin-top:0;display:flex;gap:10px;align-items:baseline}
+.conn-channel-name{font-weight:600;white-space:nowrap}
+@media(max-width:640px){.notify-fields{grid-template-columns:1fr}.notify-field-wide{grid-column:auto}.conn-channels .conn-result{display:block}.conn-channel-name{display:block;margin-bottom:3px}}
+</style>
 </head>
 <body>
 <div class="app-shell">
@@ -36,13 +71,30 @@
 <div class="app-main">
 <div class="container">
 
+  <section class="section" aria-labelledby="notifyHeading">
+    <div class="notify-head">
+      <div>
+        <h2 id="notifyHeading">Notificaciones</h2>
+        <p>Configurá los canales y los mensajes para incidentes, aprobaciones y escalamientos.</p>
+      </div>
+      <div class="notify-toggle">
+        <span id="notifyStatus" class="status-off">Cargando…</span>
+        <label class="toggle-switch"><input type="checkbox" id="notifyEnabled" aria-label="Habilitar notificaciones" onchange="toggleNotifyEnabled(this)" disabled><span class="slider"></span></label>
+      </div>
+    </div>
+    <div id="notifyMsg"></div>
+    <div id="notifyConfig"><div class="loading">Cargando configuración...</div></div>
+    <div class="notify-actions"><button type="button" class="btn btn-secondary" onclick="testNotifyConnection()">Probar conexión</button></div>
+    <div id="notifyConn" aria-live="polite"></div>
+  </section>
+
   <div class="section">
     <h2>Configuración de despliegue</h2>
     <p>
       Pares clave/valor genéricos de este despliegue (<code>GET /config</code> /
       <code>POST /config/&lbrace;key&rbrace;</code>). El valor siempre es un objeto JSON.
-      La configuración de plugins (credenciales, habilitar/deshabilitar) se administra
-      en <a href="/static/marketplace.html">Marketplace</a>, no acá.
+      Las integraciones externas se administran en <a href="/static/marketplace.html">Marketplace</a>;
+      las notificaciones se configuran en esta página.
     </p>
     <div id="configMsg"></div>
     <table class="keys-table">
@@ -155,6 +207,224 @@ async function saveConfigKey() {
   }
 }
 
+const NOTIFY_TEMPLATE_VARIABLES = [
+  'incident_id', 'title', 'priority_label', 'category', 'risk_score', 'narrative',
+  'source_ip', 'user', 'agent_name', 'rule_id', 'mitre', 'actions', 'pending_count',
+  'incident_url',
+];
+
+function setNotifyState(enabled) {
+  const checkbox = document.getElementById('notifyEnabled');
+  const status = document.getElementById('notifyStatus');
+  checkbox.disabled = false;
+  checkbox.checked = enabled;
+  checkbox.setAttribute('aria-label', enabled ? 'Deshabilitar notificaciones' : 'Habilitar notificaciones');
+  status.className = enabled ? 'status-on' : 'status-off';
+  status.textContent = enabled ? 'Habilitado' : 'Deshabilitado';
+}
+
+async function loadNotifyState() {
+  try {
+    const r = await fetch('/plugins');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const plugin = (await r.json()).find(p => p.id === 'notify');
+    if (!plugin) throw new Error('plugin no registrado');
+    setNotifyState(plugin.enabled);
+  } catch (e) {
+    showMsg('notifyMsg', `No se pudo cargar el estado de notificaciones: ${e.message}`, true);
+  }
+}
+
+async function toggleNotifyEnabled(checkbox) {
+  const wantEnabled = checkbox.checked;
+  checkbox.disabled = true;
+  try {
+    const r = await fetch(`/plugins/notify/${wantEnabled ? 'enable' : 'disable'}`, {method: 'POST'});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || data.error || `HTTP ${r.status}`);
+    setNotifyState(wantEnabled);
+    showMsg('notifyMsg', `Notificaciones ${wantEnabled ? 'habilitadas' : 'deshabilitadas'}`, false);
+  } catch (e) {
+    setNotifyState(!wantEnabled);
+    showMsg('notifyMsg', `No se pudo cambiar el estado: ${e.message}`, true);
+  }
+}
+
+function notifyInputForField(name, spec, currentValue) {
+  const label = escapeHtml(spec.description || name);
+  const req = spec.required_marker ? ' *' : '';
+  const id = `cfg-notify-${name}`;
+  const wide = spec.format === 'multiline' || name === 'panel_url' ? ' class="notify-field-wide"' : '';
+  if (spec.secret === true) {
+    const hint = currentValue ? 'configurado — dejar vacío para mantener el valor actual' : 'sin configurar';
+    return `<div${wide}><label for="${id}">${escapeHtml(name)}${req}</label><input type="password" id="${id}" placeholder="vacío = mantener la actual" autocomplete="off"><div class="secret-hint">${label} (${escapeHtml(hint)})</div></div>`;
+  }
+  if (spec.type === 'boolean') {
+    return `<div${wide}><label for="${id}">${escapeHtml(name)}${req}</label><label class="toggle-switch"><input type="checkbox" id="${id}" ${currentValue ? 'checked' : ''}><span class="slider"></span></label><div class="secret-hint">${label}</div></div>`;
+  }
+  const val = currentValue === undefined || currentValue === null ? '' : String(currentValue);
+  if (spec.type === 'integer' || spec.type === 'number') {
+    return `<div${wide}><label for="${id}">${escapeHtml(name)}${req}</label><input type="number" id="${id}" value="${escapeHtml(val)}"><div class="secret-hint">${label}</div></div>`;
+  }
+  if (spec.format === 'multiline') {
+    return `<div${wide}><label for="${id}">${escapeHtml(name)}${req}</label><textarea id="${id}">${escapeHtml(val)}</textarea><div class="secret-hint">${label}</div></div>`;
+  }
+  return `<div${wide}><label for="${id}">${escapeHtml(name)}${req}</label><input type="text" id="${id}" value="${escapeHtml(val)}"><div class="secret-hint">${label}</div></div>`;
+}
+
+function setupNotifyTabs() {
+  const tabs = [...document.querySelectorAll('.notify-tab')];
+  function activate(tab, focus = false) {
+    for (const item of tabs) {
+      const selected = item === tab;
+      item.setAttribute('aria-selected', String(selected));
+      item.tabIndex = selected ? 0 : -1;
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+    }
+    if (focus) tab.focus();
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => activate(tab));
+    tab.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      let next = index;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = tabs.length - 1;
+      activate(tabs[next], true);
+    });
+  });
+}
+
+function notifyConfigHtml(props, required, config) {
+  const names = Object.keys(props);
+  const groups = [
+    {key: 'email', label: 'Correo', fields: names.filter(name => name.startsWith('smtp_') || ['email_to', 'email_escalation_to'].includes(name))},
+    {key: 'telegram', label: 'Telegram', fields: names.filter(name => name.startsWith('telegram_'))},
+    {key: 'slack', label: 'Slack', fields: names.filter(name => name.startsWith('slack_'))},
+    {key: 'teams', label: 'Teams', fields: names.filter(name => name.startsWith('teams_'))},
+    {key: 'messages', label: 'Mensajes', fields: names.filter(name => name.startsWith('template_') || name === 'panel_url')},
+  ].filter(group => group.fields.length);
+  const tabs = groups.map((group, index) => `<button type="button" class="notify-tab" id="notify-tab-${group.key}" role="tab" aria-selected="${index === 0}" aria-controls="notify-panel-${group.key}" tabindex="${index === 0 ? 0 : -1}">${group.label}</button>`).join('');
+  const variables = NOTIFY_TEMPLATE_VARIABLES.map(name => `<code>{${name}}</code>`).join('');
+  const panels = groups.map((group, index) => {
+    const fields = group.fields.map(name => notifyInputForField(name, Object.assign({}, props[name], {required_marker: required.has(name)}), config[name])).join('');
+    const help = group.key === 'messages' ? `<div class="template-variables"><strong>Variables disponibles</strong><div class="template-variable-list">${variables}</div><p>Se reemplazan con los datos del incidente al enviar cada mensaje.</p></div>` : '';
+    return `<div class="notify-fields" id="notify-panel-${group.key}" role="tabpanel" aria-labelledby="notify-tab-${group.key}" ${index === 0 ? '' : 'hidden'}>${fields}${help}</div>`;
+  }).join('');
+  return `<div class="notify-tabs" role="tablist" aria-label="Configuración de notificaciones">${tabs}</div>${panels}`;
+}
+
+async function loadNotifyConfig() {
+  const body = document.getElementById('notifyConfig');
+  try {
+    const r = await fetch('/plugins/notify/config');
+    if (!r.ok) {
+      body.innerHTML = `<div class="error">Error cargando configuración (HTTP ${r.status})</div>`;
+      return;
+    }
+    const data = await r.json();
+    const schema = data.config_schema || {};
+    const props = schema.properties || {};
+    body.innerHTML = notifyConfigHtml(props, new Set(schema.required || []), data.config || {});
+    body.insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-primary" onclick="saveNotifyConfig()">Guardar configuración</button>');
+    body.dataset.schema = JSON.stringify(props);
+    setupNotifyTabs();
+  } catch (e) {
+    body.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function saveNotifyConfig() {
+  const body = document.getElementById('notifyConfig');
+  const props = JSON.parse(body.dataset.schema || '{}');
+  const payload = {};
+  for (const [name, spec] of Object.entries(props)) {
+    const el = document.getElementById(`cfg-notify-${name}`);
+    if (!el) continue;
+    if (spec.secret === true) {
+      if (el.value !== '') payload[name] = el.value;
+    } else if (spec.type === 'boolean') {
+      payload[name] = el.checked;
+    } else if (spec.type === 'integer' || spec.type === 'number') {
+      if (el.value === '') continue;
+      payload[name] = spec.type === 'integer' ? parseInt(el.value, 10) : parseFloat(el.value);
+    } else {
+      payload[name] = el.value;
+    }
+  }
+  try {
+    const r = await fetch('/plugins/notify/config', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    if (r.ok) {
+      showMsg('notifyMsg', 'Configuración de notificaciones guardada', false);
+      loadNotifyConfig();
+    } else {
+      const err = await r.json().catch(() => ({}));
+      showMsg('notifyMsg', err.detail || `Error guardando configuración (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    showMsg('notifyMsg', `Error de conexión: ${e.message}`, true);
+  }
+}
+
+function notifyConnectionHtml(data) {
+  const labels = {email: 'Correo', telegram: 'Telegram', slack: 'Slack', teams: 'Teams'};
+  const details = {};
+  for (const part of String(data.detail || '').split(';')) {
+    const separator = part.indexOf(':');
+    if (separator < 0) continue;
+    const reported = part.slice(0, separator).trim();
+    const channel = Object.keys(labels).find(name => reported === name || reported.startsWith(`${name} (`));
+    if (channel) details[channel] = part.slice(separator + 1).trim();
+  }
+  const channels = (Array.isArray(data.channels) ? data.channels : Object.keys(details)).filter(name => labels[name]);
+  if (!channels.length) return '';
+  return `<div class="conn-channels" role="status">${channels.map(channel => {
+    const detail = details[channel];
+    const state = detail === undefined ? 'unknown' : detail.toLowerCase() === 'ok' ? 'ok' : 'fail';
+    const text = state === 'ok' ? 'Conexión verificada' : state === 'fail' ? `Falló: ${detail}` : 'Sin resultado informado';
+    return `<div class="conn-result ${state}"><span class="conn-channel-name">${labels[channel]}</span><span>${escapeHtml(text)}</span></div>`;
+  }).join('')}</div>`;
+}
+
+async function testNotifyConnection() {
+  const box = document.getElementById('notifyConn');
+  const button = document.querySelector('.notify-actions button');
+  button.disabled = true;
+  box.innerHTML = '<div class="conn-result unknown">Probando…</div>';
+  try {
+    const r = await fetch('/plugins/notify/test-connection', {method: 'POST'});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const detail = typeof data.detail === 'string' ? data.detail : `HTTP ${r.status}`;
+      box.innerHTML = `<div class="conn-result fail">No se pudo probar la conexión: ${escapeHtml(detail)}</div>`;
+      return;
+    }
+    const channelResults = notifyConnectionHtml(data);
+    if (channelResults) {
+      box.innerHTML = channelResults;
+    } else if (data.success === true) {
+      box.innerHTML = `<div class="conn-result ok">Conexión verificada${data.detail ? ': ' + escapeHtml(data.detail) : ''}</div>`;
+    } else if (data.success === false) {
+      box.innerHTML = `<div class="conn-result fail">Falló${data.detail ? ': ' + escapeHtml(data.detail) : ''}</div>`;
+    } else {
+      box.innerHTML = `<div class="conn-result unknown">No verificado${data.detail ? ': ' + escapeHtml(data.detail) : ' — no se ejecutó una prueba real de conectividad'}</div>`;
+    }
+  } catch (e) {
+    box.innerHTML = `<div class="conn-result fail">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+loadNotifyState();
+loadNotifyConfig();
 loadConfig();
 </script>
 </body>
