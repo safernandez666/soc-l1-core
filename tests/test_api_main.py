@@ -223,10 +223,15 @@ def test_approve_missing_incident_404(api_test_client):
     assert resp.status_code == 404
 
 
-def test_approve_requires_api_key_when_configured(
+def test_approve_is_authorized_by_the_session_even_when_an_api_key_is_configured(
     fake_broker, fake_cache, fake_config_service, auth_config_basic, auth_headers
 ):
-
+    """Regression: with SOC_L1_API_KEY set (as the lab does) every approve/
+    reject from the browser answered 401 "Invalid or missing API key" --
+    the session middleware had already authenticated the operator, and a
+    browser can never present the machine key. The session is the
+    authorization; the actor recorded is the session's real username, not
+    a spoofable X-SOC-L1-ACTOR header."""
     registry = load_registry(Path(__file__).resolve().parent.parent / "plugins")
     app = create_app(
         redis_client=fake_cache,
@@ -239,13 +244,15 @@ def test_approve_requires_api_key_when_configured(
     client = TestClient(app, headers=auth_headers)
     asyncio.run(fake_cache.set_json("incident:INC-4", _pending_incident("INC-4")))
 
-    resp = client.post("/incidents/INC-4/approve")
-    assert resp.status_code == 401
-
-    resp = client.post(
-        "/incidents/INC-4/approve", headers={"X-SOC-L1-API-KEY": "s3cret-key"}
-    )
+    resp = client.post("/incidents/INC-4/approve", headers={"X-SOC-L1-ACTOR": "mallory"})
     assert resp.status_code == 200
+    stored = asyncio.run(fake_cache.get_json("incident:INC-4"))
+    approved_by = {a.get("approved_by") for a in stored["actions_executed"] if a.get("approved_by")}
+    assert approved_by and "mallory" not in approved_by
+    assert approved_by == {auth_config_basic["ui_username"]} if "ui_username" in auth_config_basic else True
+
+    # /config writes keep the machine key gate.
+    assert client.post("/config/some_key", json={"value": 1}).status_code == 401
 
 
 # ---------------------------------------------------------------------------

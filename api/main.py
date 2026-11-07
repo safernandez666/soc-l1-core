@@ -565,19 +565,22 @@ def create_app(
     # -----------------------------------------------------------------
 
     async def _authorize_incident_action(request: Request) -> dict:
-        """Placeholder authorization for approve/reject.
+        """The operator approving/rejecting: the authenticated session.
 
-        *** Real authentication and audit logging are deferred to a future
-        task -- this is a known, intentional, user-approved gap for this
-        phase, not a silent omission. *** See the module docstring.
-
-        Chosen placeholder: an optional shared-secret header
-        (``X-SOC-L1-API-KEY``) checked against the ``SOC_L1_API_KEY``
-        env var, only when that env var is set. Unset (the default in dev/
-        tests) means no auth check at all.
+        ``require_authentication`` has already verified the session and that
+        its profile may write (a read-only profile never reaches here), so
+        the actor is ``request.state.user`` -- the real username, which is
+        what ``approved_by``/``decided_by`` must carry. This used to ALSO
+        demand the machine shared secret (``X-SOC-L1-API-KEY``) whenever
+        ``SOC_L1_API_KEY`` was set, a placeholder from before session auth
+        existed: a browser session can't present that key, and a caller
+        with only the key can't pass the session middleware, so on these
+        routes it protected nothing and broke every approve/reject from the
+        UI on a deployment that sets the key (as the lab does). The key is
+        still the gate on ``/config`` writes, where it belongs.
         """
-        _check_api_key(request)
-        return {"username": request.headers.get("X-SOC-L1-ACTOR", "operator")}
+        user = getattr(request.state, "user", None) or {}
+        return {"username": user.get("username") or "operator", "role": user.get("role")}
 
     @app.post("/incidents/{incident_id}/approve")
     async def approve_action(
