@@ -179,11 +179,24 @@ async def test_basic_rejects_a_wrong_password_and_a_wrong_user():
         assert exc.value.headers["WWW-Authenticate"] == "Basic"
 
 
-async def test_basic_with_no_credentials_asks_the_browser_to_prompt():
+async def test_basic_with_no_credentials_challenges_a_machine_client():
     with pytest.raises(HTTPException) as exc:
         await _basic_mgr().authenticate(_Req({}))
     assert exc.value.status_code == 401
     assert exc.value.headers["WWW-Authenticate"] == "Basic"
+
+
+async def test_basic_never_challenges_a_browser():
+    """A 401 + Basic challenge on a fetch() opens the browser's native
+    credentials dialog on top of the product's login page. Browsers announce
+    themselves with Sec-Fetch-Mode on every request; they get a bare 401."""
+    mgr = _basic_mgr()
+    browser = {"sec-fetch-mode": "cors"}
+    for headers in (browser, {**browser, **_basic_header("operator", "nope")}):
+        with pytest.raises(HTTPException) as exc:
+            await mgr.authenticate(_Req({}, headers))
+        assert exc.value.status_code == 401
+        assert "WWW-Authenticate" not in (exc.value.headers or {})
 
 
 async def test_basic_accepts_its_own_session_cookie():

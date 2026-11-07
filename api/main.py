@@ -93,6 +93,7 @@ from core.auth import (
     config_from_env,
     deny_message,
     is_allowed,
+    is_browser_request,
     normalize_role,
 )
 from core.cache import RedisClient
@@ -254,8 +255,10 @@ def create_app(
           operator looking for a wrong password that does not exist.
         - a browser navigation: redirect to the login page, never open the
           native HTTP Basic prompt.
-        - an API request: preserve the 401 and the Basic challenge for machine
-          clients in basic mode.
+        - a browser ``fetch()``: a plain 401 JSON, WITHOUT the Basic challenge
+          (the page handles it; the challenge would open the native prompt).
+        - a machine client: preserve the 401 and the Basic challenge in basic
+          mode, for clients that wait for it before sending credentials.
         """
         if exc.status_code == 503:
             return JSONResponse({"detail": exc.detail}, status_code=503)
@@ -263,7 +266,9 @@ def create_app(
         if wants_html:
             return RedirectResponse(url=LOGIN_PAGE, status_code=302)
         headers = dict(exc.headers or {})
-        if _auth().mode == MODE_BASIC and exc.status_code == 401:
+        if is_browser_request(request):
+            headers.pop("WWW-Authenticate", None)
+        elif _auth().mode == MODE_BASIC and exc.status_code == 401:
             headers.setdefault("WWW-Authenticate", "Basic")
         return JSONResponse(
             {"detail": exc.detail or "Authentication required"},

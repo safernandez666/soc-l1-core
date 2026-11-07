@@ -136,6 +136,22 @@ def test_a_browser_navigation_redirects_to_login_without_the_native_prompt(
     assert "WWW-Authenticate" not in resp.headers
 
 
+@pytest.mark.parametrize("path", ("/dashboard/kpis", "/auth/me"))
+def test_a_browser_fetch_gets_a_bare_401_without_the_native_prompt(
+    unauthenticated_test_client: TestClient, path: str
+) -> None:
+    """Regression: after 'Cerrar sesión', a tab still polling the API (or
+    sidebar.js asking /auth/me) got 401 + WWW-Authenticate: Basic and Chrome
+    opened its native credentials dialog over the login page. A browser
+    fetch() is identified by Sec-Fetch-Mode and gets the 401 with no
+    challenge; the page decides what to do with it."""
+    resp = unauthenticated_test_client.get(
+        path, headers={"Sec-Fetch-Mode": "cors", "Accept": "application/json"}, follow_redirects=False
+    )
+    assert resp.status_code == 401, path
+    assert "WWW-Authenticate" not in resp.headers, path
+
+
 # ---------------------------------------------------------------------------
 # ...and lets exactly the login flow through
 # ---------------------------------------------------------------------------

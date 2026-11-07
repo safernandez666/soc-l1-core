@@ -61,6 +61,27 @@ from fastapi.security import HTTPBasic
 logger = structlog.get_logger()
 security = HTTPBasic(auto_error=False)
 
+
+def is_browser_request(request: Request) -> bool:
+    """Whether *request* comes from a web browser (a navigation or a ``fetch``).
+
+    Every current browser sends ``Sec-Fetch-Mode`` on every request it makes;
+    curl, python-requests and other machine clients do not.
+    """
+    return "sec-fetch-mode" in request.headers
+
+
+def basic_challenge(request: Request) -> dict[str, str]:
+    """The ``WWW-Authenticate: Basic`` challenge for a 401 -- or nothing when
+    the client is a browser.
+
+    A browser that receives that header on a ``fetch()`` opens its native
+    credentials dialog on top of the product's own login page (and keeps
+    doing so from any tab still polling after a logout). The challenge only
+    helps machine clients that wait for it, so only they get it.
+    """
+    return {} if is_browser_request(request) else {"WWW-Authenticate": "Basic"}
+
 SESSION_COOKIE = "soc_session"
 OAUTH_STATE_COOKIE = "soc_oauth_state"
 
@@ -602,13 +623,13 @@ class AuthManager:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Authentication required",
-                headers={"WWW-Authenticate": "Basic"},
+                headers=basic_challenge(request),
             )
         if not self._basic_matches(credentials.username, credentials.password):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid credentials",
-                headers={"WWW-Authenticate": "Basic"},
+                headers=basic_challenge(request),
             )
         # The single-operator deployment: that operator IS the administrator.
         return {"username": credentials.username, "name": "", "role": ROLE_ADMIN}
