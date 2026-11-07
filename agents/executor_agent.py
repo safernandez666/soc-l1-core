@@ -241,6 +241,53 @@ class ExecutorAgent(BaseAgent):
             params["target"] = action_spec["target"]
         return params
 
+    @staticmethod
+    def _incident_context(incident: Optional[dict]) -> dict:
+        """A bounded, read-only view of the incident for the plugin.
+
+        A containment plugin only needs its ``params`` (the ip, the account);
+        a notification plugin needs to SAY something about the incident --
+        title, priority, narrative, what is waiting for approval. This is
+        that something: plain values copied out of the incident dict (the
+        freshly-read one in whole-incident mode; the raw payload in
+        single-action mode, which may carry none of these -- every field is
+        then ``None``/empty). Nothing here is a live reference the plugin
+        could mutate, and no credentials or enrichment payloads travel.
+        """
+        src = incident or {}
+        plan = src.get("response_plan") or {}
+        plan_actions = plan.get("actions") if isinstance(plan, dict) else None
+        executed = src.get("actions_executed") or []
+        return {
+            "id": src.get("id"),
+            "title": src.get("title"),
+            "priority": src.get("priority"),
+            "category": src.get("category"),
+            "status": src.get("status"),
+            "risk_score": src.get("risk_score"),
+            "narrative": src.get("narrative"),
+            "created_at": src.get("created_at"),
+            "source_ip": src.get("source_ip"),
+            "user": src.get("user"),
+            "actor": src.get("actor"),
+            "agent_name": src.get("agent_name"),
+            "rule_id": src.get("rule_id"),
+            "mitre_techniques": list(src.get("mitre_techniques") or []),
+            "actions": [
+                {
+                    "action_type": a.get("action_type"),
+                    "target": a.get("target"),
+                    "automated": bool(a.get("automated", False)),
+                    "approval_required": bool(a.get("approval_required", True)),
+                }
+                for a in (plan_actions or [])
+                if isinstance(a, dict)
+            ],
+            "pending_approval": sum(
+                1 for e in executed if isinstance(e, dict) and e.get("status") == "pending_approval"
+            ),
+        }
+
     def _entry_status(self, result: dict) -> str:
         """``ExecutedAction.status`` for a plugin *result* (C4).
 
@@ -424,7 +471,11 @@ class ExecutorAgent(BaseAgent):
                 "result_message": reason,
             }
 
-        action_dict = {"action_type": action_type, "params": params}
+        action_dict = {
+            "action_type": action_type,
+            "params": params,
+            "incident": self._incident_context(incident),
+        }
 
         try:
             result = await plugin_action.execute(action_dict, dry_run=self.dry_run)

@@ -64,12 +64,16 @@ class EnricherPlugin(Protocol):
 class ActionPlugin(Protocol):
     """A plugin that executes (or, when ``dry_run``, simulates) a response action.
 
-    ``action`` is ``{"action_type": "<ActionType value>", "params": {...}}``
-    -- a flattened :class:`~core.models.ResponseAction`. The returned dict
-    is the plugin's native result envelope and MUST carry a ``status`` of
-    ``"simulated"`` (dry run), ``"executed"`` or ``"failed"``;
-    ``agents/executor_agent.py`` normalizes the rest and maps it onto an
-    :class:`~core.models.ExecutedAction` entry.
+    ``action`` is ``{"action_type": "<ActionType value>", "params": {...},
+    "incident": {...}}`` -- a flattened :class:`~core.models.ResponseAction`
+    plus a bounded read-only summary of the incident it belongs to (id,
+    title, priority, narrative, planned actions, how many await approval;
+    see ``ExecutorAgent._incident_context``). Containment plugins ignore
+    ``incident``; a notification plugin is what it exists for. The returned
+    dict is the plugin's native result envelope and MUST carry a
+    ``status`` of ``"simulated"`` (dry run), ``"executed"`` or
+    ``"failed"``; ``agents/executor_agent.py`` normalizes the rest and maps
+    it onto an :class:`~core.models.ExecutedAction` entry.
     """
 
     async def execute(self, action: dict, dry_run: bool) -> dict: ...

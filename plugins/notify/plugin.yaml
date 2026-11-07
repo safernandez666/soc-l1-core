@@ -1,0 +1,157 @@
+# Notifications plugin manifest -- action roles ``notify`` and ``escalate``.
+#
+# Sends every planned notification through each CONFIGURED channel: email
+# (SMTP), Telegram (bot), Slack and Microsoft Teams (incoming webhooks).
+# A channel with no credentials is simply not used; with no channel at all
+# the action fails honestly ("nobody was notified") instead of pretending.
+#
+# The three message templates below are the "mensajes prearmados": they are
+# ordinary config fields, so the marketplace form shows and edits them, the
+# operator's version is stored like any other override, and the plugin
+# falls back to these defaults. Placeholders in braces are replaced per
+# incident (see plugins/notify/action.py's PLACEHOLDERS); an unknown
+# placeholder is left as written. The same body feeds every channel --
+# email wraps it in an HTML layout, Slack/Teams in a card, Telegram in
+# Markdown -- so one edit changes the message everywhere.
+#
+# `mitre_techniques` is empty: notifying adds no detection coverage.
+#
+# `env` on a property: the environment variable that pre-fills the field
+# when no operator override is stored -- see api/plugin_state.py.
+id: notify
+type:
+  - action
+label: "Notificaciones"
+action_types:
+  - notify
+  - escalate
+mitre_techniques: []
+config_schema:
+  type: object
+  properties:
+    panel_url:
+      env: API_PUBLIC_URL
+      type: string
+      description: "Dirección pública del panel, para los enlaces al incidente (ej. https://soc.empresa.com)."
+      default: ""
+    smtp_host:
+      env: SMTP_HOST
+      type: string
+      description: "Servidor SMTP. Vacío = no se envía correo."
+      default: ""
+    smtp_port:
+      env: SMTP_PORT
+      type: integer
+      description: "Puerto SMTP (587 STARTTLS, 465 SSL, 25 sin cifrado)."
+      default: 587
+    smtp_security:
+      env: SMTP_SECURITY
+      type: string
+      description: "starttls, ssl o none."
+      default: "starttls"
+    smtp_user:
+      env: SMTP_USER
+      type: string
+      description: "Usuario SMTP (vacío = sin autenticación)."
+      default: ""
+    smtp_password:
+      env: SMTP_PASSWORD
+      type: string
+      description: "Contraseña SMTP."
+      secret: true
+      default: ""
+    smtp_from:
+      env: SMTP_FROM
+      type: string
+      description: "Remitente, ej. soc-l1@empresa.com."
+      default: ""
+    email_to:
+      env: NOTIFY_EMAIL_TO
+      type: string
+      description: "Destinatarios de incidentes y aprobaciones, separados por coma."
+      default: ""
+    email_escalation_to:
+      env: NOTIFY_ESCALATION_EMAIL_TO
+      type: string
+      description: "Destinatarios de escalamientos (vacío = los mismos de arriba)."
+      default: ""
+    telegram_bot_token:
+      env: TELEGRAM_BOT_TOKEN
+      type: string
+      description: "Token del bot de Telegram (BotFather). Vacío = canal apagado."
+      secret: true
+      default: ""
+    telegram_chat_id:
+      env: TELEGRAM_CHAT_ID
+      type: string
+      description: "Chat o grupo de Telegram donde publicar."
+      default: ""
+    slack_webhook_url:
+      env: SLACK_WEBHOOK_URL
+      type: string
+      description: "Incoming webhook de Slack. Vacío = canal apagado."
+      secret: true
+      default: ""
+    teams_webhook_url:
+      env: TEAMS_WEBHOOK_URL
+      type: string
+      description: "Incoming webhook de Microsoft Teams (Workflows o conector). Vacío = canal apagado."
+      secret: true
+      default: ""
+    template_incident_subject:
+      type: string
+      description: "Asunto para un incidente nuevo."
+      default: "[SOC L1] {priority_label}: {title} ({incident_id})"
+    template_incident_body:
+      type: string
+      format: multiline
+      description: "Cuerpo para un incidente nuevo."
+      default: |
+        Nuevo incidente {incident_id} — prioridad {priority_label} ({category}).
+        Origen: {source_ip} · Usuario: {user} · Equipo: {agent_name} · Regla: {rule_id}
+        Riesgo: {risk_score}/100 · MITRE: {mitre}
+
+        {narrative}
+
+        Plan de respuesta:
+        {actions}
+
+        Ver el incidente: {incident_url}
+    template_approval_subject:
+      type: string
+      description: "Asunto cuando hay acciones que esperan aprobación."
+      default: "[SOC L1] Requiere tu aprobación: {title} ({incident_id})"
+    template_approval_body:
+      type: string
+      format: multiline
+      description: "Cuerpo cuando hay acciones que esperan aprobación."
+      default: |
+        El incidente {incident_id} ({priority_label}, {category}) tiene {pending_count} acción(es) esperando tu decisión.
+        Origen: {source_ip} · Usuario: {user} · Equipo: {agent_name}
+        Riesgo: {risk_score}/100 · MITRE: {mitre}
+
+        {narrative}
+
+        Acciones propuestas:
+        {actions}
+
+        Aprobar o rechazar: {incident_url}
+    template_escalation_subject:
+      type: string
+      description: "Asunto de un escalamiento."
+      default: "[SOC L1] ESCALADO ({priority_label}): {title} ({incident_id})"
+    template_escalation_body:
+      type: string
+      format: multiline
+      description: "Cuerpo de un escalamiento."
+      default: |
+        El incidente {incident_id} fue escalado por el pipeline ({priority_label}, {category}).
+        Origen: {source_ip} · Usuario: {user} · Equipo: {agent_name} · Riesgo: {risk_score}/100
+
+        {narrative}
+
+        Estado de las acciones:
+        {actions}
+
+        Ver el incidente: {incident_url}
+  required: []

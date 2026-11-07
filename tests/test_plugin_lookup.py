@@ -29,9 +29,11 @@ def test_map_is_built_from_the_real_plugin_manifests(fake_registry_with_wazuh_an
     assert mapping[ActionType.ISOLATE_HOST.value] == "wazuh"
     assert mapping[ActionType.DISABLE_USER.value] == "ad"
     assert mapping[ActionType.RESET_PASSWORD.value] == "ad"
+    # notify/escalate are now backed by the notifications plugin.
+    assert mapping[ActionType.NOTIFY.value] == "notify"
+    assert mapping[ActionType.ESCALATE.value] == "notify"
     # Action types no installed plugin declares stay unmapped -- the planner
     # then emits provider_id=None, which the executor reports honestly.
-    assert ActionType.NOTIFY.value not in mapping
     assert ActionType.QUARANTINE_FILE.value not in mapping
 
 

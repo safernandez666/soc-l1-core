@@ -372,3 +372,38 @@ async def test_whole_incident_mode_falls_back_to_the_payload_when_redis_is_empty
         }],
     })
     assert result["actions_executed"][0]["status"] == "simulated"
+
+
+@pytest.mark.asyncio
+async def test_plugins_receive_a_bounded_incident_context(fake_broker, fake_cache, make_loaded_plugin):
+    """Every dispatch hands the plugin an ``incident`` summary next to
+    ``action_type``/``params`` (plugins/base.py): title, priority, planned
+    actions and how many await approval -- what a notification needs --
+    and nothing else (no enrichment payloads, no credentials)."""
+    registry = {"pager": make_loaded_plugin("pager", types=["action"], action_types=["notify"])}
+    agent = ExecutorAgent(broker=fake_broker, cache=fake_cache, registry=registry, dry_run=True)
+    incident = {
+        "id": "INC-CTX-1", "title": "Something", "priority": "high", "category": "intrusion",
+        "status": "in_progress", "risk_score": 80, "narrative": "narrative text",
+        "enrichment": {"secret": "must-not-travel"},
+        "response_plan": {"actions": [
+            {"action_type": "notify", "target": "soc@x", "automated": True, "approval_required": False},
+            {"action_type": "block_ip", "target": "1.2.3.4", "automated": False, "approval_required": True},
+        ]},
+        "actions_executed": [
+            {"action": {"provider_id": "pager", "action_type": "notify", "target": "soc@x"}, "status": "approved"},
+            {"action": {"provider_id": "wazuh", "action_type": "block_ip", "target": "1.2.3.4"}, "status": "pending_approval"},
+        ],
+    }
+    await fake_cache.set_json("incident:INC-CTX-1", incident)
+    await agent.process(incident)
+
+    calls = registry["pager"].module.action.calls
+    assert len(calls) == 1
+    action_dict, dry_run = calls[0]
+    assert action_dict["action_type"] == "notify"
+    ctx = action_dict["incident"]
+    assert ctx["id"] == "INC-CTX-1" and ctx["priority"] == "high" and ctx["narrative"] == "narrative text"
+    assert ctx["pending_approval"] == 1
+    assert [a["action_type"] for a in ctx["actions"]] == ["notify", "block_ip"]
+    assert "enrichment" not in ctx
