@@ -390,12 +390,20 @@ class LdapDirectory:
         attributes, or ``None`` when it does not exist."""
         from ldap3.utils.conv import escape_filter_chars
 
+        # The configured attribute first, but an operator may type either
+        # form (jperez / jperez@empresa.local) -- and built-in accounts such
+        # as Administrator often carry no userPrincipalName at all -- so the
+        # lookup accepts sAMAccountName or UPN, plus the local part of a UPN.
         attr = self.cfg.get("ldap_user_attribute") or "sAMAccountName"
+        safe = escape_filter_chars(username)
+        alternatives = [f"({attr}={safe})", f"(sAMAccountName={safe})", f"(userPrincipalName={safe})"]
+        if "@" in username:
+            alternatives.append(f"(sAMAccountName={escape_filter_chars(username.split('@', 1)[0])})")
         conn = self._connect(self.cfg["ldap_bind_dn"], self.cfg.get("ldap_bind_password") or "")
         try:
             conn.search(
                 self.cfg["ldap_base_dn"],
-                f"(&(objectClass=user)({attr}={escape_filter_chars(username)}))",
+                f"(&(objectClass=user)(|{''.join(alternatives)}))",
                 attributes=["distinguishedName", "displayName", "userPrincipalName", "sAMAccountName", "memberOf"],
             )
             if not conn.entries:
