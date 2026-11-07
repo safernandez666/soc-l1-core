@@ -207,7 +207,7 @@ su separación física del contenido.
   descripción, tipos, configuración, prueba y switch de habilitación.
 - La grilla usa tres columnas en desktop amplio, dos en espacios intermedios y
   una en mobile. Configurar expande la tarjeta para dar espacio al formulario.
-- Los logos de Wazuh, Microsoft, Fortinet, Telegram, Slack y Teams se sirven
+- Los logos de Wazuh, Entra ID, Fortinet, Telegram, Slack y Teams se sirven
   desde `api/static/assets/integrations/`; correo usa un ícono propio porque el
   plugin es SMTP genérico, no Gmail. No se agregan integraciones ni menús falsos.
 

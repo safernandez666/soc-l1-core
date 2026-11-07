@@ -120,9 +120,9 @@ function showMsg(id, text, isError) {
 let _plugins = [];
 
 const PLUGIN_PRESENTATION = {
-  ad: {logo: 'microsoft', wide: true, description: 'Enriquece identidades y administra cuentas de Active Directory o LDAP.'},
-  fortinet: {logo: 'fortinet', description: 'Ejecuta bloqueos de IP con vencimiento automático en FortiGate.'},
-  wazuh: {logo: 'wazuh', wide: true, tile: true, description: 'Ingresa alertas, enriquece actividad y ejecuta respuestas en tus equipos.'},
+  ad: {logo: 'entra-id.png', description: 'Enriquece identidades y administra cuentas de Active Directory o LDAP.'},
+  fortinet: {logo: 'fortinet.svg', description: 'Ejecuta bloqueos de IP con vencimiento automático en FortiGate.'},
+  wazuh: {logo: 'wazuh.svg', wide: true, tile: true, description: 'Ingresa alertas, enriquece actividad y ejecuta respuestas en tus equipos.'},
   notify: {description: 'Envía incidentes, aprobaciones y escalamientos por correo, Telegram, Slack o Teams.'},
 };
 
@@ -132,7 +132,7 @@ function integrationLogos(p) {
     return `<div class="plugin-logos plugin-channel-logos" role="img" aria-label="Correo, Telegram, Slack y Microsoft Teams">${channels.map(([name, label]) => `<img class="plugin-logo" src="/static/assets/integrations/${name}.svg" alt="${label}">`).join('')}</div>`;
   }
   const meta = PLUGIN_PRESENTATION[p.id] || {};
-  const source = meta.logo ? `/static/assets/integrations/${meta.logo}.svg` : '/static/assets/soar-shield.svg';
+  const source = meta.logo ? `/static/assets/integrations/${meta.logo}` : '/static/assets/soar-shield.svg';
   return `<div class="plugin-logos"><img class="plugin-logo${meta.wide ? ' plugin-logo-wide' : ''}${meta.tile ? ' plugin-logo-tile' : ''}" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"></div>`;
 }
 

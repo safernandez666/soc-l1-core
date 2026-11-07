@@ -35,8 +35,8 @@ def test_marketplace_uses_integration_cards_with_local_logos(api_test_client: Te
     assert "grid-template-columns:repeat(3" in text
     assert "plugin-card.expanded" in text
     assert "/static/assets/integrations/" in text
-    for logo in ("wazuh", "microsoft", "fortinet", "email", "telegram", "slack", "microsoftteams"):
-        path = f"/static/assets/integrations/{logo}.svg"
+    for logo in ("wazuh.svg", "entra-id.png", "fortinet.svg", "email.svg", "telegram.svg", "slack.svg", "microsoftteams.svg"):
+        path = f"/static/assets/integrations/{logo}"
         assert api_test_client.get(path).status_code == 200, logo
 
 
