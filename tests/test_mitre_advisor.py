@@ -83,6 +83,8 @@ def test_llm_mode_ranks_with_rationale_and_drops_invented_techniques(
             "recommendations": [
                 {"technique_id": "T1098", "priority": "alta", "why": "1 incidente, sin cobertura", "how": "habilitar ad"},
                 {"technique_id": "T9999", "priority": "alta", "why": "inventada", "how": "-"},
+                # T1110 is covered by wazuh; 'notify' does not declare it: the how gets grounded.
+                {"technique_id": "T1110", "priority": "baja", "why": "cubierta", "how": "Habilitar el plugin 'notify' para cubrirla"},
             ],
             "next_steps": ["Habilitar el plugin ad"],
         }) + "\n```"
@@ -91,8 +93,11 @@ def test_llm_mode_ranks_with_rationale_and_drops_invented_techniques(
     body = api_test_client.get("/mitre/advisor?days=30").json()
     assert body["mode"] == "llm" and body["provider"] == "openai" and body["model"] == "gpt-4o"
     assert "manipulación" in body["summary"]
-    assert [r["technique_id"] for r in body["recommendations"]] == ["T1098"]   # T9999 dropped
-    assert body["recommendations"][0]["name"] == "Account Manipulation"
+    assert [r["technique_id"] for r in body["recommendations"]] == ["T1098", "T1110"]   # T9999 dropped
+    first, second = body["recommendations"]
+    assert first["name"] == "Account Manipulation" and first["how"] == "habilitar ad" and first["how_adjusted"] is False
+    assert second["how_adjusted"] is True and "wazuh" in second["how"] and "notify" not in second["how"]
+    assert "Reglas sobre plugins" in prompts[0]
     assert body["next_steps"] == ["Habilitar el plugin ad"]
     assert "T1098" in prompts[0] and "T9999" not in prompts[0] and "JSON" in prompts[0]
 

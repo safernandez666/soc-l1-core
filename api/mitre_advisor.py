@@ -200,6 +200,14 @@ def build_prompt(evidence: dict) -> str:
         "de MITRE ATT&CK conviene priorizar en cobertura y respuesta. Técnicas permitidas en la respuesta: "
         + ", ".join(allowed)
         + ". No inventes técnicas ni plugins que no estén en los datos; si un dato falta, decilo.\n\n"
+        "Reglas sobre plugins:\n"
+        "- Un plugin cubre una técnica SOLO si la lista en su campo 'techniques'. Para cada técnica observada, "
+        "'covered_by' son los plugins habilitados que la cubren y 'candidates' los deshabilitados que la cubrirían.\n"
+        "- Si 'candidates' está vacío y 'covered' es false, decí que ningún plugin instalado la cubre y que hace falta "
+        "una regla de detección en el SIEM o un conector nuevo. NO recomiendes habilitar otro plugin para esa técnica.\n"
+        "- Un plugin con type ['action'] (por ejemplo notificaciones o firewall) responde a incidentes; no detecta ni "
+        "cubre técnicas. Podés mencionarlo solo como respuesta, nunca como cobertura.\n"
+        "- 'incidentes_sin_tecnica' alto significa que el SIEM no mapea MITRE en esas reglas: eso es un hallazgo en sí.\n\n"
         "Respondé ÚNICAMENTE con JSON válido, sin markdown, con esta forma:\n"
         '{"summary": "2-4 frases en español sobre el estado de cobertura y el principal riesgo",\n'
         ' "recommendations": [{"technique_id": "T....", "priority": "alta|media|baja", '
@@ -223,8 +231,24 @@ def _parse_llm_json(raw: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _grounded_how(item_how: str, ref: dict, evidence: dict) -> tuple[str, bool]:
+    """The model's 'how', unless it tells the operator to enable/configure a
+    plugin that does not declare this technique: then the deterministic
+    text (what the evidence actually supports) replaces it."""
+    allowed = set(ref.get("covered_by", [])) | set(ref.get("candidates", []))
+    mentioned = {p["id"] for p in evidence["plugins"] if p["id"].lower() in item_how.lower()}
+    if mentioned - allowed:
+        if ref.get("candidates"):
+            return "Habilitar y configurar: " + ", ".join(ref["candidates"]) + " (ya declara esta técnica).", True
+        if ref.get("covered_by"):
+            return "Ya la cubre: " + ", ".join(ref["covered_by"]) + ".", True
+        return "Ningún plugin instalado declara esta técnica: hace falta una regla de detección en el SIEM o un conector nuevo.", True
+    return item_how, False
+
+
 def llm_recommendations(data: dict, evidence: dict) -> tuple[list[dict], list[str]]:
-    """Keep only what the evidence supports: ids the SOC saw or covers."""
+    """Keep only what the evidence supports: ids the SOC saw or covers, and a
+    'how' that names only plugins that declare the technique."""
     known = {o["technique_id"]: o for o in evidence["observed"]}
     known.update({i["technique_id"]: i for i in evidence["idle_coverage"]})
     out, dropped = [], []
@@ -237,13 +261,15 @@ def llm_recommendations(data: dict, evidence: dict) -> tuple[list[dict], list[st
             dropped.append(tid or "?")
             continue
         priority = str(item.get("priority") or "media").lower()
+        how, adjusted = _grounded_how(str(item.get("how") or ""), ref, evidence)
         out.append({
             "technique_id": tid,
             "name": ref.get("name", ""),
             "tactics": ref.get("tactics", []),
             "priority": priority if priority in PRIORITIES else "media",
             "why": str(item.get("why") or ""),
-            "how": str(item.get("how") or ""),
+            "how": how,
+            "how_adjusted": adjusted,
             "evidence": {
                 "count": ref.get("count", 0),
                 "last_seen": ref.get("last_seen"),
