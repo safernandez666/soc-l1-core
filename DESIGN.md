@@ -230,6 +230,9 @@ su separación física del contenido.
 ### Incidentes
 
 - Deep links, filtros, paginación numerada y selección entre páginas.
+- La cabecera sigue Recent Orders: búsqueda local de la página cargada y dropdown
+  con radios para estado/severidad y checkbox de pendientes, sin combos nativos.
+- Encabezados de tabla neutros, filas divididas y estados como badges redondeados.
 - Aprobar/rechazar exige revisión y confirmación; no hay POST silencioso.
 - Modales y slide-overs conservan foco, Escape, contenido largo y prevención de
   doble envío.

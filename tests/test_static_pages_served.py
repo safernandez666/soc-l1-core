@@ -163,6 +163,21 @@ def test_dashboard_sales_style_distributions(api_test_client: TestClient) -> Non
     assert "/dashboard/actions-by-type?days=7" in text
 
 
+def test_incidents_use_search_and_dropdown_filters_without_native_selects(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/incidents.html").text
+    assert 'type="search" id="incSearch"' in text
+    assert 'id="incFilterBtn"' in text
+    assert 'id="incFilterMenu"' in text
+    assert 'name="incFilterStatus"' in text
+    assert 'name="incFilterPriority"' in text
+    assert 'id="incFilterPending"' in text
+    assert "params.set('status', status)" in text
+    assert "params.set('priority', priority)" in text
+    assert "params.set('pending_approval', 'true')" in text
+    assert "<select" not in text
+    assert "divide-y divide-gray-200 dark:divide-gray-800" in text
+
+
 def test_large_responses_are_gzipped_when_the_client_accepts_it(api_test_client: TestClient) -> None:
     resp = api_test_client.get("/static/tailwind.css", headers={"Accept-Encoding": "gzip"})
     assert resp.status_code == 200

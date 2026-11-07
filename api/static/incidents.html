@@ -10,13 +10,36 @@
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
 <style>
-.inc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.inc-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
 .inc-updated{font-size:12px;color:var(--color-gray-400)}
-.inc-filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.inc-filters .form-row{margin-bottom:0}
-.inc-pending-filter{display:flex;align-items:center;gap:8px;min-height:38px}
-.inc-pending-filter label{margin:0}
-.inc-sort-note{width:100%;margin:0;font-size:12px;color:var(--color-gray-400)}
+.inc-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.inc-search{position:relative;display:block;min-width:0}
+.inc-search svg{position:absolute;left:12px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:var(--color-gray-400);pointer-events:none}
+.inc-search input{width:260px;height:40px;padding:8px 12px 8px 36px;border:1px solid var(--color-gray-200);border-radius:10px;background:var(--color-gray-950);color:var(--color-soc-text);font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
+[data-theme="dark"] .inc-search input{border-color:var(--color-gray-700)}
+.inc-search input::placeholder{color:var(--color-gray-500)}
+.inc-search input:focus{border-color:var(--color-brand-300);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-brand-500) 20%,transparent)}
+.inc-filter-wrap{position:relative}
+.inc-filter-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:8px 14px;border:1px solid var(--color-gray-200);border-radius:10px;background:var(--color-gray-dark);color:var(--color-soc-text);font-size:13px;font-weight:500;cursor:pointer}
+[data-theme="dark"] .inc-filter-btn{border-color:var(--color-gray-700)}
+.inc-filter-btn:hover{background:var(--color-gray-50)}
+.inc-filter-btn svg{width:17px;height:17px}
+.inc-filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:6px;background:var(--color-brand-50);color:var(--color-soc-link);font-size:11px;font-weight:600}
+.inc-filter-count[hidden]{display:none}
+.inc-filter-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:280px;padding:16px;border:1px solid var(--color-gray-200);border-radius:12px;background:var(--color-gray-dark);box-shadow:var(--shadow-theme-lg)}
+[data-theme="dark"] .inc-filter-menu{border-color:var(--color-gray-700)}
+.inc-filter-menu[hidden]{display:none}
+.inc-filter-menu fieldset{margin:0 0 14px;padding:0;border:0}
+.inc-filter-menu legend{margin-bottom:6px;font-size:12px;font-weight:500;color:var(--color-gray-500)}
+.inc-filter-choice{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px;color:var(--color-soc-text);cursor:pointer}
+.inc-filter-choice input{accent-color:var(--color-brand-400)}
+.inc-filter-menu-footer{display:flex;justify-content:flex-end;padding-top:10px;border-top:1px solid var(--color-gray-100)}
+.inc-context-line{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.inc-context-line>div{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.inc-sort-note{width:100%;margin:0 0 12px;font-size:12px;color:var(--color-gray-400)}
+.inc-table-wrap th{background:var(--color-gray-50);color:var(--color-gray-500);font-size:12px;font-weight:500;text-transform:none}
+[data-theme="dark"] .inc-table-wrap th{background:var(--color-gray-900);color:var(--color-gray-400)}
+@media(max-width:640px){.inc-toolbar-actions{width:100%;flex-wrap:nowrap}.inc-search{flex:1}.inc-search input{width:100%}.inc-filter-menu{width:min(280px,calc(100vw - 32px))}}
 #incMsg{margin-bottom:12px}
 #incMsg:empty{display:none}
 .inc-overlay[hidden],.inc-slideover[hidden]{display:none}
@@ -157,7 +180,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 /* Status tags: resolved/contained reuse the success tokens, everything
    else (open/in_progress) is the same neutral gray as an unmarked
    priority. closed is muted. */
-.status-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
+.status-tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:12px;font-weight:500;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .status-tag{background:#ffffff12;color:var(--color-gray-300)}
 .status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-700)}
 [data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:var(--color-success-50);color:var(--color-success-300)}
@@ -289,47 +312,46 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
   <div class="section">
     <div class="inc-head">
       <h2>Incidentes</h2>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <span class="inc-updated" id="incUpdated"></span>
-        <button type="button" class="btn btn-secondary btn-sm" id="incRefreshBtn" onclick="loadIncidents()">Actualizar</button>
+      <div class="inc-toolbar-actions">
+        <label class="inc-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input type="search" id="incSearch" placeholder="Buscar en esta página…" aria-label="Buscar en los incidentes de esta página" autocomplete="off">
+        </label>
+        <div class="inc-filter-wrap">
+          <button type="button" class="inc-filter-btn" id="incFilterBtn" onclick="toggleFilterMenu()" aria-expanded="false" aria-controls="incFilterMenu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="2" fill="currentColor" stroke="none"/></svg>
+            Filtrar <span class="inc-filter-count" id="incFilterCount" hidden></span>
+          </button>
+          <div class="inc-filter-menu" id="incFilterMenu" role="group" aria-label="Filtros de incidentes" hidden>
+            <fieldset>
+              <legend>Estado</legend>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterStatus" value="" checked onchange="changeFilters()">Todos</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterStatus" value="open" onchange="changeFilters()">Abierto</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterStatus" value="in_progress" onchange="changeFilters()">En progreso</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterStatus" value="contained" onchange="changeFilters()">Contenido</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterStatus" value="resolved" onchange="changeFilters()">Resuelto</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterStatus" value="closed" onchange="changeFilters()">Cerrado</label>
+            </fieldset>
+            <fieldset>
+              <legend>Severidad</legend>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterPriority" value="" checked onchange="changeFilters()">Todas</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterPriority" value="critical" onchange="changeFilters()">Crítica</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterPriority" value="high" onchange="changeFilters()">Alta</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterPriority" value="medium" onchange="changeFilters()">Media</label>
+              <label class="inc-filter-choice"><input type="radio" name="incFilterPriority" value="low" onchange="changeFilters()">Baja</label>
+            </fieldset>
+            <label class="inc-filter-choice"><input type="checkbox" id="incFilterPending" onchange="changeFilters()">Sólo con aprobaciones pendientes</label>
+            <div class="inc-filter-menu-footer"><button type="button" class="btn btn-ghost btn-sm" onclick="clearFilters()">Limpiar filtros</button></div>
+          </div>
+        </div>
       </div>
     </div>
-    <p>
-      Cola de trabajo del analista SOC L1: todo lo que entró, el tratamiento
-      que ya recibió (enriquecimiento, narrativa) y qué acciones quedan por
-      aprobar o rechazar. Esta página no se actualiza sola -- usá "Actualizar".
-    </p>
+    <div class="inc-context-line">
+      <p>Cola de trabajo del analista SOC L1: todo lo que entró, el tratamiento que ya recibió y qué acciones quedan por aprobar o rechazar.</p>
+      <div><span class="inc-updated" id="incUpdated"></span><button type="button" class="btn btn-secondary btn-sm" id="incRefreshBtn" onclick="loadIncidents()">Actualizar</button></div>
+    </div>
     <div id="incMsg" role="status" aria-live="polite" aria-atomic="true"></div>
-    <div class="inc-filters">
-      <div class="form-row">
-        <div>
-          <label for="incFilterStatus">Estado</label>
-          <select id="incFilterStatus" onchange="changeFilters()">
-            <option value="">Todos</option>
-            <option value="open">Abierto</option>
-            <option value="in_progress">En progreso</option>
-            <option value="contained">Contenido</option>
-            <option value="resolved">Resuelto</option>
-            <option value="closed">Cerrado</option>
-          </select>
-        </div>
-        <div>
-          <label for="incFilterPriority">Prioridad</label>
-          <select id="incFilterPriority" onchange="changeFilters()">
-            <option value="">Todos</option>
-            <option value="critical">Crítica</option>
-            <option value="high">Alta</option>
-            <option value="medium">Media</option>
-            <option value="low">Baja</option>
-          </select>
-        </div>
-        <div class="inc-pending-filter">
-          <input type="checkbox" id="incFilterPending" onchange="changeFilters()">
-          <label for="incFilterPending">Sólo con aprobaciones pendientes</label>
-        </div>
-      </div>
-      <p class="inc-sort-note">Risk score y Hace ordenan sólo la página actual.</p>
-    </div>
+    <p class="inc-sort-note">La búsqueda y el orden por Risk score/Hace se aplican sólo a la página actual.</p>
     <div class="inc-bulk-bar" id="incBulkBar" hidden>
       <span id="incBulkCount"></span>
       <button type="button" class="btn btn-success btn-sm" id="incBulkApproveBtn" onclick="bulkApprove()">Aprobar pendientes seleccionados</button>
@@ -343,14 +365,14 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
             <th><input type="checkbox" id="incSelectAll" onchange="toggleSelectAll(this)" aria-label="Seleccionar todos los incidentes mostrados"></th>
             <th>Incidente</th>
             <th>Equipo</th>
-            <th>Prioridad</th>
+            <th>Severidad</th>
             <th>Estado</th>
             <th class="inc-sortable" onclick="toggleSort('risk_score')">Risk score<span class="inc-sort-arrow" id="incSortArrow-risk_score"></span></th>
             <th class="inc-sortable" onclick="toggleSort('created_at')">Hace<span class="inc-sort-arrow" id="incSortArrow-created_at"></span></th>
             <th></th>
           </tr>
         </thead>
-        <tbody id="incTableBody"><tr><td colspan="8" class="loading">Cargando...</td></tr></tbody>
+        <tbody id="incTableBody" class="divide-y divide-gray-200 dark:divide-gray-800"><tr><td colspan="8" class="loading">Cargando...</td></tr></tbody>
       </table>
     </div>
     <div class="inc-pagination">
@@ -447,14 +469,42 @@ let _incSortDir = 'desc';
 // sobreviva a cualquier re-render (sort, "Cargar más").
 let _incSelected = new Set();
 
+function selectedFilter(name) {
+  return document.querySelector(`input[name="${name}"]:checked`).value;
+}
+
 function incFilterParams() {
   const params = new URLSearchParams();
-  const status = document.getElementById('incFilterStatus').value;
-  const priority = document.getElementById('incFilterPriority').value;
+  const status = selectedFilter('incFilterStatus');
+  const priority = selectedFilter('incFilterPriority');
   if (status) params.set('status', status);
   if (priority) params.set('priority', priority);
   if (document.getElementById('incFilterPending').checked) params.set('pending_approval', 'true');
   return params;
+}
+
+function updateFilterCount() {
+  const count = (selectedFilter('incFilterStatus') ? 1 : 0) + (selectedFilter('incFilterPriority') ? 1 : 0) + (document.getElementById('incFilterPending').checked ? 1 : 0);
+  const badge = document.getElementById('incFilterCount');
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+}
+
+function setFilterMenu(open, returnFocus = false) {
+  document.getElementById('incFilterMenu').hidden = !open;
+  document.getElementById('incFilterBtn').setAttribute('aria-expanded', String(open));
+  if (returnFocus) document.getElementById('incFilterBtn').focus();
+}
+
+function toggleFilterMenu() {
+  setFilterMenu(document.getElementById('incFilterMenu').hidden);
+}
+
+function clearFilters() {
+  document.querySelector('input[name="incFilterStatus"][value=""]').checked = true;
+  document.querySelector('input[name="incFilterPriority"][value=""]').checked = true;
+  document.getElementById('incFilterPending').checked = false;
+  changeFilters();
 }
 
 function updateIncidentUrl(id, push) {
@@ -467,9 +517,11 @@ function updateIncidentUrl(id, push) {
 function syncPendingFilterFromUrl() {
   const params = new URLSearchParams(window.location.search);
   document.getElementById('incFilterPending').checked = params.get('pending') === '1';
+  updateFilterCount();
 }
 
 function changeFilters() {
+  updateFilterCount();
   const url = new URL(window.location.href);
   if (document.getElementById('incFilterPending').checked) url.searchParams.set('pending', '1');
   else url.searchParams.delete('pending');
@@ -478,6 +530,15 @@ function changeFilters() {
   if (_openIncidentId) closeDetail({ updateUrl: false });
   loadIncidents();
 }
+
+document.getElementById('incSearch').addEventListener('input', renderTableBody);
+document.addEventListener('click', event => {
+  const wrap = document.querySelector('.inc-filter-wrap');
+  if (!wrap.contains(event.target)) setFilterMenu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !document.getElementById('incFilterMenu').hidden) setFilterMenu(false, true);
+});
 
 // Con alertas repetitivas (misma regla disparando seguido) el título y la
 // categoría quedan idénticos fila tras fila; el ID es lo único que varía,
@@ -498,7 +559,7 @@ function renderIncidentRow(inc) {
         <span class="cat">${escapeHtml(inc.category || '—')} · <code title="${escapeHtml(inc.id)}">#${escapeHtml(incShortId(inc.id))}</code></span>
       </td>
       <td><span class="inc-cell-label">Equipo</span>${escapeHtml(inc.agent_name || '—')}</td>
-      <td><span class="inc-cell-label">Prioridad</span>${prioTag(inc.priority)}</td>
+      <td><span class="inc-cell-label">Severidad</span>${prioTag(inc.priority)}</td>
       <td><span class="inc-cell-label">Estado</span>${statusTag(inc.status)}</td>
       <td><span class="inc-cell-label">Risk score</span>${riskTag(inc.risk_score)}</td>
       <td><span class="inc-cell-label">Hace</span>${escapeHtml(relativeTime(inc.created_at))}</td>
@@ -530,8 +591,19 @@ function sortedIncidents() {
   return withValue.concat(withoutValue);
 }
 
+function visibleIncidents() {
+  const query = document.getElementById('incSearch').value.trim().toLowerCase();
+  const incidents = sortedIncidents();
+  if (!query) return incidents;
+  return incidents.filter(inc => [inc.id, inc.title, inc.category, inc.agent_name, PRIORITY_LABEL[inc.priority] || inc.priority, STATUS_LABEL[inc.status] || inc.status]
+    .some(value => String(value || '').toLowerCase().includes(query)));
+}
+
 function renderTableBody() {
-  document.getElementById('incTableBody').innerHTML = sortedIncidents().map(renderIncidentRow).join('');
+  const incidents = visibleIncidents();
+  document.getElementById('incTableBody').innerHTML = incidents.length
+    ? incidents.map(renderIncidentRow).join('')
+    : '<tr><td colspan="8" class="empty">No hay coincidencias con la búsqueda en esta página.</td></tr>';
 }
 
 function updateSortArrows() {
@@ -562,7 +634,7 @@ function toggleRowSelect(id, checked) {
 }
 
 function toggleSelectAll(checkbox) {
-  const ids = sortedIncidents().map(i => i.id);
+  const ids = visibleIncidents().map(i => i.id);
   if (checkbox.checked) ids.forEach(id => _incSelected.add(id));
   else ids.forEach(id => _incSelected.delete(id));
   renderTableBody();
