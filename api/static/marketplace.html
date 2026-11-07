@@ -20,8 +20,9 @@
 .plugin-logos{display:flex;align-items:center;gap:10px;min-width:0}
 .plugin-logo{display:block;width:44px;height:44px;object-fit:contain;flex-shrink:0}
 .plugin-logo-wide{width:88px}
-.plugin-logo-tile{padding:7px 9px;border-radius:8px;background:#fff}
-.plugin-channel-logos .plugin-logo{width:34px;height:34px}
+.plugin-logo-theme-dark{display:none}
+[data-theme="dark"] .plugin-logo-theme-dark{display:block}
+[data-theme="dark"] .plugin-logo-theme-light{display:none}
 .plugin-id{font-family:var(--font-mono);font-size:11px;color:var(--color-gray-400)}
 .plugin-title{margin:16px 0 0;font-size:16px;font-weight:600;color:var(--color-soc-text)}
 .plugin-description{margin:8px 0 12px;color:var(--color-gray-500);font-size:13px;line-height:1.55}
@@ -102,13 +103,17 @@ let _plugins = [];
 const PLUGIN_PRESENTATION = {
   ad: {logo: 'entra-id.png', description: 'Enriquece identidades y administra cuentas de Active Directory o LDAP.'},
   fortinet: {logo: 'fortinet.svg', description: 'Ejecuta bloqueos de IP con vencimiento automático en FortiGate.'},
-  wazuh: {logo: 'wazuh.svg', wide: true, tile: true, description: 'Ingresa alertas, enriquece actividad y ejecuta respuestas en tus equipos.'},
+  wazuh: {logo: 'wazuh-light.png', darkLogo: 'wazuh-dark.png', wide: true, description: 'Ingresa alertas, enriquece actividad y ejecuta respuestas en tus equipos.'},
 };
 
 function integrationLogos(p) {
   const meta = PLUGIN_PRESENTATION[p.id] || {};
   const source = meta.logo ? `/static/assets/integrations/${meta.logo}` : '/static/assets/soar-shield.svg';
-  return `<div class="plugin-logos"><img class="plugin-logo${meta.wide ? ' plugin-logo-wide' : ''}${meta.tile ? ' plugin-logo-tile' : ''}" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"></div>`;
+  const classes = `plugin-logo${meta.wide ? ' plugin-logo-wide' : ''}`;
+  if (meta.darkLogo) {
+    return `<div class="plugin-logos"><img class="${classes} plugin-logo-theme-light" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"><img class="${classes} plugin-logo-theme-dark" src="/static/assets/integrations/${meta.darkLogo}" alt="" aria-hidden="true"></div>`;
+  }
+  return `<div class="plugin-logos"><img class="${classes}" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"></div>`;
 }
 
 async function loadPlugins() {

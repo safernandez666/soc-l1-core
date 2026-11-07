@@ -208,7 +208,8 @@ su separación física del contenido.
 - La grilla usa tres columnas en desktop amplio, dos en espacios intermedios y
   una en mobile. Configurar expande la tarjeta para dar espacio al formulario.
 - Los logos de Wazuh, Entra ID y Fortinet se sirven localmente desde
-  `api/static/assets/integrations/`. No se agregan integraciones ni menús falsos.
+  `api/static/assets/integrations/`; Wazuh alterna versiones para fondos claros
+  y oscuros. No se agregan integraciones ni menús falsos.
 
 ### Dashboard
 
