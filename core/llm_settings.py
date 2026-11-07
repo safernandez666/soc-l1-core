@@ -190,9 +190,9 @@ async def probe(cfg: dict) -> dict:
                 "detail": f"Proveedor desconocido: {provider!r}. Opciones: {', '.join(PROVIDER_IDS)}."}
     client = build_client(cfg)
     if not client.is_configured:
-        needs = "URL y modelo" if provider == "ollama" else "clave de API y modelo"
+        needs = "Faltan la URL o el modelo" if provider == "ollama" else "Falta la clave de API"
         return {"success": False, "provider": provider, "model": model, "latency_ms": None,
-                "detail": f"Falta {needs} para {provider}."}
+                "detail": f"{needs} para {provider}."}
     started = time.monotonic()
     try:
         answer = await client.generate_strict("Respondé únicamente con la palabra OK.")

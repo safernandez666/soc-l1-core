@@ -25,6 +25,25 @@ x-core-env: &core-env
   POSTGRES_DSN: postgresql://soc:${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en .env}@postgres:5432/soc_audit
 
 # Configuración de los plugins (Wazuh, AD). La leen los agentes (sus clientes)
+# Narrador (análisis con IA): la leen los agentes (que narran) y la API
+# (Configuración → Análisis con IA la muestra como valor inicial y "Probar"
+# la usa). Con `none` o sin clave, la narrativa y el plan salen del
+# planificador heurístico. Lo guardado por UI pisa estas variables.
+x-llm-env: &llm-env
+  LLM_PROVIDER: ${LLM_PROVIDER:-none}
+  LLM_ANTHROPIC_API_KEY: ${LLM_ANTHROPIC_API_KEY:-}
+  LLM_ANTHROPIC_MODEL: ${LLM_ANTHROPIC_MODEL:-}
+  LLM_OPENAI_API_KEY: ${LLM_OPENAI_API_KEY:-}
+  LLM_OPENAI_MODEL: ${LLM_OPENAI_MODEL:-}
+  LLM_OPENAI_BASE_URL: ${LLM_OPENAI_BASE_URL:-}
+  LLM_OPENROUTER_API_KEY: ${LLM_OPENROUTER_API_KEY:-}
+  LLM_OPENROUTER_MODEL: ${LLM_OPENROUTER_MODEL:-}
+  LLM_OLLAMA_URL: ${LLM_OLLAMA_URL:-}
+  LLM_OLLAMA_MODEL: ${LLM_OLLAMA_MODEL:-}
+  LLM_TEMPERATURE: ${LLM_TEMPERATURE:-}
+  LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-}
+  LLM_TIMEOUT: ${LLM_TIMEOUT:-}
+
 # Y la API: el marketplace la muestra como valor inicial de cada campo y
 # "Probar conexión" la usa, hasta que un operador guarde otra cosa por UI.
 x-plugin-env: &plugin-env
@@ -124,7 +143,7 @@ services:
     <<: *app-image
     command: api
     environment:
-      <<: [*core-env, *plugin-env]
+      <<: [*core-env, *plugin-env, *llm-env]
       SOC_L1_API_KEY: ${SOC_L1_API_KEY:-}
       AUTH_MODE: ${AUTH_MODE:-basic}
       UI_AUTH_USERNAME: ${UI_AUTH_USERNAME:-}
@@ -200,24 +219,8 @@ services:
     <<: *app-image
     command: agents
     environment:
-      <<: [*core-env, *plugin-env]
+      <<: [*core-env, *plugin-env, *llm-env]
       DRY_RUN: ${DRY_RUN:-true}
-      # Narrador: con `none` (o sin clave) la narrativa y el plan salen del
-      # planificador heurístico; con un proveedor configurado los redacta
-      # el modelo (análisis + plan estructurado).
-      LLM_PROVIDER: ${LLM_PROVIDER:-none}
-      LLM_ANTHROPIC_API_KEY: ${LLM_ANTHROPIC_API_KEY:-}
-      LLM_ANTHROPIC_MODEL: ${LLM_ANTHROPIC_MODEL:-}
-      LLM_OPENAI_API_KEY: ${LLM_OPENAI_API_KEY:-}
-      LLM_OPENAI_MODEL: ${LLM_OPENAI_MODEL:-}
-      LLM_OPENAI_BASE_URL: ${LLM_OPENAI_BASE_URL:-}
-      LLM_OPENROUTER_API_KEY: ${LLM_OPENROUTER_API_KEY:-}
-      LLM_OPENROUTER_MODEL: ${LLM_OPENROUTER_MODEL:-}
-      LLM_OLLAMA_URL: ${LLM_OLLAMA_URL:-}
-      LLM_OLLAMA_MODEL: ${LLM_OLLAMA_MODEL:-}
-      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-}
-      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-}
-      LLM_TIMEOUT: ${LLM_TIMEOUT:-}
     depends_on:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }
