@@ -15,11 +15,12 @@
 import * as THREE from '/static/vendor/three.module.min.js';
 
 const ORTHO_H = 10;            // alto del mundo en unidades; el ancho sigue al aspecto
-const COL_STEP = 0.46;
-const ROW_STEP = 0.52;
-const LENS_R = 1.0;            // radio del cristal
+const COL_STEP = 0.36;
+const ROW_STEP = 0.42;
+const LENS_R = 0.72;           // radio del cristal
 const MAGNIFY = 2.4;           // aumento máximo en el centro del cristal
-const DIGIT_SIZE = 0.3;
+const DIGIT_SIZE = 0.22;
+const GLYPH_MALWARE = 2;       // tercer glifo del atlas: en qué se convierte el hallazgo
 // El copy de marca (.inner: logo, nombre, lema) vive en el centro del panel,
 // mide ~60 % del ancho y ~2.2 unidades de alto. Ahí los dígitos se apagan y
 // la lupa no se posa. Semiejes de esa zona, en unidades de mundo.
@@ -61,19 +62,46 @@ const hash = (n) => {
   return s - Math.floor(s);
 };
 
+function drawSkull(ctx, cx, cy, s) {
+  // Calavera dibujada a mano (nada de emojis: su color y su disponibilidad
+  // dependen del sistema). Blanca sobre transparente, como los dígitos.
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(cx, cy - 0.08 * s, 0.3 * s, 0, Math.PI * 2);           // cráneo
+  ctx.fill();
+  ctx.fillRect(cx - 0.19 * s, cy + 0.05 * s, 0.38 * s, 0.24 * s);  // mandíbula
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.arc(cx - 0.12 * s, cy - 0.1 * s, 0.085 * s, 0, Math.PI * 2);  // ojos
+  ctx.arc(cx + 0.12 * s, cy - 0.1 * s, 0.085 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();                                                // nariz
+  ctx.moveTo(cx, cy + 0.02 * s);
+  ctx.lineTo(cx - 0.045 * s, cy + 0.1 * s);
+  ctx.lineTo(cx + 0.045 * s, cy + 0.1 * s);
+  ctx.closePath();
+  ctx.fill();
+  for (const dx of [-0.1, -0.033, 0.033, 0.1]) {                  // dientes
+    ctx.fillRect(cx + dx * s - 0.012 * s, cy + 0.15 * s, 0.024 * s, 0.14 * s);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
 function glyphAtlas() {
-  // Dos glifos, "0" a la izquierda y "1" a la derecha, blancos sobre
-  // transparente: el color lo pone cada punto.
+  // Tres glifos en celdas iguales: "0", "1" y la calavera (malware), blancos
+  // sobre transparente: el color lo pone cada punto.
+  const cell = 96;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 64;
+  c.width = cell * 3;
+  c.height = cell;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#fff';
-  ctx.font = '600 50px ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace';
+  ctx.font = `600 ${Math.round(cell * 0.78)}px ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('0', 32, 34);
-  ctx.fillText('1', 96, 34);
+  ctx.fillText('0', cell * 0.5, cell * 0.53);
+  ctx.fillText('1', cell * 1.5, cell * 0.53);
+  drawSkull(ctx, cell * 2.5, cell * 0.5, cell);
   const tex = new THREE.CanvasTexture(c);
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -102,7 +130,7 @@ const POINT_FRAG = `
   varying float vGlyph;
   varying vec4 vColor;
   void main() {
-    vec2 uv = vec2(gl_PointCoord.x * 0.5 + vGlyph * 0.5, 1.0 - gl_PointCoord.y);
+    vec2 uv = vec2((gl_PointCoord.x + vGlyph) / 3.0, 1.0 - gl_PointCoord.y);
     float a = texture2D(uAtlas, uv).a;
     if (a < 0.02) discard;
     gl_FragColor = vec4(vColor.rgb, vColor.a * a);
@@ -170,13 +198,13 @@ function buildScene() {
   );
   glass.renderOrder = 1;
   const rim = new THREE.Mesh(
-    new THREE.TorusGeometry(LENS_R, 0.05, 10, 96),
+    new THREE.TorusGeometry(LENS_R, 0.038, 10, 96),
     new THREE.MeshBasicMaterial({ color: C_RIM }),
   );
   rim.renderOrder = 2;
-  const handleLen = 1.7;
+  const handleLen = 1.15;
   const handle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.07, 0.095, handleLen, 18),
+    new THREE.CylinderGeometry(0.05, 0.07, handleLen, 18),
     new THREE.MeshBasicMaterial({ color: C_HANDLE }),
   );
   const dir = new THREE.Vector2(Math.cos(-Math.PI / 4), Math.sin(-Math.PI / 4));
@@ -184,10 +212,10 @@ function buildScene() {
   handle.rotation.z = -Math.PI / 4 - Math.PI / 2;
   handle.renderOrder = 2;
   const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.11, 0.22, 18),
+    new THREE.CylinderGeometry(0.08, 0.08, 0.16, 18),
     new THREE.MeshBasicMaterial({ color: C_RIM }),
   );
-  collar.position.set(dir.x * (LENS_R + 0.1), dir.y * (LENS_R + 0.1), -0.04);
+  collar.position.set(dir.x * (LENS_R + 0.07), dir.y * (LENS_R + 0.07), -0.04);
   collar.rotation.z = handle.rotation.z;
   collar.renderOrder = 2;
   lens.add(glass, rim, handle, collar);
@@ -195,7 +223,7 @@ function buildScene() {
 
   // --- la marca del hallazgo ------------------------------------------------
   const reticle = new THREE.Mesh(
-    new THREE.RingGeometry(0.36, 0.39, 64),
+    new THREE.RingGeometry(0.27, 0.295, 64),
     new THREE.MeshBasicMaterial({ color: C_ANOMALY, transparent: true, opacity: 0, depthWrite: false }),
   );
   reticle.position.z = 0.6;
@@ -405,7 +433,12 @@ export function mountLoginScene(host) {
         }
       }
       if (i === anomaly) {
-        size *= 1 + 0.35 * anomT;
+        // El dígito se revela como malware: a mitad del encendido cambia de
+        // glifo con un "pop" de tamaño, y queda naranja mientras dura.
+        const reveal = smoothstep((anomT - 0.35) / 0.3);
+        if (reveal > 0.5) S.glyphs[i] = GLYPH_MALWARE;
+        const pop = Math.sin(Math.PI * reveal) * 0.45;
+        size *= 1 + 0.45 * anomT + pop;
         alpha = alpha + (1 - alpha) * anomT;
         r = C_DIGIT.r + (C_ANOMALY.r - C_DIGIT.r) * anomT;
         g = C_DIGIT.g + (C_ANOMALY.g - C_DIGIT.g) * anomT;
