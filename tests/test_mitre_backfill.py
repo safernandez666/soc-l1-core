@@ -1,0 +1,101 @@
+"""``POST /mitre/backfill``: the model tags the backlog of untagged
+incidents in batches, validated against the matrix, with provenance, and
+never twice for the same incident."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from api.plugin_state import LLM_SETTINGS_KEY
+from core.llm_client import LLMClient
+
+
+def _seed(fake_cache, incident_id: str, techniques: list[str], days_ago: int = 0, **extra) -> None:
+    created = (datetime.now(UTC) - timedelta(days=days_ago)).isoformat()
+    asyncio.run(fake_cache.set_json(f"incident:{incident_id}", {
+        "id": incident_id, "created_at": created, "category": "suspicious_activity", "status": "open",
+        "priority": "medium", "title": f"Evento {incident_id}", "description": "Archivo de sistema modificado",
+        "mitre_techniques": techniques, **extra,
+    }))
+
+
+def _enable_llm(fake_config_service) -> None:
+    asyncio.run(fake_config_service.set(LLM_SETTINGS_KEY, {"settings": {"llm_provider": "openai", "llm_openai_api_key": "k"}}))
+
+
+@pytest.fixture(autouse=True)
+def _no_llm_from_env(monkeypatch):
+    for name in ("LLM_PROVIDER", "LLM_OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_without_a_model_the_backfill_refuses(api_test_client, fake_cache):
+    _seed(fake_cache, "INC-1", [])
+    resp = api_test_client.post("/mitre/backfill")
+    assert resp.status_code == 409 and "IA" in resp.json()["detail"]
+
+
+def test_backfill_tags_in_batches_with_provenance_and_never_twice(api_test_client, fake_cache, fake_config_service, monkeypatch):
+    _enable_llm(fake_config_service)
+    _seed(fake_cache, "INC-1", [])
+    _seed(fake_cache, "INC-2", [], days_ago=1)
+    _seed(fake_cache, "INC-3", ["T1485"])                 # already tagged by the source: untouched
+    _seed(fake_cache, "INC-OLD", [], days_ago=90)         # outside the window
+    answers = {"INC-1": ["T1565.001", "Impact", "T9999"], "INC-2": []}
+    asked = []
+
+    async def fake_generate(self, prompt):
+        incident_id = next(i for i in answers if f"Evento {i}" in prompt)
+        asked.append(incident_id)
+        return json.dumps({"mitre_techniques": answers[incident_id]})
+
+    monkeypatch.setattr(LLMClient, "generate_strict", fake_generate)
+
+    first = api_test_client.post("/mitre/backfill?days=30&limit=1").json()
+    assert first["pending_before"] == 2 and first["processed"] == 1 and first["remaining"] == 1
+    assert first["results"][0] == {"id": "INC-1", "status": "tagged", "techniques": ["T1565.001"]}
+    stored = asyncio.run(fake_cache.get_json("incident:INC-1"))
+    assert stored["mitre_techniques"] == ["T1565.001"] and stored["mitre_techniques_source"] == "ai"
+    assert stored["title"] == "Evento INC-1"            # the rest of the incident is intact
+    assert fake_cache.ttls["incident:INC-1"] > 2_000_000  # kept its remaining 30-day lifetime, not 1 h
+
+    second = api_test_client.post("/mitre/backfill?days=30&limit=10").json()
+    assert second["processed"] == 1 and second["left_untagged"] == 1 and second["remaining"] == 0
+    stored = asyncio.run(fake_cache.get_json("incident:INC-2"))
+    assert stored["mitre_techniques"] == [] and stored["mitre_techniques_source"] == "ai"
+
+    third = api_test_client.post("/mitre/backfill?days=30&limit=10").json()
+    assert third["pending_before"] == 0 and third["processed"] == 0
+    assert asked == ["INC-1", "INC-2"]                   # each incident was asked about exactly once
+    assert asyncio.run(fake_cache.get_json("incident:INC-3"))["mitre_techniques"] == ["T1485"]
+
+
+def test_dry_run_asks_but_writes_nothing(api_test_client, fake_cache, fake_config_service, monkeypatch):
+    _enable_llm(fake_config_service)
+    _seed(fake_cache, "INC-1", [])
+
+    async def fake_generate(self, prompt):
+        return json.dumps({"mitre_techniques": ["T1070.004"]})
+
+    monkeypatch.setattr(LLMClient, "generate_strict", fake_generate)
+    body = api_test_client.post("/mitre/backfill?dry_run=1").json()
+    assert body["dry_run"] is True and body["tagged"] == 1 and body["remaining"] == 1
+    stored = asyncio.run(fake_cache.get_json("incident:INC-1"))
+    assert stored["mitre_techniques"] == [] and "mitre_techniques_source" not in stored
+
+
+def test_a_failing_call_is_reported_and_stays_pending(api_test_client, fake_cache, fake_config_service, monkeypatch):
+    _enable_llm(fake_config_service)
+    _seed(fake_cache, "INC-1", [])
+
+    async def boom(self, prompt):
+        raise TimeoutError("slow")
+
+    monkeypatch.setattr(LLMClient, "generate_strict", boom)
+    body = api_test_client.post("/mitre/backfill").json()
+    assert body["failed"] == 1 and body["remaining"] == 1 and "slow" in body["results"][0]["detail"]
+    assert "mitre_techniques_source" not in asyncio.run(fake_cache.get_json("incident:INC-1"))

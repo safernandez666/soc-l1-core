@@ -22,19 +22,21 @@ the evidence moves slowly); ``?refresh=1`` recomputes.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from api.incidents_store import fetch_all_incidents
 from api.mitre import _load_matrix, compute_mitre_coverage
 from api.plugin_state import is_plugin_enabled
 from core import llm_settings
-from core.mitre_ids import normalize_technique_ids, parent_technique
+from core.constants import TTL_INCIDENT
+from core.mitre_ids import is_known_technique, normalize_technique_ids, parent_technique
 
 router = APIRouter()
 logger = structlog.get_logger()
@@ -312,6 +314,116 @@ async def advise(evidence: dict, config_service: Any) -> dict:
         "summary": str(data.get("summary") or ""),
         "recommendations": recommendations,
         "next_steps": [str(s) for s in (data.get("next_steps") or []) if s],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Backfill: tag the incidents that arrived without techniques, in batches.
+# The narrator tags new incidents as they flow; this is for the backlog.
+# One short tagging-only prompt per incident (not a re-narration), a few at a
+# time, written back with the incident's remaining lifetime and the 'ai'
+# provenance. Admin only (every POST outside /incidents/ already is).
+# ---------------------------------------------------------------------------
+
+BACKFILL_MAX_LIMIT = 100
+BACKFILL_CONCURRENCY = 5
+
+
+def build_tag_prompt(incident: dict) -> str:
+    description = str(incident.get("description") or "")[:1500]
+    facts = {
+        "title": incident.get("title"),
+        "category": incident.get("category"),
+        "priority": incident.get("priority"),
+        "rule_id": incident.get("rule_id"),
+        "source_host": incident.get("agent_name"),
+        "source_ip": incident.get("source_ip"),
+        "user": incident.get("user"),
+        "description": description,
+    }
+    return (
+        "Sos analista de un SOC. Asigná a este incidente las técnicas de MITRE ATT&CK Enterprise que la evidencia "
+        "soporte: solo ids (por ejemplo T1110 o T1110.001), como máximo 3, de lo más específico a lo más general. "
+        "Si la evidencia no alcanza para afirmar una técnica, devolvé la lista vacía: no adivines.\n"
+        'Respondé ÚNICAMENTE con JSON: {"mitre_techniques": ["T...."]}\n\n'
+        "Incidente:\n" + json.dumps(facts, ensure_ascii=False, default=str)
+    )
+
+
+async def tag_incident(client: Any, incident: dict) -> list[str]:
+    raw = await client.generate_strict(build_tag_prompt(incident))
+    data = _parse_llm_json(raw or "") or {}
+    proposed = normalize_technique_ids(data.get("mitre_techniques"))
+    return [t for t in proposed if is_known_technique(t)][:3]
+
+
+def _remaining_ttl(incident: dict) -> int:
+    created_at = _parse_iso(incident.get("created_at"))
+    if created_at is None:
+        return TTL_INCIDENT
+    elapsed = int((datetime.now(UTC) - created_at).total_seconds())
+    return max(60, TTL_INCIDENT - elapsed)
+
+
+@router.post("/mitre/backfill")
+async def mitre_backfill(request: Request, days: int = 30, limit: int = 50, dry_run: bool = False) -> dict:
+    days = max(1, min(days, MAX_DAYS))
+    limit = max(1, min(limit, BACKFILL_MAX_LIMIT))
+    redis_client = request.app.state.redis_client
+    cfg = await llm_settings.effective_config(request.app.state.config_service)
+    state = llm_settings.describe(cfg)
+    if not state["configured"]:
+        raise HTTPException(status_code=409, detail="No hay IA configurada (Configuración → Análisis con IA); sin modelo no se etiqueta nada.")
+
+    since_date = (datetime.now(UTC) - timedelta(days=days - 1)).date()
+    pending = []
+    for incident in await fetch_all_incidents(redis_client):
+        created_at = _parse_iso(incident.get("created_at"))
+        if created_at is None or created_at.date() < since_date or not incident.get("id"):
+            continue
+        if normalize_technique_ids(incident.get("mitre_techniques")):
+            continue
+        if incident.get("mitre_techniques_source") == "ai":
+            continue   # already asked: the model found nothing; do not pay twice
+        pending.append((created_at, incident))
+    pending.sort(key=lambda pair: pair[0], reverse=True)
+    batch = [incident for _, incident in pending[:limit]]
+
+    client = llm_settings.build_client(cfg)
+    semaphore = asyncio.Semaphore(BACKFILL_CONCURRENCY)
+    results: list[dict] = []
+
+    async def process(incident: dict) -> None:
+        async with semaphore:
+            try:
+                techniques = await tag_incident(client, incident)
+            except Exception as exc:  # noqa: BLE001 - report, keep going
+                results.append({"id": incident["id"], "status": "failed", "detail": f"{type(exc).__name__}: {exc}"})
+                return
+        status = "tagged" if techniques else "left_untagged"
+        if not dry_run:
+            # Written back with the 'ai' provenance even when empty, so the
+            # next batch does not ask about the same incident again.
+            incident["mitre_techniques"] = techniques
+            incident["mitre_techniques_source"] = "ai"
+            await redis_client.set_json(f"incident:{incident['id']}", incident, ttl=_remaining_ttl(incident))
+        results.append({"id": incident["id"], "status": status, "techniques": techniques})
+
+    await asyncio.gather(*(process(incident) for incident in batch))
+    counts = Counter(r["status"] for r in results)
+    logger.info("mitre_backfill_batch", processed=len(results), dry_run=dry_run, **dict(counts))
+    return {
+        "days": days,
+        "dry_run": dry_run,
+        "provider": state["provider"],
+        "model": state["model"],
+        "pending_before": len(pending),
+        "processed": len(results),
+        "tagged": counts.get("tagged", 0),
+        "left_untagged": counts.get("left_untagged", 0),
+        "failed": counts.get("failed", 0),
+        "remaining": max(0, len(pending) - len(batch)) + (counts.get("failed", 0) if not dry_run else len(batch)),
+        "results": sorted(results, key=lambda r: r["id"]),
     }
 
 
