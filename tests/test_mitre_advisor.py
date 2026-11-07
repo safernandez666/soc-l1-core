@@ -50,6 +50,24 @@ def test_evidence_crosses_observed_with_enabled_coverage(api_test_client, fake_c
     assert rec["evidence"]["count"] == 3 and "INC-1" in rec["evidence"]["sample_incidents"]
 
 
+def test_names_and_sub_techniques_from_the_source_are_handled(api_test_client, fake_cache, enable_plugin):
+    """What the lab really had: tactic/technique NAMES mixed with ids, and
+    sub-technique ids the top-level matrix does not list."""
+    enable_plugin("wazuh")                       # declares T1560 (parent of T1560.001)
+    _seed(fake_cache, "INC-1", ["Impact", "T1565.001", "Stored Data Manipulation"])
+    _seed(fake_cache, "INC-2", ["T1560.001", "Defense Evasion"])
+    body = api_test_client.get("/mitre/advisor?days=30").json()
+    ids = [o["technique_id"] for o in body["observed"]]
+    assert ids == ["T1565.001", "T1560.001"]     # names dropped, sub ids kept
+    observed = {o["technique_id"]: o for o in body["observed"]}
+    # The top-level matrix names the parent (T1565 "Data Manipulation"); the sub id is shown.
+    assert observed["T1565.001"]["name"] == "Data Manipulation (sub-técnica .001)"
+    assert observed["T1560.001"]["covered"] is True and observed["T1560.001"]["covered_by"] == ["wazuh"]
+    assert [g["technique_id"] for g in body["gaps"]] == ["T1565.001"]
+    assert "T1560" not in {i["technique_id"] for i in body["idle_coverage"]}
+    assert body["incidents_untagged"] == 0
+
+
 def test_llm_mode_ranks_with_rationale_and_drops_invented_techniques(
     api_test_client, fake_cache, fake_config_service, enable_plugin, monkeypatch
 ):

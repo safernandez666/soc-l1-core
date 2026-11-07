@@ -44,6 +44,7 @@ from fastapi.responses import JSONResponse
 
 from core.constants import QUEUE_ALERTS_RAW
 from core.message_broker import BrokerClient
+from core.mitre_ids import normalize_technique_ids
 
 logger = structlog.get_logger()
 
@@ -441,7 +442,13 @@ def _extract_actor(payload: Dict[str, Any]) -> Optional[str]:
 
 
 def _extract_mitre(payload: Dict[str, Any]) -> List[str]:
-    """Extract MITRE ATT&CK technique IDs from a Wazuh alert payload."""
+    """Extract MITRE ATT&CK technique IDs from a Wazuh alert payload.
+
+    Wazuh's ``rule.mitre`` carries parallel lists -- ``id`` (T1565.001),
+    ``tactic`` ("Impact") and ``technique`` ("Stored Data Manipulation").
+    Only the ids are techniques: an earlier version flattened all three and
+    the dashboard counted "Impact" as a technique 500 times.
+    """
     rule = payload.get("rule", {})
     if not isinstance(rule, dict):
         return []
@@ -450,20 +457,22 @@ def _extract_mitre(payload: Dict[str, Any]) -> List[str]:
     if not isinstance(mitre, dict):
         return []
 
-    techniques: List[str] = []
-    for tech_list in mitre.values():
-        if isinstance(tech_list, list):
-            for tech in tech_list:
-                if isinstance(tech, str):
-                    techniques.append(tech)
-                elif isinstance(tech, dict):
-                    tech_id = tech.get("id")
-                    if tech_id:
-                        techniques.append(str(tech_id))
-        elif isinstance(tech_list, str):
-            techniques.append(tech_list)
+    candidates: List[str] = []
+    ids = mitre.get("id")
+    if isinstance(ids, str):
+        candidates.append(ids)
+    elif isinstance(ids, list):
+        for item in ids:
+            if isinstance(item, str):
+                candidates.append(item)
+            elif isinstance(item, dict) and item.get("id"):
+                candidates.append(str(item["id"]))
+    # Some integrations ship ``technique`` as objects with their own id.
+    for item in mitre.get("technique") or []:
+        if isinstance(item, dict) and item.get("id"):
+            candidates.append(str(item["id"]))
 
-    return list(dict.fromkeys(techniques))  # dedupe, preserve order
+    return normalize_technique_ids(candidates)
 
 
 class WazuhConnector:

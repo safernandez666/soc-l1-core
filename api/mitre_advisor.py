@@ -34,6 +34,7 @@ from api.incidents_store import fetch_all_incidents
 from api.mitre import _load_matrix, compute_mitre_coverage
 from api.plugin_state import is_plugin_enabled
 from core import llm_settings
+from core.mitre_ids import normalize_technique_ids, parent_technique
 
 router = APIRouter()
 logger = structlog.get_logger()
@@ -89,7 +90,8 @@ async def mitre_evidence(registry: dict, config_service: Any, redis_client: Any,
         if created_at is None or created_at.date() < since_date:
             continue
         in_window += 1
-        techniques = [t for t in (incident.get("mitre_techniques") or []) if t]
+        # Only real ids: older incidents carried tactic/technique NAMES too.
+        techniques = normalize_technique_ids(incident.get("mitre_techniques"))
         if not techniques:
             untagged += 1
             continue
@@ -102,30 +104,42 @@ async def mitre_evidence(registry: dict, config_service: Any, redis_client: Any,
                 samples[tid].append(incident["id"])
 
     def describe(tid: str) -> dict:
-        ref = by_id.get(tid, {})
+        # The reference matrix is top-level: a sub-technique borrows its
+        # parent's name and tactics, and says so.
+        parent = parent_technique(tid)
+        ref = by_id.get(tid) or by_id.get(parent, {})
+        name = ref.get("name", "")
+        if tid != parent and name:
+            name = f"{name} (sub-técnica {tid[len(parent):]})"
         return {
             "technique_id": tid,
-            "name": ref.get("name", ""),
+            "name": name,
             "tactics": list(ref.get("tactics", [])),
-            "known": tid in by_id,
+            "known": tid in by_id or parent in by_id,
         }
+
+    def declares(plugin: dict, tid: str) -> bool:
+        # A plugin that covers T1565 covers its sub-techniques too.
+        return tid in plugin["techniques"] or parent_technique(tid) in plugin["techniques"]
 
     observed = []
     for tid, count in counts.most_common():
+        covered_by = [p["id"] for p in plugins if p["enabled"] and declares(p, tid)]
         observed.append({
             **describe(tid),
             "count": count,
             "last_seen": last_seen[tid].isoformat(),
             "categories": dict(categories[tid].most_common(3)),
             "sample_incidents": samples.get(tid, []),
-            "covered": tid in covered,
-            "covered_by": [p["id"] for p in plugins if p["enabled"] and tid in p["techniques"]],
-            "candidates": [p["id"] for p in plugins if not p["enabled"] and tid in p["techniques"]],
+            "covered": bool(covered_by),
+            "covered_by": covered_by,
+            "candidates": [p["id"] for p in plugins if not p["enabled"] and declares(p, tid)],
         })
     gaps = [o for o in observed if not o["covered"]]
+    seen_parents = {parent_technique(tid) for tid in counts}
     idle = [
         {**describe(tid), "covered_by": [p["id"] for p in plugins if p["enabled"] and tid in p["techniques"]]}
-        for tid in sorted(covered - set(counts))
+        for tid in sorted(covered - set(counts) - seen_parents)
     ]
     return {
         "days": days,
@@ -140,12 +154,13 @@ async def mitre_evidence(registry: dict, config_service: Any, redis_client: Any,
 
 
 def heuristic_recommendations(evidence: dict) -> list[dict]:
-    """Gaps ranked by how often they were seen; top third high, next medium."""
+    """Gaps ranked by how often they were seen: the first is always high,
+    then the top third high, the next third medium, the rest low."""
     gaps = evidence["gaps"]
     out = []
     for index, gap in enumerate(gaps):
-        share = (index + 1) / max(len(gaps), 1)
-        priority = "alta" if share <= 1 / 3 else "media" if share <= 2 / 3 else "baja"
+        share = index / max(len(gaps), 1)
+        priority = "alta" if share < 1 / 3 else "media" if share < 2 / 3 else "baja"
         if gap["candidates"]:
             how = "Habilitar y configurar: " + ", ".join(gap["candidates"]) + " (ya lo declara)."
         else:

@@ -318,6 +318,7 @@ from api.alerts_store import fetch_all_alerts
 from api.incidents_store import fetch_all_incidents
 from api.mitre import compute_mitre_coverage
 from api.plugin_state import is_plugin_enabled
+from core.mitre_ids import normalize_technique_ids
 
 logger = structlog.get_logger()
 
@@ -1201,9 +1202,9 @@ async def dashboard_mitre_techniques(request: Request, days: int = 30, limit: in
 
     counts: dict[str, int] = {}
     for incident, _created_at in _incidents_since(incidents, since_date):
-        for technique_id in incident.get("mitre_techniques") or []:
-            if not technique_id:
-                continue
+        # Only real technique ids: older incidents were tagged with the
+        # whole rule.mitre block (tactic and technique NAMES included).
+        for technique_id in normalize_technique_ids(incident.get("mitre_techniques")):
             counts[technique_id] = counts.get(technique_id, 0) + 1
 
     ranked = _ranked_counts(counts, limit)
