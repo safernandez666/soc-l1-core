@@ -63,6 +63,7 @@ from core.constants import QUEUE_EXECUTION, QUEUE_NARRATION, TTL_INCIDENT
 from core.llm_client import LLMClient
 from core.llm_settings import build_client, config_from_agent_config, describe, merge_config, stored_settings
 from core.message_broker import BrokerClient
+from core.mitre_ids import is_known_technique, normalize_technique_ids
 from core.models import (
     DESTRUCTIVE_ACTIONS,
     ActionType,
@@ -177,7 +178,7 @@ class NarratorAgent(BaseAgent):
         # incident with no restart.
         self._llm_base_cfg = config_from_agent_config(cfg)
         self._llm_cfg = dict(self._llm_base_cfg)
-        self._llm_stored_snapshot: Optional[dict] = None
+        self._llm_stored_snapshot: dict = {}   # nothing stored yet == what we built from
         self.llm = build_client(self._llm_cfg)
 
         state = describe(self._llm_cfg)
@@ -217,12 +218,13 @@ class NarratorAgent(BaseAgent):
 
         narrative: Optional[str] = None
         response_plan: Optional[ResponsePlan] = None
+        inferred_techniques: list[str] = []
 
         # 1. Try LLM first when configured (settings saved from the UI apply here)
         await self._refresh_llm()
         if self.llm.is_configured:
             try:
-                narrative, response_plan = await self._generate_with_llm(payload)
+                narrative, response_plan, inferred_techniques = await self._generate_with_llm(payload)
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning("llm_generation_failed", incident_id=incident.id, error=str(exc))
 
@@ -234,6 +236,14 @@ class NarratorAgent(BaseAgent):
 
         incident.narrative = narrative
         incident.response_plan = response_plan
+
+        # MITRE tagging by the model, ONLY for an incident the source left
+        # untagged, and only with ids the reference matrix knows: the SIEM's
+        # own mapping is never overwritten, and the provenance is recorded.
+        if inferred_techniques and not incident.mitre_techniques:
+            incident.mitre_techniques = inferred_techniques
+            incident.mitre_techniques_source = "ai"
+            self.logger.info("mitre_tagged_by_ai", incident_id=incident.id, techniques=inferred_techniques)
 
         # Promote the plan's actions into actions_executed entries: without
         # this, api/main.py's approve_action always sees an empty
@@ -332,13 +342,16 @@ class NarratorAgent(BaseAgent):
     # LLM generation
     # ------------------------------------------------------------------
 
-    async def _generate_with_llm(self, payload: dict) -> Tuple[Optional[str], Optional[ResponsePlan]]:
-        """Send a prompt to the LLM and parse the JSON response."""
+    async def _generate_with_llm(self, payload: dict) -> Tuple[Optional[str], Optional[ResponsePlan], list[str]]:
+        """Send a prompt to the LLM and parse the JSON response: narrative,
+        plan, and the MITRE technique ids the model inferred (validated
+        against the reference matrix; empty unless the incident arrived
+        untagged)."""
         prompt = LLMClient.build_narrator_prompt(payload)
         raw = await self.llm.generate(prompt)
 
         if not raw:
-            return None, None
+            return None, None, []
 
         cleaned = raw.strip()
         # Strip markdown fences if present
@@ -353,12 +366,23 @@ class NarratorAgent(BaseAgent):
             data = json.loads(cleaned)
         except json.JSONDecodeError as exc:
             self.logger.warning("llm_json_parse_failed", error=str(exc), raw_preview=raw[:300])
-            return None, None
+            return None, None, []
 
         narrative = data.get("narrative", "")
         plan_data = data.get("response_plan", {})
         if not narrative or not plan_data:
-            return None, None
+            return None, None, []
+
+        inferred: list[str] = []
+        if not payload.get("mitre_techniques"):
+            proposed = normalize_technique_ids(data.get("mitre_techniques"))
+            inferred = [t for t in proposed if is_known_technique(t)][:3]
+            if len(proposed) > len(inferred):
+                self.logger.info(
+                    "mitre_ai_unknown_ids_dropped",
+                    incident_id=payload.get("id"),
+                    dropped=[t for t in proposed if t not in inferred],
+                )
 
         # Build actions from LLM JSON
         actions: list[ResponseAction] = []
@@ -453,4 +477,4 @@ class NarratorAgent(BaseAgent):
             manual_steps=plan_data.get("manual_steps", []),
         )
 
-        return narrative, response_plan
+        return narrative, response_plan, inferred

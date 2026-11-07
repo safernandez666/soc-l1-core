@@ -273,6 +273,7 @@ class ExecutorAgent(BaseAgent):
             "agent_name": src.get("agent_name"),
             "rule_id": src.get("rule_id"),
             "mitre_techniques": list(src.get("mitre_techniques") or []),
+            "mitre_techniques_source": src.get("mitre_techniques_source"),
             "actions": [
                 {
                     "action_type": a.get("action_type"),

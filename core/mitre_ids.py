@@ -7,9 +7,26 @@ ids, tactic names and technique names; only the ids are techniques.
 
 from __future__ import annotations
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 
 _TECHNIQUE_ID = re.compile(r"^T\d{4}(?:\.\d{3})?$")
+_MATRIX_PATH = Path(__file__).resolve().parent.parent / "data" / "mitre_attack_matrix.json"
+
+
+@lru_cache(maxsize=1)
+def known_technique_ids() -> frozenset[str]:
+    """Top-level ids of the bundled ATT&CK reference matrix."""
+    with _MATRIX_PATH.open() as handle:
+        matrix = json.load(handle)
+    return frozenset(t["id"] for t in matrix.get("techniques", []) if t.get("id"))
+
+
+def is_known_technique(technique_id: str) -> bool:
+    """In the reference matrix, directly or through its parent (T1565.001 -> T1565)."""
+    return parent_technique(technique_id) in known_technique_ids()
 
 
 def is_technique_id(value: object) -> bool:

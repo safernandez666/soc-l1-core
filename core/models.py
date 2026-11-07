@@ -375,6 +375,11 @@ class Incident(BaseModel):
     agent_name: Optional[str] = None
     rule_id: Optional[str] = None
     mitre_techniques: List[str] = Field(default_factory=list)
+    # Who tagged the techniques: ``None`` while they come from the source
+    # connector (the SIEM's own mapping), ``"ai"`` when the narrator's model
+    # inferred them for an incident that arrived untagged -- the UI shows
+    # the difference, the advisor counts both.
+    mitre_techniques_source: Optional[str] = None
 
     # Enrichment (populated by an enrichment stage)
     # Plugin ids that successfully enriched this incident (see

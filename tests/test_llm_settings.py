@@ -139,7 +139,7 @@ async def test_narrator_reloads_llm_settings_before_each_incident(
 
     async def fake_llm(self, payload):
         calls.append(self.llm.provider)
-        return None, None   # -> heuristic fallback, the plan still comes out
+        return None, None, []   # -> heuristic fallback, the plan still comes out
 
     monkeypatch.setattr(NarratorAgent, "_generate_with_llm", fake_llm)
     payload = {

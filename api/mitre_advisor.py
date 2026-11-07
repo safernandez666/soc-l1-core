@@ -85,6 +85,7 @@ async def mitre_evidence(registry: dict, config_service: Any, redis_client: Any,
     samples: dict[str, list[str]] = {}
     in_window = 0
     untagged = 0
+    tagged_by_ai = 0
     for incident in await fetch_all_incidents(redis_client):
         created_at = _parse_iso(incident.get("created_at"))
         if created_at is None or created_at.date() < since_date:
@@ -95,6 +96,8 @@ async def mitre_evidence(registry: dict, config_service: Any, redis_client: Any,
         if not techniques:
             untagged += 1
             continue
+        if incident.get("mitre_techniques_source") == "ai":
+            tagged_by_ai += 1
         for tid in techniques:
             counts[tid] += 1
             if tid not in last_seen or created_at > last_seen[tid]:
@@ -145,6 +148,7 @@ async def mitre_evidence(registry: dict, config_service: Any, redis_client: Any,
         "days": days,
         "incidents_in_window": in_window,
         "incidents_untagged": untagged,
+        "incidents_tagged_by_ai": tagged_by_ai,
         "observed": observed,
         "gaps": gaps,
         "idle_coverage": idle,

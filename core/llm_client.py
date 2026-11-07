@@ -471,7 +471,15 @@ class LLMClient:
 
         mitre = inc.get("mitre_techniques", [])
         sections.append("\n=== MITRE ATT&CK ===")
-        sections.append(f"Techniques: {', '.join(mitre) if mitre else 'None mapped'}")
+        if mitre:
+            sections.append(f"Techniques (mapped by the source): {', '.join(mitre)}")
+        else:
+            sections.append(
+                "Techniques: none mapped by the source. Infer them from the evidence "
+                "above and return them in \"mitre_techniques\": ATT&CK Enterprise ids "
+                "only (e.g. T1110 or T1110.001), at most 3, the most specific that "
+                "the evidence supports. Return an empty list rather than guess."
+            )
 
         sections.append("\n=== TASK ===")
         sections.append(
@@ -482,6 +490,7 @@ class LLMClient:
             "Return ONLY a JSON object with this exact structure:\n"
             "{\n"
             '  "narrative": "string with the human-readable analysis",\n'
+            '  "mitre_techniques": ["T1110"],\n'
             '  "response_plan": {\n'
             '    "summary": "one-line summary of the incident",\n'
             '    "actions": [\n'
@@ -509,6 +518,8 @@ class LLMClient:
             "- Blocking an external/public attacker IP may be automated "
             "(approval_required=false).\n"
             "- Include manual_steps for follow-up (investigation, documentation).\n"
+            "- mitre_techniques: only when the source mapped none (see the MITRE "
+            "section); otherwise return an empty list.\n"
             "- Return ONLY the JSON, no markdown, no explanation."
         )
 
