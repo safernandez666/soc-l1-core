@@ -61,6 +61,7 @@ from typing import Optional, Sequence, Tuple
 from core.cache import RedisClient
 from core.constants import QUEUE_EXECUTION, QUEUE_NARRATION, TTL_INCIDENT
 from core.llm_client import LLMClient
+from core.llm_settings import build_client, config_from_agent_config, describe, merge_config, stored_settings
 from core.message_broker import BrokerClient
 from core.models import (
     DESTRUCTIVE_ACTIONS,
@@ -169,24 +170,35 @@ class NarratorAgent(BaseAgent):
             registry=self.registry,
         )
 
-        self.llm = LLMClient(
-            provider=cfg.get("llm_provider", "ollama"),
-            ollama_url=cfg.get("llm_ollama_url", "http://localhost:11434"),
-            ollama_model=cfg.get("llm_ollama_model", "llama3.2"),
-            openai_api_key=cfg.get("llm_openai_api_key", ""),
-            openai_model=cfg.get("llm_openai_model", "gpt-4o"),
-            openai_base_url=cfg.get("llm_openai_base_url", "https://api.openai.com/v1"),
-            openrouter_api_key=cfg.get("llm_openrouter_api_key", ""),
-            openrouter_model=cfg.get("llm_openrouter_model", "anthropic/claude-sonnet-4-20250514"),
-            anthropic_api_key=cfg.get("llm_anthropic_api_key", ""),
-            anthropic_model=cfg.get("llm_anthropic_model", "claude-sonnet-4-20250514"),
-            temperature=float(cfg.get("llm_temperature", 0.3)),
-            max_tokens=int(cfg.get("llm_max_tokens", 2000)),
-            timeout=int(cfg.get("llm_timeout", 60)),
-        )
+        # LLM settings: the environment (handed over as ``config``) is the
+        # base; what the operator saved from the UI (runtime_config
+        # ``llm_settings``) goes on top and is re-read before every incident
+        # (``_refresh_llm``), so a key saved a second ago narrates the next
+        # incident with no restart.
+        self._llm_base_cfg = config_from_agent_config(cfg)
+        self._llm_cfg = dict(self._llm_base_cfg)
+        self._llm_stored_snapshot: Optional[dict] = None
+        self.llm = build_client(self._llm_cfg)
 
-        mode = "llm" if self.llm.is_configured else "heuristic"
-        self.logger.info("narrator_init", mode=mode, provider=getattr(self.llm, "provider", None))
+        state = describe(self._llm_cfg)
+        self.logger.info("narrator_init", mode=state["mode"], provider=state["provider"], model=state["model"])
+
+    async def _refresh_llm(self) -> None:
+        """Apply the operator-stored LLM settings if they changed."""
+        if self.config_service is None:
+            return
+        try:
+            stored = await stored_settings(self.config_service)
+        except Exception as exc:  # noqa: BLE001 - keep narrating with what we have
+            self.logger.warning("llm_settings_unavailable", error=str(exc))
+            return
+        if stored == self._llm_stored_snapshot:
+            return
+        self._llm_stored_snapshot = stored
+        self._llm_cfg = merge_config(self._llm_base_cfg, stored)
+        self.llm = build_client(self._llm_cfg)
+        state = describe(self._llm_cfg)
+        self.logger.info("narrator_llm_reconfigured", mode=state["mode"], provider=state["provider"], model=state["model"])
 
     # ------------------------------------------------------------------
     # Core process hook
@@ -206,7 +218,8 @@ class NarratorAgent(BaseAgent):
         narrative: Optional[str] = None
         response_plan: Optional[ResponsePlan] = None
 
-        # 1. Try LLM first when configured
+        # 1. Try LLM first when configured (settings saved from the UI apply here)
+        await self._refresh_llm()
         if self.llm.is_configured:
             try:
                 narrative, response_plan = await self._generate_with_llm(payload)

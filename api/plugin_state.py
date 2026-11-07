@@ -24,6 +24,7 @@ import os
 from typing import Any, Protocol
 
 from agents.guardrails import GUARDRAILS_KEY
+from core.llm_settings import LLM_SETTINGS_KEY as _LLM_SETTINGS_KEY
 
 
 class ConfigServiceLike(Protocol):
@@ -75,9 +76,11 @@ ACTION_PROVIDERS_KEY = "action_providers"
 # Operator-stored authentication settings (api/settings.py): SSO provider,
 # group -> profile mapping, local account. Reserved for the same reason.
 AUTH_SETTINGS_KEY = "auth_settings"
+LLM_SETTINGS_KEY = _LLM_SETTINGS_KEY   # narrator LLM settings (core.llm_settings)
 
 RESERVED_KEY_PREFIXES = (
     ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY, ACTION_PROVIDERS_KEY, AUTH_SETTINGS_KEY,
+    LLM_SETTINGS_KEY,
 )
 
 

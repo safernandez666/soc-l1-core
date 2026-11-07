@@ -39,7 +39,8 @@ from core.auth import (
     merge_config,
     redact_config,
 )
-from api.plugin_state import AUTH_SETTINGS_KEY
+from api.plugin_state import AUTH_SETTINGS_KEY, LLM_SETTINGS_KEY
+from core import llm_settings
 
 router = APIRouter()
 
@@ -139,4 +140,64 @@ async def save_auth_settings(request: Request) -> dict:
         "detail": result.get("detail"),
         "warning": logger_warning,
         "config": redact_config(merged),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Narrator LLM (analysis with AI): GET /settings/llm, POST /settings/llm/test,
+# POST /settings/llm. Same contract as auth: env is the base, what the
+# operator saves goes on top, a configuration that fails its probe is never
+# saved, secrets are masked on the way out and a masked value on the way in
+# means "keep the stored one".
+# ---------------------------------------------------------------------------
+
+
+async def _llm_effective(request: Request) -> tuple[dict, dict]:
+    stored = await llm_settings.stored_settings(request.app.state.config_service)
+    return llm_settings.merge_config(llm_settings.config_from_env(), stored), stored
+
+
+@router.get("/settings/llm")
+async def get_llm_settings(request: Request) -> dict:
+    cfg, stored = await _llm_effective(request)
+    return {
+        "config": llm_settings.redact_config(cfg),
+        **llm_settings.describe(cfg),
+        "source": llm_settings.settings_source(stored),
+        "schema": llm_settings.LLM_SETTINGS_SCHEMA,
+        "providers": llm_settings.LLM_PROVIDERS,
+    }
+
+
+@router.post("/settings/llm/test")
+async def test_llm_settings(request: Request) -> dict:
+    body = await _body(request)
+    cfg, _ = await _llm_effective(request)
+    candidate = llm_settings.merge_config(cfg, body)
+    return await llm_settings.probe(candidate)
+
+
+@router.post("/settings/llm")
+async def save_llm_settings(request: Request) -> dict:
+    body = await _body(request)
+    cfg, stored = await _llm_effective(request)
+    candidate = llm_settings.merge_config(cfg, body)
+    if candidate["llm_provider"] not in llm_settings.PROVIDER_IDS:
+        raise HTTPException(status_code=400, detail=f"llm_provider debe ser uno de {', '.join(llm_settings.PROVIDER_IDS)}")
+    result = await llm_settings.probe(candidate)
+    if not result.get("success"):
+        raise HTTPException(status_code=409, detail=f"No se guardó: la prueba falló -- {result.get('detail')}")
+    for key in llm_settings.SETTING_KEYS:
+        if key in body and not llm_settings._unset(body[key]):
+            stored[key] = candidate[key]
+    user = getattr(request.state, "user", None) or {}
+    await request.app.state.config_service.set(
+        LLM_SETTINGS_KEY, {"settings": stored}, updated_by=str(user.get("username") or "ui")
+    )
+    return {
+        "saved": True,
+        **result,
+        "mode": llm_settings.describe(candidate)["mode"],
+        "config": llm_settings.redact_config(candidate),
+        "applies": "El narrador usa esta configuración desde el próximo incidente; no hace falta reiniciar.",
     }
