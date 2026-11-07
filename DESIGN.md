@@ -171,6 +171,12 @@ su separación física del contenido.
 - Foco con borde y anillo `--color-soc-focus`.
 - Placeholders y labels mantienen contraste AA.
 - Checkbox y switches usan el naranja de marca para selección.
+- La configuración de `notify` se agrupa en Correo, Telegram, Slack, Teams y
+  Mensajes. Las plantillas multilínea usan `textarea` y muestran las variables
+  disponibles; `panel_url` acompaña a Mensajes porque alimenta `{incident_url}`.
+- La prueba de `notify` desglosa el resultado por canal y distingue éxito,
+  fallo y resultado no informado, sin convertir una configuración completa en
+  una conexión verificada.
 
 ### Cards y widgets
 

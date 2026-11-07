@@ -4,10 +4,11 @@
 
 SOC L1 Core is an alpha, vendor-agnostic SOAR (Security Orchestration, Automation and Response) platform for an internal SOC L1 analyst. It ingests security alerts, scores and enriches them, creates an explainable narrative and response plan, and executes or simulates response actions. Destructive actions always require human approval.
 
-The repository currently ships two plugins:
+The repository currently ships three plugins:
 
 - **Wazuh**: HMAC-verified webhook ingestion, indexer-based activity enrichment, and active-response actions (`block_ip`, `isolate_host`).
 - **Active Directory / LDAP**: user enrichment and identity actions (`disable_user`, `reset_password`, implemented as forcing a password change at next logon).
+- **Notify**: incident, approval, and escalation notifications over SMTP email, Telegram, Slack, and Teams, with editable message templates.
 
 The main product principles are: remain vendor-agnostic, never fabricate data or state, explain risk and response decisions, keep dry runs visibly distinct from real execution, and make configurable guardrails additive to the hardcoded safety floor. See `PRODUCT.md` for product constraints. The visual sources of truth are `api/tailwind/input.css` and the current `DESIGN.md`.
 
@@ -270,5 +271,5 @@ This test can really disable the configured AD account. Never point it at produc
 
 - The lab stack exposes API port 8100 and Wazuh connector port 8101 on all interfaces for LAN access; the infrastructure ports remain localhost-only. Use appropriate network controls and HTTPS before any non-lab exposure. `API_PUBLIC_URL` controls secure cookies and OIDC redirect derivation.
 - There is no long-term incident history beyond the 30-day Redis TTL. Dashboard comparisons beyond retained data and “first seen” asset metrics have documented limits; do not fabricate historical values.
-- No current plugin writes `Incident.source_geo`, so country widgets legitimately return empty data. Notification/ticket/escalation action types also have no shipped backing plugin and may produce explicit no-provider failures.
-- Marketplace connection tests verify required configuration and call an optional generic `test_connection` hook. Neither shipped plugin currently exposes that hook, so a complete configuration is reported as unverified (`tested: false`, `success: null`), not as a successful live connection.
+- No current plugin writes `Incident.source_geo`, so country widgets legitimately return empty data. Ticket action types have no shipped backing plugin and may produce explicit no-provider failures.
+- Marketplace connection tests verify required configuration and call an optional generic `test_connection` hook. Notify implements it with a real test message per configured channel; Wazuh and AD do not, so their complete configuration is reported as unverified (`tested: false`, `success: null`), not as a successful live connection.

@@ -16,6 +16,19 @@ def test_marketplace_page_served(api_test_client: TestClient) -> None:
     assert "/plugins" in resp.text
 
 
+def test_marketplace_notify_tabs_templates_and_channel_results(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/marketplace.html").text
+    for label in ("Correo", "Telegram", "Slack", "Teams", "Mensajes"):
+        assert f"label: '{label}'" in text
+    assert "name.startsWith('template_')" in text
+    assert "spec.format === 'multiline'" in text
+    assert "<textarea" in text
+    for variable in ("incident_id", "priority_label", "pending_count", "incident_url"):
+        assert f"'{variable}'" in text
+    assert "function notifyConnectionHtml(data)" in text
+    assert "/test-connection" in text
+
+
 def test_config_page_served(api_test_client: TestClient) -> None:
     resp = api_test_client.get("/static/config.html")
     assert resp.status_code == 200
