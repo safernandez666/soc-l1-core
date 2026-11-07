@@ -85,7 +85,7 @@
       /* Sin localStorage, el tema sigue funcionando durante esta página. */
     }
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = theme === "dark" ? "#0F0E17" : "#FFFFFE";
+    if (meta) meta.content = theme === "dark" ? "#0D0D0D" : "#EFF0F3";
     if (btn) applyThemeButton(btn);
     document.dispatchEvent(new CustomEvent("soc:themechange", { detail: { theme: theme } }));
   }

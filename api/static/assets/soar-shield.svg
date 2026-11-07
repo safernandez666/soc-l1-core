@@ -1,11 +1,11 @@
 <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
   <title>Cybersecurity operations shield and radar lens</title>
-  <g fill="none" stroke="#FF8906" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="none" stroke="#FF8E3C" stroke-linecap="round" stroke-linejoin="round">
     <path d="M512 80C486 80 466 96 438 111C350 159 246 190 166 216C141 224 128 241 128 269V359C128 638 247 841 468 946C499 961 525 961 556 946C777 841 896 638 896 359V269C896 241 883 224 858 216C778 190 674 159 586 111C558 96 538 80 512 80Z" stroke-width="64" />
     <path d="M634 614L708 688" stroke-width="68" />
     <circle cx="490" cy="470" r="202" stroke-width="60" />
   </g>
-  <g fill="#F25F4C">
+  <g fill="#D9376E">
     <circle cx="490" cy="470" r="32" />
     <path d="M490 344C559.6 344 616 400.4 616 470C616 484.4 604.4 496 590 496C575.6 496 564 484.4 564 470C564 429.1 530.9 396 490 396C475.6 396 464 384.4 464 370C464 355.6 475.6 344 490 344Z" />
   </g>

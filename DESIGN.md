@@ -2,19 +2,18 @@
 name: SOC L1 Core
 description: SOAR agnóstico de vendor para triaje de incidentes; sobrio, factual y sin datos fabricados.
 colors:
-  brand-primary: "#FF8906"
-  brand-hover: "#FFAD4D"
-  brand-link-light: "#C42560"
-  coral: "#F25F4C"
-  magenta: "#E53170"
-  light-bg: "#FFFFFE"
-  light-text: "#0F0E17"
-  light-muted: "#5F5C66"
-  dark-bg: "#0F0E17"
-  dark-panel: "#1B1924"
+  brand-primary: "#FF8E3C"
+  brand-hover: "#FFB56F"
+  brand-link-light: "#C92B60"
+  magenta: "#D9376E"
+  light-bg: "#EFF0F3"
+  light-text: "#2A2A2A"
+  light-muted: "#5F6366"
+  dark-bg: "#0D0D0D"
+  dark-panel: "#2A2A2A"
   dark-text: "#FFFFFE"
-  dark-muted: "#C7C4D4"
-  on-accent: "#0F0E17"
+  dark-muted: "#C7C9CB"
+  on-accent: "#0D0D0D"
 typography:
   heading:
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
@@ -69,29 +68,29 @@ La fuente de tokens es `api/tailwind/input.css`; el CSS servido se genera en
 
 ## Color
 
-La identidad confirmada es **Happy Hues 13**: naranja `#FF8906`, negro
-violáceo `#0F0E17`, coral `#F25F4C`, magenta `#E53170` y blanco `#FFFFFE`.
+La identidad es **Happy Hues 9**: negros `#0D0D0D` y `#2A2A2A`, gris
+`#EFF0F3`, naranja `#FF8E3C`, magenta `#D9376E` y blanco `#FFFFFE`.
 Las derivaciones de tono se usan para contraste y jerarquía, no como colores
 de estado adicionales.
 
 ### Tema claro
 
-- Fondo y paneles: `#FFFFFE`.
-- Texto principal: `#0F0E17`.
-- Texto secundario y placeholders: `#5F5C66`.
-- Acciones primarias y selección: `#FF8906` con texto `#0F0E17`.
-- Enlaces: derivación magenta oscura `#C42560`, porque el magenta original
-  sobre blanco no alcanza contraste AA para texto normal.
-- Separadores y superficies secundarias: coral con alpha.
+- Fondo: `#EFF0F3`; paneles: `#FFFFFE`.
+- Texto principal: `#2A2A2A`.
+- Texto secundario y placeholders: `#5F6366`.
+- Acciones primarias y selección: `#FF8E3C` con texto `#0D0D0D`.
+- Enlaces: derivación magenta oscura `#C92B60`, porque el magenta original no
+  alcanza contraste AA sobre los fondos claros.
+- Separadores: negro con alpha; superficies secundarias: naranja con alpha.
 
 ### Tema oscuro
 
-- Fondo: `#0F0E17`.
-- Paneles: `#1B1924`.
+- Fondo: `#0D0D0D`.
+- Paneles: `#2A2A2A`.
 - Texto principal: `#FFFFFE`.
-- Texto secundario: `#C7C4D4`.
-- Enlaces, foco, acciones primarias y selección: `#FF8906`.
-- Separadores: coral/blanco con alpha según el componente.
+- Texto secundario: `#C7C9CB`.
+- Enlaces, foco, acciones primarias y selección: `#FF8E3C`.
+- Separadores: blanco con alpha.
 
 ### Estados semánticos
 
@@ -158,9 +157,9 @@ su separación física del contenido.
 
 ### Buttons
 
-- Primary: naranja sólido con texto `#0F0E17` en ambos temas.
+- Primary: naranja sólido con texto `#0D0D0D` en ambos temas.
 - Secondary: superficie y borde del tema, texto principal.
-- Success: verde con texto `#0F0E17`.
+- Success: verde con texto `#0D0D0D`.
 - Danger: fondo rojo con alpha, borde y texto rojo; nunca se confunde con una
   acción primaria.
 - Disabled/loading: opacidad reducida y cursor coherente, sin ocultar el estado.
