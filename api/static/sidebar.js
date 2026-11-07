@@ -6,6 +6,23 @@
  * - Inyecta un botón "colapsar" dentro del sidebar y un botón flotante
  *   "mostrar" que sólo se ve cuando está colapsado. */
 (function () {
+  /* Una sesión vencida devuelve JSON 401, no una navegación. El guard es
+   * global para que múltiples respuestas disparen un solo replace. */
+  if (!window.__socFetchHandles401) {
+    window.__socFetchHandles401 = true;
+    var originalFetch = window.fetch.bind(window);
+    window.fetch = function () {
+      var args = arguments;
+      return originalFetch.apply(null, args).then(function (response) {
+        if (response.status === 401 && window.location.pathname !== "/static/login.html" && !window.__socAuthRedirecting) {
+          window.__socAuthRedirecting = true;
+          window.location.replace("/static/login.html");
+        }
+        return response;
+      });
+    };
+  }
+
   var STORE_KEY = "soc.navCollapsed";
   // Mismo punto de corte que el @media de sidebar.css.
   var NARROW = "(max-width: 900px)";

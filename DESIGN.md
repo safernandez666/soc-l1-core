@@ -188,6 +188,8 @@ su separación física del contenido.
   un desafío HTTP Basic para abrir el modal nativo al rechazar credenciales.
 - Las navegaciones HTML protegidas redirigen al login cuando no hay sesión; el
   desafío Basic se reserva para llamadas API de clientes de máquina.
+- `sidebar.js` envuelve los fetch del panel y redirige una sola vez al login si
+  una pestaña existente recibe 401; el login queda excluido para evitar loops.
 - No incluye registro, recuperación de contraseña ni proveedores sociales que
   no existen en el producto.
 

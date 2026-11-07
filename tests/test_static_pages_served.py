@@ -111,6 +111,15 @@ def test_login_uses_the_in_page_password_flow(unauthenticated_test_client: TestC
     assert 'class="login-brand-side"' in text
 
 
+def test_sidebar_redirects_api_unauthorized_responses_to_login(api_test_client: TestClient) -> None:
+    script = api_test_client.get("/static/sidebar.js").text
+    assert "response.status === 401" in script
+    assert 'window.location.replace("/static/login.html")' in script
+    assert "window.__socAuthRedirecting" in script
+    assert "window.__socFetchHandles401" in script
+    assert 'window.location.pathname !== "/static/login.html"' in script
+
+
 def test_shared_topbar_has_theme_toggle_before_bell(api_test_client: TestClient) -> None:
     script = api_test_client.get("/static/sidebar.js").text
     assert 'themeBtn.className = "topbar-theme-btn"' in script
