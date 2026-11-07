@@ -389,8 +389,12 @@ def test_incidents_routes_do_not_require_api_key_matching_marketplace_and_mitre(
     # via app.include_router.
     assert client.get("/incidents").status_code == 200
     assert client.get("/incidents/INC-NOAUTH").status_code == 200
-    # Sanity check the contrast: approve DOES require it on the same app.
-    assert client.post("/incidents/INC-NOAUTH/approve").status_code == 401
+    # approve/reject are authorized by the session too (the machine key
+    # used to be demanded there and broke the UI -- see api/main.py's
+    # _authorize_incident_action): with no pending action the handler is
+    # reached and answers 400, never 401. The key still gates /config writes.
+    assert client.post("/incidents/INC-NOAUTH/approve").status_code == 400
+    assert client.post("/config/retention_days", json={"value": 1}).status_code == 401
 
 
 # ---------------------------------------------------------------------------
