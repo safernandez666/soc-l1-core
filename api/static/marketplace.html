@@ -10,20 +10,34 @@
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
 <style>
-/* Sin borde propio -- detector de Impeccable: tarjeta-dentro-de-tarjeta
-   (.section ya trae borde+radius+shadow). Fondo con tinte en vez de
-   borde propio: agrupa sin la doble línea. */
-.plugin-card{border-radius:var(--radius-xl,12px);padding:18px;margin-bottom:14px;background:var(--color-gray-50)}
-[data-theme="dark"] .plugin-card{background:#ffffff08}
-.plugin-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.plugin-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.plugin-title strong{font-size:15px;color:var(--color-gray-800)}
-[data-theme="dark"] .plugin-title strong{color:var(--color-white)}
-.plugin-id{font-family:var(--font-mono);font-size:11.5px;color:var(--color-gray-400)}
-.plugin-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.plugin-body{margin-top:14px;border-top:1px solid var(--color-gray-100);padding-top:14px}
-[data-theme="dark"] .plugin-body{border-top-color:var(--color-gray-800)}
+.marketplace-section>h2{font-size:20px;line-height:1.3;color:var(--color-soc-text)}
+.marketplace-section>p{max-width:72ch;margin:8px 0 0;color:var(--color-gray-500)}
+#pluginList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:24px}
+.plugin-card{display:flex;flex-direction:column;min-width:0;padding:20px;border:1px solid var(--color-gray-200);border-radius:16px;background:var(--color-gray-dark)}
+.plugin-card.expanded{grid-column:1/-1}
+.plugin-summary{display:flex;flex:1;flex-direction:column}
+.plugin-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+.plugin-logos{display:flex;align-items:center;gap:10px;min-width:0}
+.plugin-logo{display:block;width:44px;height:44px;object-fit:contain;flex-shrink:0}
+.plugin-logo-wide{width:88px}
+.plugin-logo-tile{padding:7px 9px;border-radius:8px;background:#fff}
+.plugin-channel-logos .plugin-logo{width:34px;height:34px}
+.plugin-id{font-family:var(--font-mono);font-size:11px;color:var(--color-gray-400)}
+.plugin-title{margin:16px 0 0;font-size:16px;font-weight:600;color:var(--color-soc-text)}
+.plugin-description{margin:8px 0 12px;color:var(--color-gray-500);font-size:13px;line-height:1.55}
+.plugin-types{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.plugin-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:16px;border-top:1px solid var(--color-gray-100)}
+.plugin-actions{display:flex;align-items:center;gap:8px}
+.plugin-icon-btn{width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--color-gray-200);border-radius:8px;background:transparent;color:var(--color-gray-500);cursor:pointer}
+.plugin-icon-btn:hover{background:var(--color-gray-50);color:var(--color-soc-text)}
+.plugin-icon-btn svg{width:18px;height:18px}
+.plugin-toggle{display:flex;align-items:center;gap:8px}
+.plugin-toggle .status-on,.plugin-toggle .status-off{font-size:11px;white-space:nowrap}
+.plugin-body{margin-top:16px;border-top:1px solid var(--color-gray-100);padding-top:18px}
 .plugin-body[hidden]{display:none}
+@media(max-width:1200px){#pluginList{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){#pluginList{grid-template-columns:1fr}.plugin-card.expanded{grid-column:auto}}
+@media(max-width:420px){.plugin-footer{align-items:flex-start;flex-wrap:wrap}.plugin-toggle{margin-left:auto}}
 .mitre-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;font-family:var(--font-mono);background:var(--color-gray-100);color:var(--color-gray-600);margin:2px}
 [data-theme="dark"] .mitre-tag{background:#ffffff12;color:var(--color-gray-400)}
 .conn-result{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px}
@@ -82,16 +96,12 @@
 <div class="app-main">
 <div class="container">
 
-  <div class="section">
-    <h2>Marketplace de plugins</h2>
-    <p>
-      Fuentes (connector), enriquecimiento y acciones disponibles en esta plataforma
-      (<code>GET /plugins</code>). Habilitar/deshabilitar y configurar cada plugin se
-      aplica en caliente, sin reiniciar.
-    </p>
+  <section class="marketplace-section" aria-labelledby="marketplaceHeading">
+    <h2 id="marketplaceHeading">Integraciones</h2>
+    <p>Conectá las fuentes, identidades, respuestas y canales de notificación de tu operación. Los cambios se aplican sin reiniciar.</p>
     <div id="marketplaceMsg"></div>
     <div id="pluginList"><div class="loading">Cargando...</div></div>
-  </div>
+  </section>
 
 </div><!-- /container -->
 </div><!-- /app-main -->
@@ -109,6 +119,23 @@ function showMsg(id, text, isError) {
 
 let _plugins = [];
 
+const PLUGIN_PRESENTATION = {
+  ad: {logo: 'microsoft', wide: true, description: 'Enriquece identidades y administra cuentas de Active Directory o LDAP.'},
+  fortinet: {logo: 'fortinet', description: 'Ejecuta bloqueos de IP con vencimiento automático en FortiGate.'},
+  wazuh: {logo: 'wazuh', wide: true, tile: true, description: 'Ingresa alertas, enriquece actividad y ejecuta respuestas en tus equipos.'},
+  notify: {description: 'Envía incidentes, aprobaciones y escalamientos por correo, Telegram, Slack o Teams.'},
+};
+
+function integrationLogos(p) {
+  if (p.id === 'notify') {
+    const channels = [['email', 'Correo'], ['telegram', 'Telegram'], ['slack', 'Slack'], ['microsoftteams', 'Microsoft Teams']];
+    return `<div class="plugin-logos plugin-channel-logos" role="img" aria-label="Correo, Telegram, Slack y Microsoft Teams">${channels.map(([name, label]) => `<img class="plugin-logo" src="/static/assets/integrations/${name}.svg" alt="${label}">`).join('')}</div>`;
+  }
+  const meta = PLUGIN_PRESENTATION[p.id] || {};
+  const source = meta.logo ? `/static/assets/integrations/${meta.logo}.svg` : '/static/assets/soar-shield.svg';
+  return `<div class="plugin-logos"><img class="plugin-logo${meta.wide ? ' plugin-logo-wide' : ''}${meta.tile ? ' plugin-logo-tile' : ''}" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"></div>`;
+}
+
 async function loadPlugins() {
   const wrap = document.getElementById('pluginList');
   try {
@@ -122,33 +149,33 @@ async function loadPlugins() {
       wrap.innerHTML = '<div class="empty">No hay plugins registrados.</div>';
       return;
     }
+    const typeLabels = {connector: 'Fuente', enricher: 'Enriquecimiento', action: 'Acción'};
     let html = '';
     for (const p of _plugins) {
-      const types = (p.type || []).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join(' ');
+      const meta = PLUGIN_PRESENTATION[p.id] || {};
+      const types = (p.type || []).map(t => `<span class="tag">${escapeHtml(typeLabels[t] || t)}</span>`).join(' ');
       const techniques = (p.mitre_techniques || []).map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('');
-      html += `<div class="plugin-card" id="plugin-${escapeHtml(p.id)}">
-        <div class="plugin-head">
-          <div class="plugin-title">
-            <strong>${escapeHtml(p.label || p.id)}</strong>
-            <span class="plugin-id">${escapeHtml(p.id)}</span>
-            ${types}
+      const label = p.label || p.id;
+      html += `<article class="plugin-card" id="plugin-${escapeHtml(p.id)}" aria-labelledby="plugin-title-${escapeHtml(p.id)}">
+        <div class="plugin-summary">
+          <div class="plugin-top">${integrationLogos(p)}<span class="plugin-id">${escapeHtml(p.id)}</span></div>
+          <h3 class="plugin-title" id="plugin-title-${escapeHtml(p.id)}">${escapeHtml(label)}</h3>
+          <p class="plugin-description">${escapeHtml(meta.description || 'Integración registrada en esta plataforma.')}</p>
+          <div class="plugin-types">${types}${techniques}</div>
+          <div class="plugin-footer">
+            <div class="plugin-actions">
+              <button type="button" class="plugin-icon-btn" onclick="togglePluginBody('${escapeHtml(p.id)}')" aria-label="Configurar ${escapeHtml(label)}" title="Configurar" aria-expanded="false" aria-controls="plugin-body-${escapeHtml(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.25.37.86.63 1.51.9H21v4h-.09c-.73 0-1.26.45-1.51 1.1Z"/></svg></button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="testConnection('${escapeHtml(p.id)}')">Probar</button>
+            </div>
+            <div class="plugin-toggle">
+              <span class="${p.enabled ? 'status-on' : 'status-off'}">${p.enabled ? 'Habilitado' : 'Deshabilitado'}</span>
+              <label class="toggle-switch"><input type="checkbox" aria-label="${p.enabled ? 'Deshabilitar' : 'Habilitar'} ${escapeHtml(label)}" ${p.enabled ? 'checked' : ''} onchange="toggleEnabled('${escapeHtml(p.id)}', this)"><span class="slider"></span></label>
+            </div>
           </div>
-          <div class="plugin-actions">
-            <span class="${p.enabled ? 'status-on' : 'status-off'}">${p.enabled ? 'Habilitado' : 'Deshabilitado'}</span>
-            <label class="toggle-switch">
-              <input type="checkbox" ${p.enabled ? 'checked' : ''} onchange="toggleEnabled('${escapeHtml(p.id)}', this)">
-              <span class="slider"></span>
-            </label>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="togglePluginBody('${escapeHtml(p.id)}')">Configurar</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="testConnection('${escapeHtml(p.id)}')">Probar conexión</button>
-          </div>
-        </div>
-        <div style="margin-top:8px;">${techniques || '<span class="muted">Sin técnicas MITRE asociadas</span>'}</div>
-        <div class="plugin-body" id="plugin-body-${escapeHtml(p.id)}" hidden>
-          <div class="loading">Cargando configuración...</div>
         </div>
         <div id="plugin-conn-${escapeHtml(p.id)}"></div>
-      </div>`;
+        <div class="plugin-body" id="plugin-body-${escapeHtml(p.id)}" hidden><div class="loading">Cargando configuración...</div></div>
+      </article>`;
     }
     wrap.innerHTML = html;
   } catch (e) {
@@ -181,12 +208,12 @@ async function toggleEnabled(pluginId, checkbox) {
 function togglePluginBody(pluginId) {
   const body = document.getElementById(`plugin-body-${pluginId}`);
   if (!body) return;
-  if (body.hasAttribute('hidden')) {
-    body.removeAttribute('hidden');
-    loadPluginConfig(pluginId);
-  } else {
-    body.setAttribute('hidden', '');
-  }
+  const expanding = body.hasAttribute('hidden');
+  body.hidden = !expanding;
+  document.getElementById(`plugin-${pluginId}`).classList.toggle('expanded', expanding);
+  const button = document.querySelector(`[aria-controls="plugin-body-${pluginId}"]`);
+  if (button) button.setAttribute('aria-expanded', String(expanding));
+  if (expanding) loadPluginConfig(pluginId);
 }
 
 function inputForField(pluginId, name, spec, currentValue) {

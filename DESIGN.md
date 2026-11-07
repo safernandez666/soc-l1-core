@@ -199,6 +199,16 @@ su separación física del contenido.
 - Ningún widget inventa valores: si falta el endpoint, queda vacío y se encarga
   al backend.
 
+### Integraciones
+
+- Marketplace adapta las tarjetas de TailAdmin Integrations: logo, nombre,
+  descripción, tipos, configuración, prueba y switch de habilitación.
+- La grilla usa tres columnas en desktop amplio, dos en espacios intermedios y
+  una en mobile. Configurar expande la tarjeta para dar espacio al formulario.
+- Los logos de Wazuh, Microsoft, Fortinet, Telegram, Slack y Teams se sirven
+  desde `api/static/assets/integrations/`; correo usa un ícono propio porque el
+  plugin es SMTP genérico, no Gmail. No se agregan integraciones ni menús falsos.
+
 ### Dashboard
 
 - La cola de aprobación y los incidentes recientes preceden a la analítica.
