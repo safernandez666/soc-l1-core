@@ -13,7 +13,9 @@ from agents.narrator_agent import NarratorAgent
 from core.llm_client import LLMClient
 
 LLM_REPLY = {
-    "narrative": "Varios intentos de acceso fallidos desde una misma IP en pocos minutos.",
+    "narrative": "Varios intentos de acceso fallidos desde una misma **IP** en pocos minutos.",
+    "confidence": 72,
+    "confidence_reason": "Patrón claro de fuerza bruta, pero sin confirmar origen.",
     "mitre_techniques": ["T1110.001", "Impact", "T9999"],
     "response_plan": {
         "summary": "Accesos fallidos repetidos",
@@ -61,6 +63,21 @@ async def test_an_untagged_incident_gets_valid_ids_from_the_model(
     assert result["mitre_techniques"] == ["T1110.001"]
     assert result["mitre_techniques_source"] == "ai"
     assert result["narrative"].startswith("Varios intentos")
+    # The model's confidence rides on the incident; the narrative keeps its bold.
+    assert result["confidence"] == 72 and "fuerza bruta" in result["confidence_reason"]
+    assert "**IP**" in result["narrative"]
+
+
+@pytest.mark.asyncio
+async def test_confidence_is_absent_without_a_model(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service
+):
+    agent = NarratorAgent(
+        broker=fake_broker, cache=fake_cache, registry=fake_registry_with_wazuh_and_ad,
+        config_service=fake_config_service, config={"llm_provider": "none"},
+    )
+    result = await agent.process(_payload([]))
+    assert result.get("confidence") is None and result.get("confidence_reason") is None
 
 
 @pytest.mark.asyncio

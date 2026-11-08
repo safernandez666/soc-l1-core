@@ -413,6 +413,11 @@ class Incident(BaseModel):
     # Narration (populated by a narration stage)
     narrative: Optional[str] = None
     response_plan: Optional[ResponsePlan] = None
+    # The model's self-assessed confidence in its analysis, 0-100, with a
+    # short reason. ``None`` when no model ran (heuristic path): the UI shows
+    # the gauge only when there is a real assessment to show.
+    confidence: Optional[int] = None
+    confidence_reason: Optional[str] = None
 
     # Execution (populated by an execution stage)
     actions_executed: List[ExecutedAction] = Field(default_factory=list)

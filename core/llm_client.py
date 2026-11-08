@@ -489,10 +489,19 @@ class LLMClient:
             "motives. When something is unknown, say so plainly.\n"
             "Write the narrative, summary, reasons and manual_steps in Spanish "
             "(the operators read Spanish); keep ids, hostnames and technical "
-            "terms as they are.\n\n"
+            "terms as they are.\n"
+            "In the narrative, wrap the few facts that matter most in Markdown "
+            "bold (**like this**): the affected user and host, source IPs, "
+            "event counts, and your verdict. Do not bold whole sentences.\n"
+            "Also report your confidence in this analysis as an integer 0-100 "
+            "('confidence') with a one-line reason ('confidence_reason', in "
+            "Spanish): high when the evidence is clear and consistent, low when "
+            "it is thin, ambiguous or could be benign.\n\n"
             "Return ONLY a JSON object with this exact structure:\n"
             "{\n"
-            '  "narrative": "string with the human-readable analysis",\n'
+            '  "narrative": "string with the human-readable analysis, with **bold** on key facts",\n'
+            '  "confidence": 0-100,\n'
+            '  "confidence_reason": "one line on why this confidence",\n'
             '  "mitre_techniques": ["T1110"],\n'
             '  "response_plan": {\n'
             '    "summary": "one-line summary of the incident",\n'

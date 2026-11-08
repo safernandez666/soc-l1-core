@@ -248,6 +248,7 @@ class NarratorAgent(BaseAgent):
         narrative: Optional[str] = None
         response_plan: Optional[ResponsePlan] = None
         inferred_techniques: list[str] = []
+        llm_extras: dict = {}
 
         # 1. Try LLM first when configured (settings saved from the UI apply here)
         await self._refresh_llm()
@@ -259,7 +260,7 @@ class NarratorAgent(BaseAgent):
             cached_tags = await self._cached_ai_tags(payload)
             prompt_payload = payload if cached_tags is None else {**payload, "mitre_techniques": cached_tags}
             try:
-                narrative, response_plan, inferred_techniques = await self._generate_with_llm(prompt_payload)
+                narrative, response_plan, inferred_techniques, llm_extras = await self._generate_with_llm(prompt_payload)
                 if cached_tags is not None:
                     inferred_techniques = cached_tags
                 elif narrative is not None and not payload.get("mitre_techniques"):
@@ -275,6 +276,12 @@ class NarratorAgent(BaseAgent):
 
         incident.narrative = narrative
         incident.response_plan = response_plan
+
+        # The model's confidence rides on the incident when the LLM produced
+        # the analysis (not on the heuristic fallback).
+        if llm_extras.get("confidence") is not None:
+            incident.confidence = llm_extras["confidence"]
+            incident.confidence_reason = llm_extras.get("confidence_reason") or None
 
         # MITRE tagging by the model, ONLY for an incident the source left
         # untagged, and only with ids the reference matrix knows: the SIEM's
@@ -381,16 +388,16 @@ class NarratorAgent(BaseAgent):
     # LLM generation
     # ------------------------------------------------------------------
 
-    async def _generate_with_llm(self, payload: dict) -> Tuple[Optional[str], Optional[ResponsePlan], list[str]]:
+    async def _generate_with_llm(self, payload: dict) -> Tuple[Optional[str], Optional[ResponsePlan], list[str], dict]:
         """Send a prompt to the LLM and parse the JSON response: narrative,
-        plan, and the MITRE technique ids the model inferred (validated
-        against the reference matrix; empty unless the incident arrived
-        untagged)."""
+        plan, the MITRE technique ids the model inferred (validated against
+        the reference matrix; empty unless the incident arrived untagged),
+        and ``extras`` (confidence + its reason)."""
         prompt = LLMClient.build_narrator_prompt(payload)
         raw = await self.llm.generate(prompt)
 
         if not raw:
-            return None, None, []
+            return None, None, [], {}
 
         cleaned = raw.strip()
         # Strip markdown fences if present
@@ -405,12 +412,19 @@ class NarratorAgent(BaseAgent):
             data = json.loads(cleaned)
         except json.JSONDecodeError as exc:
             self.logger.warning("llm_json_parse_failed", error=str(exc), raw_preview=raw[:300])
-            return None, None, []
+            return None, None, [], {}
 
         narrative = data.get("narrative", "")
         plan_data = data.get("response_plan", {})
         if not narrative or not plan_data:
-            return None, None, []
+            return None, None, [], {}
+
+        confidence = data.get("confidence")
+        try:
+            confidence = max(0, min(100, int(confidence))) if confidence is not None else None
+        except (TypeError, ValueError):
+            confidence = None
+        extras = {"confidence": confidence, "confidence_reason": str(data.get("confidence_reason") or "").strip()}
 
         inferred: list[str] = []
         if not payload.get("mitre_techniques"):
@@ -516,4 +530,4 @@ class NarratorAgent(BaseAgent):
             manual_steps=plan_data.get("manual_steps", []),
         )
 
-        return narrative, response_plan, inferred
+        return narrative, response_plan, inferred, extras
