@@ -431,6 +431,7 @@ async def mitre_backfill(
         groups.setdefault(incident_fingerprint(incident), []).append(incident)
 
     client = llm_settings.build_client(cfg)
+    client.temperature = 0.0   # classification, not prose: as deterministic as the model allows
     semaphore = asyncio.Semaphore(BACKFILL_CONCURRENCY)
     results: list[dict] = []
     llm_calls = 0
@@ -439,9 +440,13 @@ async def mitre_backfill(
     async def answer_for(fingerprint: str, sample: dict) -> list[str]:
         nonlocal llm_calls, cache_hits
         key = AI_TAG_CACHE_KEY.format(fingerprint=fingerprint)
-        if not force:
-            cached = await redis_client.get_json(key)
-            if isinstance(cached, dict) and "techniques" in cached:
+        cached = await redis_client.get_json(key)
+        if isinstance(cached, dict) and "techniques" in cached:
+            # A forced run ignores answers older than its cutoff, but reuses
+            # the one it gave itself in an earlier batch: one question per
+            # kind of event per run, whatever the batch size.
+            answered_at = _parse_iso(cached.get("at") or "")
+            if cutoff is None or (answered_at is not None and answered_at >= cutoff):
                 cache_hits += 1
                 return normalize_technique_ids(cached.get("techniques"))
         async with semaphore:

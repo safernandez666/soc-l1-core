@@ -121,9 +121,13 @@ def test_identical_events_are_asked_once_and_share_the_answer(api_test_client, f
     # Everything the AI answered before the cutoff (5 tagged twins + INC-9) is re-evaluated: 2 kinds, 2 calls.
     assert forced["pending_before"] == 6 and forced["distinct_events"] == 2 and forced["llm_calls"] == 2
     assert {r["id"] for r in forced["results"]} == {"INC-1", "INC-2", "INC-3", "INC-4", "INC-5", "INC-9"}
-    # Same cutoff again: INC-9 was re-checked after it, so a looping caller cannot pay for it twice.
+    # Same cutoff again: INC-9 was re-checked after it, so a looping caller cannot pay for it twice...
     again = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={cutoff}").json()
     assert again["pending_before"] == 0 and again["llm_calls"] == 0
+    # ...and a twin that shows up in a later batch of the same run reuses the run's own answer.
+    _seed(fake_cache, "INC-6", [], description="Alert from host6: file /dev/.lxc/proc/x present (pid 1006)")
+    batch = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={cutoff}").json()
+    assert batch["processed"] == 1 and batch["llm_calls"] == 0 and batch["cache_hits"] == 1
     # A later cutoff re-evaluates what the AI tagged too (INC-1..5, one kind, one call) -- never the source's own.
     _seed(fake_cache, "INC-SRC", ["T1485"])
     later = quote(datetime.now(UTC).isoformat())
