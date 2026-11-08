@@ -182,6 +182,19 @@ def test_incidents_use_search_and_dropdown_filters_without_native_selects(api_te
     assert "divide-y divide-gray-200 dark:divide-gray-800" in text
 
 
+def test_incident_detail_refreshes_and_shows_execution_events(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/incidents.html").text
+    assert "openDetail(id, { silent: true })" in text
+    assert "function renderExecutionLogEntry(entry)" in text
+    assert "entry.event === 'actions_decided'" in text
+    assert "entry.event !== 'action_executed'" in text
+    assert "incident.has_pending_approval !== true" in text
+    assert "Simulación: DRY_RUN activo en este despliegue" in text
+    assert ".status-tag.contained" in text
+    assert "entry.provider_id" in text
+    assert "entry.message" in text
+
+
 def test_ai_settings_page_uses_the_llm_contract(api_test_client: TestClient) -> None:
     text = api_test_client.get("/static/ai.html").text
     for endpoint in ("/settings/llm/test", "/settings/llm"):

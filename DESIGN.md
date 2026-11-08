@@ -247,6 +247,11 @@ su separación física del contenido.
   con radios para estado/severidad y checkbox de pendientes, sin combos nativos.
 - Encabezados de tabla neutros, filas divididas y estados como badges redondeados.
 - Aprobar/rechazar exige revisión y confirmación; no hay POST silencioso.
+- Tras confirmar, la cola se actualiza y el detalle abierto vuelve a pedirse sin
+  loader ni cambio de foco. El log agrega decisiones y ejecuciones a la línea
+  temporal, con proveedor, estado y mensaje; simulación advierte DRY_RUN activo.
+- El encabezado usa `has_pending_approval` del detalle para su badge; Contenido
+  usa verde de éxito.
 - Modales y slide-overs conservan foco, Escape, contenido largo y prevención de
   doble envío.
 

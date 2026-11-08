@@ -45,6 +45,7 @@
 .inc-overlay[hidden],.inc-slideover[hidden]{display:none}
 .inc-slideover-close{min-width:44px;min-height:44px}
 .inc-slideover button:focus-visible,.inc-bulk-dialog button:focus-visible{outline:2px solid var(--color-soc-focus);outline-offset:2px}
+.inc-detail-idline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .inc-detail-notice{margin:12px 22px 0}
 .inc-detail-notice:empty{display:none}
 .inc-title-cell,.inc-kv,.inc-narrative,.inc-timeline-meta,.inc-review,.inc-bulk-dialog{overflow-wrap:anywhere;word-break:break-word}
@@ -391,7 +392,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
   <div class="inc-slideover-head">
     <div>
       <h2 id="incDetailTitle">Incidente</h2>
-      <span class="inc-updated" id="incDetailId"></span>
+      <div class="inc-detail-idline"><span class="inc-updated" id="incDetailId"></span><span class="pending-badge" id="incDetailPending" hidden>Pendiente</span></div>
     </div>
     <button type="button" class="inc-slideover-close" id="incDetailClose" onclick="closeDetail()" aria-label="Cerrar detalle">&times;</button>
   </div>
@@ -963,6 +964,7 @@ function timelineIconClass(status) {
 const TIMELINE_ICON_PATHS = {
   incident_created: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
   no_actions: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  actions_decided: '<path d="M20 6 9 17l-5-5"/><path d="M4 3h16v18H4z"/>',
   notify: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   disable_user: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/>',
   reset_password: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/>',
@@ -984,6 +986,37 @@ function formatTimelineTime(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function simulationNotice(status) {
+  return status === 'simulated' ? '<div class="inc-action-result">Simulación: DRY_RUN activo en este despliegue.</div>' : '';
+}
+
+function renderExecutionLogEntry(entry) {
+  const isDecision = entry.event === 'actions_decided';
+  if (!isDecision && entry.event !== 'action_executed') return '';
+  let title = 'Decisión de acciones';
+  let meta = '';
+  if (isDecision) {
+    const by = entry.by || '—';
+    const parts = [];
+    if ((entry.approved || []).length) parts.push(`${by} aprobó ${(entry.approved || []).join(', ')}`);
+    if ((entry.rejected || []).length) parts.push(`${by} rechazó ${(entry.rejected || []).join(', ')}`);
+    meta = parts.join(' · ') || `${by} registró una decisión de acciones`;
+  } else {
+    title = entry.action_type || 'Acción ejecutada';
+    meta = `Proveedor: ${entry.provider_id || '—'} · Estado: ${actionStatusLabel(entry.status)}`;
+  }
+  const message = entry.message ? `<div class="inc-action-result">${escapeHtml(entry.message)}</div>` : '';
+  return `<div class="inc-timeline-node">
+    <div class="inc-timeline-rail"><span class="inc-timeline-icon ${isDecision ? 'inc-timeline-icon-done' : timelineIconClass(entry.status)}">${timelineIconSvg(isDecision ? 'actions_decided' : entry.action_type)}</span><span class="inc-timeline-line"></span></div>
+    <div class="inc-timeline-content">
+      <div class="inc-timeline-title">${escapeHtml(title)}</div>
+      <div class="inc-timeline-time">${escapeHtml(formatTimelineTime(entry.at))}</div>
+      <div class="inc-timeline-meta">${escapeHtml(meta)}</div>
+      ${message}${simulationNotice(entry.status)}
+    </div>
+  </div>`;
 }
 
 function renderActions(incident) {
@@ -1039,7 +1072,7 @@ function renderActions(incident) {
         } else if (entry.result_message) {
           msg = `<span class="inc-action-result">${escapeHtml(entry.result_message)}</span>`;
         }
-        extra = msg ? `<div>${msg}</div>` : '';
+        extra = (msg ? `<div>${msg}</div>` : '') + simulationNotice(entry.status);
       }
 
       return `<div class="inc-timeline-node${isPending ? ' is-pending' : ''}">
@@ -1060,6 +1093,7 @@ function renderActions(incident) {
     }).join('');
   }
 
+  html += (incident.execution_log || []).map(renderExecutionLogEntry).join('');
   html += '</div>';
   return html;
 }
@@ -1107,6 +1141,7 @@ function renderDetailReview(incident) {
 function renderDetail(incident) {
   document.getElementById('incDetailTitle').textContent = incident.title || incident.id;
   document.getElementById('incDetailId').textContent = incident.id;
+  document.getElementById('incDetailPending').hidden = incident.has_pending_approval !== true;
 
   const basis = (incident.risk_score_basis || []).map(b => `<li>${escapeHtml(b)}</li>`).join('');
   const sources = (incident.enrichment_sources || []).map(s => `<span class="mitre-tag">${escapeHtml(s)}</span>`).join('') || '<span class="muted">Sin fuentes de enriquecimiento</span>';
@@ -1150,6 +1185,12 @@ function renderDetail(incident) {
 async function openDetail(id, options) {
   const opts = options || {};
   const slideover = document.getElementById('incSlideover');
+  if (opts.silent === true && !slideover.hidden && _openIncidentId === id) {
+    _detailReview = null;
+    _detailBusy = false;
+    await refreshDetail();
+    return;
+  }
   if (slideover.hidden) _detailReturnFocus = document.activeElement;
   _openIncidentId = id;
   _incidentDetail = null;
@@ -1293,10 +1334,12 @@ async function confirmDetailReview() {
       _detailReview = null;
       setDetailBusy(false);
       showDetailMsg(message, false);
-      await refreshDetail();
     }
     showMsg(message, false);
     await loadIncidents({ keepPage: true });
+    if (_openIncidentId === id && !document.getElementById('incSlideover').hidden) {
+      await openDetail(id, { silent: true });
+    }
   } catch (error) {
     const message = `Error de conexión: ${error.message}`;
     if (operationToken === _detailLoadToken && _openIncidentId === id) {
