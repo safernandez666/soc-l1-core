@@ -23,6 +23,8 @@ from core.message_broker import BrokerClient
 from core.models import Alert, Incident, IncidentStatus
 
 from core.base_agent import BaseAgent
+from core.entity_lists import load_lists
+from core.risk_adjustments import load_adjustments
 from agents.triage_scorer import RiskScorer
 
 
@@ -46,8 +48,13 @@ class TriageAgent(BaseAgent):
         broker: BrokerClient,
         cache: RedisClient,
         config: Optional[dict] = None,
+        config_service: Optional[object] = None,
     ) -> None:
         super().__init__(broker, cache, config)
+        # Live config: the operator's named lists and risk adjustments are read
+        # per alert (like the narrator reads guardrails), so a change applies
+        # to the next incident with no restart. ``None`` (tests) = no lists.
+        self.config_service = config_service
         self.scorer = RiskScorer(
             business_hours_start=self.config.get("business_hours_start", 8),
             business_hours_end=self.config.get("business_hours_end", 18),
@@ -74,12 +81,20 @@ class TriageAgent(BaseAgent):
             )
             return None
 
-        # 2. Risk scoring
-        score, score_basis = self.scorer.score_breakdown(alert)
-        priority = self.scorer.score_to_priority(score)
-
-        # 3. Category classification
+        # 2. Category classification (needed before scoring -- an adjustment
+        #    rule can be scoped to a category).
         category = self.scorer.classify_category(alert)
+
+        # 3. Risk scoring, with the operator's live context adjustments.
+        lists_by_id = await load_lists(self.config_service)
+        adjustments = await load_adjustments(self.config_service)
+        score, score_basis = self.scorer.score_breakdown(
+            alert,
+            category=getattr(category, "value", category),
+            adjustments=adjustments,
+            lists_by_id=lists_by_id,
+        )
+        priority = self.scorer.score_to_priority(score)
 
         # 4. Generate incident ID
         incident_id = await self._generate_incident_id()

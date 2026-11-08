@@ -75,7 +75,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import Response
 
-from api import dashboard, guardrails, incidents, marketplace, mitre, mitre_advisor, settings
+from api import dashboard, guardrails, incidents, lists, marketplace, mitre, mitre_advisor, settings
 from api.guardrails import ensure_default_guardrails
 from api.plugin_state import is_reserved_config_key
 from api.oidc_presets import apply_preset
@@ -216,6 +216,7 @@ def create_app(
     app.include_router(dashboard.router)
     app.include_router(incidents.router)
     app.include_router(guardrails.router)
+    app.include_router(lists.router)
     app.include_router(settings.router)
 
     if STATIC_DIR.is_dir():

@@ -238,6 +238,47 @@ def search_user(cfg: LdapConfig, sam_account_name: str) -> ADUser | None:
         return _entry_to_aduser(conn.entries[0])
 
 
+def list_group_members(cfg: LdapConfig, group: str) -> list[str]:
+    """sAMAccountNames of the members of *group*, resolved transitively.
+
+    *group* is a group's CN (``Domain Admins``) or its full DN. Nested groups
+    are included via AD's ``LDAP_MATCHING_RULE_IN_CHAIN`` (1.2.840.113556.1.4.1941):
+    a user in a group that is a member of the target group is a member too --
+    which is how admin groups actually nest. Raises on a bind/search failure so
+    the sync records an honest error.
+    """
+    with _connection(cfg) as conn:
+        group_dn = group.strip()
+        if "=" not in group_dn:  # a CN, not a DN -> resolve it under base_dn
+            conn.search(
+                search_base=cfg.base_dn,
+                search_filter=f"(&(objectClass=group)(cn={escape_filter_chars(group_dn)}))",
+                search_scope=SUBTREE,
+                attributes=["distinguishedName"],
+                size_limit=1,
+            )
+            if not conn.entries:
+                raise LDAPException(f"grupo no encontrado: {group}")
+            group_dn = str(conn.entries[0].entry_dn)
+
+        members: list[str] = []
+        conn.search(
+            search_base=cfg.base_dn,
+            search_filter=(
+                "(&(objectClass=user)"
+                f"(memberOf:1.2.840.113556.1.4.1941:={escape_filter_chars(group_dn)}))"
+            ),
+            search_scope=SUBTREE,
+            attributes=["sAMAccountName"],
+        )
+        for entry in conn.entries:
+            sam = getattr(entry, "sAMAccountName", None)
+            value = str(sam.value if hasattr(sam, "value") else sam or "").strip()
+            if value:
+                members.append(value)
+    return members
+
+
 def disable_user(cfg: LdapConfig, sam_account_name: str) -> LdapActionResult:
     """Setea el bit ACCOUNTDISABLE (0x2) en userAccountControl."""
     with _connection(cfg) as conn:

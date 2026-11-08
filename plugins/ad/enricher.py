@@ -32,7 +32,7 @@ from typing import Any, Optional
 from ldap3 import BASE
 
 from plugins.ad.config import ldap_config_from_env, merge_ldap_config
-from plugins.ad.ldap_client import ADUser, LdapConfig, _connection, search_user
+from plugins.ad.ldap_client import ADUser, LdapConfig, _connection, list_group_members, search_user
 
 
 def _bind_probe(cfg: LdapConfig) -> str:
@@ -65,6 +65,10 @@ class ADEnricherPlugin:
 
     def __init__(self, cfg: Optional[LdapConfig] = None) -> None:
         self._cfg = cfg or ldap_config_from_env()
+
+    def list_members(self, group: str) -> list[str]:
+        """sAMAccountNames of *group* (transitive) -- for dynamic entity lists."""
+        return list_group_members(self._cfg, group)
 
     def reconfigure(self, cfg: dict) -> None:
         """Apply the operator's marketplace-stored configuration."""

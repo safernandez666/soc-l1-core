@@ -135,7 +135,7 @@ async def build_agents(
     dry_run = _dry_run_flag(cfg)
 
     return [
-        TriageAgent(broker, cache, config=cfg),
+        TriageAgent(broker, cache, config=cfg, config_service=config_service),
         EnrichmentAgent(broker, cache, registry=registry, config_service=config_service, config=cfg),
         NarratorAgent(broker, cache, registry=registry, config_service=config_service, config=cfg),
         ExecutorAgent(

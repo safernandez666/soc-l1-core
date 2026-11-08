@@ -21,10 +21,11 @@ from __future__ import annotations
 
 import ipaddress
 from datetime import datetime, time, timezone
-from typing import List, Optional
+from typing import Any, List, Optional
 from zoneinfo import ZoneInfo
 
 from core.models import Alert, IncidentCategory, Priority
+from core.risk_adjustments import apply_adjustments
 
 
 class RiskScorer:
@@ -113,11 +114,30 @@ class RiskScorer:
     # Score calculation
     # ------------------------------------------------------------------
 
-    def score_breakdown(self, alert: Alert) -> tuple[int, List[str]]:
+    def is_off_hours(self, alert: Alert) -> bool:
+        """Whether the alert fell outside business hours (local scoring tz)."""
+        if not alert.timestamp:
+            return False
+        alert_time = self._local_time(alert)
+        start = time(self.business_hours_start, 0)
+        end = time(self.business_hours_end, 0)
+        return not (start <= alert_time <= end)
+
+    def score_breakdown(
+        self,
+        alert: Alert,
+        *,
+        category: Any = None,
+        adjustments: Optional[List[dict]] = None,
+        lists_by_id: Optional[dict] = None,
+    ) -> tuple[int, List[str]]:
         """Return ``(score, terms)`` -- the score and where each point came from.
 
         The breakdown travels with the incident so a later narration stage
-        does not have to invent a justification for the number.
+        does not have to invent a justification for the number. Operator
+        ``adjustments`` (``core.risk_adjustments``) can RAISE or LOWER the
+        score from context the raw Wazuh level can't know -- an admin's
+        after-hours VPN is expected, a known-bad source IP is not.
         """
         base = min(int(alert.rule_level * 6.6), 100)
         score = base
@@ -135,17 +155,14 @@ class RiskScorer:
                 break
 
         # Outside-business-hours bonus (evaluated in the local scoring timezone)
-        if alert.timestamp:
-            alert_time = self._local_time(alert)
-            start = time(self.business_hours_start, 0)
-            end = time(self.business_hours_end, 0)
-            if not (start <= alert_time <= end):
-                score += self.BONUS_OFF_HOURS
-                terms.append(
-                    f"+{self.BONUS_OFF_HOURS} por ocurrir fuera del horario laboral "
-                    f"({self.business_hours_start}:00-{self.business_hours_end}:00 "
-                    f"{self.scoring_timezone})"
-                )
+        off_hours = self.is_off_hours(alert)
+        if off_hours:
+            score += self.BONUS_OFF_HOURS
+            terms.append(
+                f"+{self.BONUS_OFF_HOURS} por ocurrir fuera del horario laboral "
+                f"({self.business_hours_start}:00-{self.business_hours_end}:00 "
+                f"{self.scoring_timezone})"
+            )
 
         # Sensitive-network bonus (CIDR membership). Inert while
         # sensitive_networks is empty.
@@ -153,7 +170,22 @@ class RiskScorer:
             score += self.BONUS_SENSITIVE_NET
             terms.append(f"+{self.BONUS_SENSITIVE_NET} por una IP de origen en una red sensible")
 
-        return min(score, 100), terms
+        # Operator context adjustments (raise or lower). Evaluated against the
+        # actor (the account on the event) and the source IP, via named lists.
+        if adjustments:
+            delta, adj_terms = apply_adjustments(
+                category=category,
+                is_off_hours=off_hours,
+                actor=alert.user or alert.actor,
+                source_ip=alert.source_ip,
+                adjustments=adjustments,
+                lists_by_id=lists_by_id or {},
+            )
+            score += delta
+            terms.extend(adj_terms)
+
+        # A negative adjustment can push below 0; clamp to the 0-100 band.
+        return max(0, min(score, 100)), terms
 
     @staticmethod
     def score_to_priority(score: int) -> Priority:
