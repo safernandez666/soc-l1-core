@@ -175,4 +175,6 @@ async def get_incident(incident_id: str, request: Request) -> dict:
     incident = await redis_client.get_json(f"incident:{incident_id}")
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
-    return incident
+    # Same derived flag the list rows carry, so the detail view and the
+    # table never disagree about what is waiting for a decision.
+    return {**incident, "has_pending_approval": _has_pending_approval(incident)}

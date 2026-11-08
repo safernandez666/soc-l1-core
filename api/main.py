@@ -701,6 +701,14 @@ def create_app(
                 rejected_actions.append(actions[i].get("action", {}).get("action_type", "unknown"))
 
         incident["actions_executed"] = actions
+        incident["updated_at"] = approved_at
+        incident["execution_log"] = list(incident.get("execution_log") or []) + [{
+            "at": approved_at,
+            "event": "actions_decided",
+            "by": user.get("username", "operator"),
+            "approved": approved_actions,
+            "rejected": rejected_actions,
+        }]
         # ttl=TTL_INCIDENT (30 days), matching every other writer of this
         # key (triage, narrator, executor). Omitting it fell back to
         # RedisClient.set_json's 1-hour default, so approving an action

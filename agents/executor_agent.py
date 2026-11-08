@@ -70,10 +70,37 @@ from core.base_agent import BaseAgent
 from core.cache import RedisClient
 from core.constants import QUEUE_EXECUTION, TTL_INCIDENT
 from core.message_broker import BrokerClient
+from core.models import DESTRUCTIVE_ACTIONS
 
 # Statuses an entry is never re-dispatched from (idempotency): a terminal
 # result from a previous pass, or a decision that isn't "run it".
 _ALREADY_DECIDED = frozenset({"success", "failed", "simulated", "rejected", "pending_approval"})
+_OPEN_ENTRY = frozenset({"pending_approval", "approved"})
+_CONTAINMENT_ACTIONS = frozenset(a.value for a in DESTRUCTIVE_ACTIONS)
+_HUMAN_FINAL = frozenset({"resolved", "closed"})
+
+
+def incident_status_after(entries: list[dict], current: Optional[str]) -> str:
+    """The incident status the executed actions justify -- never more.
+
+    - a human's final word (resolved/closed) is never overridden;
+    - anything still pending or queued keeps the incident ``in_progress``;
+    - a containment action that REALLY ran (``success``, not ``simulated``:
+      in dry run nothing was contained) moves it to ``contained``;
+    - otherwise it stays as it was: notifications alone, failures, or a
+      simulated run do not change what happened to the asset.
+    """
+    if current in _HUMAN_FINAL:
+        return current
+    statuses = [e.get("status") for e in entries]
+    if any(s in _OPEN_ENTRY for s in statuses):
+        return "in_progress"
+    for entry in entries:
+        action = entry.get("action") or {}
+        action_type = action.get("action_type") or action.get("type")
+        if action_type in _CONTAINMENT_ACTIONS and entry.get("status") == "success":
+            return "contained"
+    return current or "in_progress"
 
 
 class ExecutorAgent(BaseAgent):
@@ -161,6 +188,7 @@ class ExecutorAgent(BaseAgent):
         incident_id = payload.get("id")
         incident = await self._current_incident(incident_id, payload)
         actions_executed = [dict(entry) for entry in incident.get("actions_executed", [])]
+        log_entries: list[dict] = []
 
         for entry in actions_executed:
             status = entry.get("status")
@@ -182,8 +210,22 @@ class ExecutorAgent(BaseAgent):
             entry["result_message"] = result.get("result_message") or result.get("message")
             entry["error"] = result.get("error")
             entry["executed_at"] = datetime.now(timezone.utc).isoformat()
+            log_entries.append({
+                "at": entry["executed_at"],
+                "event": "action_executed",
+                "action_type": action_spec.get("action_type") or action_spec.get("type"),
+                "target": action_spec.get("target"),
+                "provider_id": action_spec.get("provider_id"),
+                "status": entry["status"],
+                "approved_by": entry.get("approved_by") or entry.get("decided_by"),
+                "message": entry.get("error") or entry.get("result_message"),
+            })
 
         incident["actions_executed"] = actions_executed
+        if log_entries:
+            incident["execution_log"] = list(incident.get("execution_log") or []) + log_entries
+            incident["updated_at"] = log_entries[-1]["at"]
+        incident["status"] = incident_status_after(actions_executed, incident.get("status"))
 
         if incident_id:
             await self.cache.set_json(f"incident:{incident_id}", incident, ttl=TTL_INCIDENT)
