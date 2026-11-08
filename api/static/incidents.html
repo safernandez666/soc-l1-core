@@ -183,6 +183,8 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
    priority. closed is muted. */
 .status-tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:12px;font-weight:500;background:var(--color-gray-100);color:var(--color-gray-600)}
 [data-theme="dark"] .status-tag{background:#ffffff12;color:var(--color-gray-300)}
+.inc-cat-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600);text-transform:capitalize}
+[data-theme="dark"] .inc-cat-tag{background:#ffffff12;color:var(--color-gray-300)}
 .status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-700)}
 [data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:var(--color-success-50);color:var(--color-success-300)}
 .status-tag.closed{background:transparent;color:var(--color-gray-400)}
@@ -417,16 +419,33 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 
 <script src="/static/sidebar.js"></script>
 <script>
+const _msgTimers = {};
 function setLiveMessage(id, text, isError) {
   const el = document.getElementById(id);
   el.className = text ? (isError ? 'error' : 'success') : '';
   el.textContent = text || '';
   el.setAttribute('role', isError ? 'alert' : 'status');
   el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+  // Los avisos de éxito (ej. "acción aprobada y en cola") se autodescartan;
+  // los errores quedan hasta que el operador los resuelva.
+  clearTimeout(_msgTimers[id]);
+  if (text && !isError) {
+    _msgTimers[id] = setTimeout(() => { el.textContent = ''; el.className = ''; }, 5000);
+  }
 }
 
 function showMsg(text, isError) {
   setLiveMessage('incMsg', text, isError);
+}
+
+// Negrita Markdown (**x**) del narrador -> <strong>, escapando el resto.
+function mdBold(text) {
+  return escapeHtml(text || '').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+}
+
+// Saca el prefijo "[categoria]" del título (la categoría se muestra como tag).
+function cleanTitle(inc) {
+  return String(inc.title || inc.id || '').replace(/^\[[^\]]+\]\s*/, '');
 }
 
 function showDetailMsg(text, isError) {
@@ -556,7 +575,7 @@ function renderIncidentRow(inc) {
     <tr class="inc-row" role="button" tabindex="0" aria-label="${escapeHtml(label)}" onclick="openDetail('${escapeHtml(inc.id)}')">
       <td onclick="event.stopPropagation()"><input type="checkbox" class="inc-row-checkbox" aria-label="Seleccionar ${escapeHtml(label)}" ${_incSelected.has(inc.id) ? 'checked' : ''} onchange="toggleRowSelect('${escapeHtml(inc.id)}', this.checked)"></td>
       <td class="inc-title-cell">
-        <strong>${escapeHtml(inc.title || inc.id)}</strong>
+        <strong>${escapeHtml(cleanTitle(inc))}</strong>
         <span class="cat">${escapeHtml(inc.category || '—')} · <code title="${escapeHtml(inc.id)}">#${escapeHtml(incShortId(inc.id))}</code></span>
       </td>
       <td><span class="inc-cell-label">Equipo</span>${escapeHtml(inc.agent_name || '—')}</td>
@@ -1093,7 +1112,9 @@ function renderActions(incident) {
     }).join('');
   }
 
-  html += (incident.execution_log || []).map(renderExecutionLogEntry).join('');
+  // Solo las DECISIONES humanas del historial (quién aprobó/rechazó qué): los
+  // eventos "action_executed" duplicarían las tarjetas de acción de arriba.
+  html += (incident.execution_log || []).filter(e => e.event === 'actions_decided').map(renderExecutionLogEntry).join('');
   html += '</div>';
   return html;
 }
@@ -1139,7 +1160,7 @@ function renderDetailReview(incident) {
 }
 
 function renderDetail(incident) {
-  document.getElementById('incDetailTitle').textContent = incident.title || incident.id;
+  document.getElementById('incDetailTitle').textContent = cleanTitle(incident);
   document.getElementById('incDetailId').textContent = incident.id;
   document.getElementById('incDetailPending').hidden = incident.has_pending_approval !== true;
 
@@ -1151,8 +1172,7 @@ function renderDetail(incident) {
   const body = `
     ${renderDetailReview(incident)}
     <div class="inc-block">
-      <div class="inc-kv">${prioTag(incident.priority)} ${statusTag(incident.status)}</div>
-      <div class="inc-kv">Categoría: <b>${escapeHtml(incident.category || '—')}</b></div>
+      <div class="inc-kv">${prioTag(incident.priority)} ${statusTag(incident.status)}${incident.category ? ` <span class="inc-cat-tag">${escapeHtml(incident.category)}</span>` : ''}</div>
       <div class="inc-kv">Risk score: <b>${incident.risk_score ?? '—'}</b></div>
       ${basis ? `<ul class="inc-basis-list">${basis}</ul>` : ''}
       ${mitre ? `<div style="margin-top:6px;">${mitre}</div>` : ''}
@@ -1167,7 +1187,7 @@ function renderDetail(incident) {
 
     <div class="inc-block">
       <h3>Narrativa</h3>
-      <div class="inc-narrative">${escapeHtml(incident.narrative || 'Sin narrativa todavía.')}</div>
+      <div class="inc-narrative">${incident.narrative ? mdBold(incident.narrative) : 'Sin narrativa todavía.'}</div>
     </div>
 
     <div class="inc-block">

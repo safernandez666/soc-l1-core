@@ -199,8 +199,9 @@ def test_ai_settings_page_uses_the_llm_contract(api_test_client: TestClient) -> 
     text = api_test_client.get("/static/ai.html").text
     for endpoint in ("/settings/llm/test", "/settings/llm"):
         assert endpoint in text
-    assert "Narrando con ${data.provider} · ${data.model}" in text
-    assert "Sin IA: narrativa y plan por reglas" in text
+    # API-Keys-style card: a provider row with status, plus the edit modal.
+    assert "renderAiRow" in text and "Por reglas (sin IA)" in text
+    assert "openAiModal" in text and "closeAiModal" in text
     assert "source[key] === 'env'" in text
     assert "source[key] === 'stored'" in text
     assert "toggleAiSecret" in text

@@ -399,9 +399,18 @@ async function testConnection(pluginId, boxId) {
     } else {
       box.innerHTML = `<div class="conn-result unknown">No verificado${data.detail ? ': ' + escapeHtml(data.detail) : ' — no se ejecutó una prueba real de conectividad'}</div>`;
     }
+    autoClearConn(box);
   } catch (e) {
     box.innerHTML = `<div class="conn-result fail">Error de conexión: ${escapeHtml(e.message)}</div>`;
+    autoClearConn(box);
   }
+}
+
+// El resultado de "Probar" se autodescarta a los 6 s (no se queda fijo).
+let _connTimer = null;
+function autoClearConn(box) {
+  clearTimeout(_connTimer);
+  _connTimer = setTimeout(() => { if (box) box.innerHTML = ''; }, 6000);
 }
 
 // Cerrar el modal: click en el overlay o tecla Escape.

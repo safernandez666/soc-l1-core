@@ -94,7 +94,9 @@ class TriageAgent(BaseAgent):
             status=IncidentStatus.OPEN,
             priority=priority,
             category=category,
-            title=f"[{category.value}] {alert.rule_description}",
+            # The category is a field on the incident (shown as a tag in the
+            # UI); it does not belong prefixed into the human title.
+            title=alert.rule_description,
             description=(
                 f"Alert from {alert.agent_name}: {alert.rule_description}\n\n"
                 f"Full log: {alert.full_log[:2000]}"
