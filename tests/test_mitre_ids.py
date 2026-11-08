@@ -14,6 +14,18 @@ def test_only_ids_are_techniques():
     assert normalize_technique_ids("T1110") == []
 
 
+def test_fingerprint_merges_the_same_kind_of_event_and_separates_different_ones():
+    from core.mitre_ids import incident_fingerprint
+
+    base = {"category": "anomaly", "title": "[anomaly] Host-based anomaly detection event (rootcheck)."}
+    a = incident_fingerprint({**base, "description": "Alert from lab-linux: rootcheck.\n\nFull log: File '/dev/.lxc/proc/partitions' present on /dev. Possible hidden file."})
+    b = incident_fingerprint({**base, "description": "Alert from wazuh: rootcheck.\n\nFull log: File '/dev/.lxc-boot-id' present on /dev. Possible hidden file."})
+    c = incident_fingerprint({**base, "description": "Alert from lab-linux: rootcheck.\n\nFull log: Process '4242' hidden from /proc. Possible kernel level rootkit."})
+    d = incident_fingerprint({**base, "category": "suspicious_activity"})
+    assert a == b            # same event, different file and host
+    assert a != c and a != d # a different finding, a different category
+
+
 def test_wazuh_connector_tags_ids_not_tactic_or_technique_names():
     """Regression: the lab had 'Impact' counted 504 times as a technique."""
     payload = {"rule": {"mitre": {

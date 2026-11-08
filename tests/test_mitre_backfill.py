@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
 
 import pytest
 
@@ -112,9 +113,15 @@ def test_identical_events_are_asked_once_and_share_the_answer(api_test_client, f
     _seed(fake_cache, "INC-5", [], description="Alert from host5: file /dev/.lxc/proc/x present (pid 1005)")
     again = api_test_client.post("/mitre/backfill?days=30&limit=100").json()
     assert again["processed"] == 1 and again["llm_calls"] == 0 and again["cache_hits"] == 1 and again["tagged"] == 1
-    # ...and force re-asks once per distinct event, including the "no evidence" ones.
-    forced = api_test_client.post("/mitre/backfill?days=30&limit=100&force=1").json()
+    # ...and force re-asks once per distinct event, including the "no evidence" ones,
+    # but only those checked before the caller's cutoff -- and never without one.
+    assert api_test_client.post("/mitre/backfill?force=1").status_code == 400
+    cutoff = quote(datetime.now(UTC).isoformat())
+    forced = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={cutoff}").json()
     assert forced["pending_before"] == 1 and forced["llm_calls"] == 1 and forced["results"][0]["id"] == "INC-9"
+    # Same cutoff again: INC-9 was re-checked after it, so a looping caller cannot pay for it twice.
+    again = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={cutoff}").json()
+    assert again["pending_before"] == 0 and again["llm_calls"] == 0
 
 
 def test_a_failing_call_is_reported_and_stays_pending(api_test_client, fake_cache, fake_config_service, monkeypatch):

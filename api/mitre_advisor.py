@@ -374,17 +374,31 @@ def _remaining_ttl(incident: dict) -> int:
 
 @router.post("/mitre/backfill")
 async def mitre_backfill(
-    request: Request, days: int = 30, limit: int = 50, dry_run: bool = False, force: bool = False
+    request: Request, days: int = 30, limit: int = 50, dry_run: bool = False,
+    force: bool = False, before: str | None = None,
 ) -> dict:
     """Tag the untagged incidents of the window, *limit* at a time.
 
-    Identical events (same fingerprint: category + title + description with
-    numbers masked) are asked about ONCE and share the answer, which is also
-    cached for the narrator. ``force`` re-evaluates incidents the model
-    already answered with "no evidence" (one call per distinct event).
+    Events of the same kind (same fingerprint) are asked about ONCE and share
+    the answer, which is also cached for the narrator. ``force`` re-evaluates
+    incidents the model already answered with "no evidence", but only those
+    checked BEFORE the ``before`` timestamp (ISO 8601, required with force):
+    a caller looping over batches passes the same ``before`` every time, so
+    an incident re-checked in batch 1 is never picked again in batch 2.
     """
     days = max(1, min(days, MAX_DAYS))
     limit = max(1, min(limit, BACKFILL_MAX_LIMIT))
+    cutoff: datetime | None = None
+    if force:
+        # A "+00:00" offset arrives as a space when the caller did not
+        # URL-encode it; that is still the timestamp they meant.
+        cutoff = _parse_iso((before or "").strip().replace(" ", "+"))
+        if cutoff is None:
+            raise HTTPException(
+                status_code=400,
+                detail="force=1 requiere before=<ISO 8601>: se re-evalúan solo los incidentes revisados antes de esa hora "
+                       "(pasá la misma en cada tanda para no pagar dos veces por el mismo incidente).",
+            )
     redis_client = request.app.state.redis_client
     cfg = await llm_settings.effective_config(request.app.state.config_service)
     state = llm_settings.describe(cfg)
@@ -399,8 +413,12 @@ async def mitre_backfill(
             continue
         if normalize_technique_ids(incident.get("mitre_techniques")):
             continue
-        if incident.get("mitre_techniques_source") == "ai" and not force:
-            continue   # already asked: the model found nothing; do not pay twice
+        if incident.get("mitre_techniques_source") == "ai":
+            # Already asked and the model found nothing: do not pay twice,
+            # unless forced AND the check predates the caller's cutoff.
+            checked_at = _parse_iso(incident.get("mitre_ai_checked_at") or "") or datetime.min.replace(tzinfo=UTC)
+            if cutoff is None or checked_at >= cutoff:
+                continue
         pending.append((created_at, incident))
     pending.sort(key=lambda pair: pair[0], reverse=True)
     batch = [incident for _, incident in pending[:limit]]
@@ -448,6 +466,7 @@ async def mitre_backfill(
                 # the next batch does not ask about the same incident again.
                 incident["mitre_techniques"] = list(techniques)
                 incident["mitre_techniques_source"] = "ai"
+                incident["mitre_ai_checked_at"] = datetime.now(UTC).isoformat()
                 await redis_client.set_json(f"incident:{incident['id']}", incident, ttl=_remaining_ttl(incident))
             results.append({"id": incident["id"], "status": status, "techniques": list(techniques)})
 

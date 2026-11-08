@@ -43,22 +43,30 @@ AI_TAG_CACHE_TTL = 2_592_000   # 30 days, the incident's own lifetime
 
 _DIGITS = re.compile(r"\d+")
 _SPACES = re.compile(r"\s+")
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_ALERT_HOST = re.compile(r"^alert from \S+:")
 
 
 def incident_fingerprint(incident: dict) -> str:
-    """The same event, seen N times, gets ONE answer from the model.
+    """The same KIND of event, seen N times, gets ONE answer from the model.
 
-    Category + title + description, lower-cased, whitespace collapsed and
-    digit runs masked (timestamps, PIDs, IPs and counters differ between
-    twins; the wording does not). 386 identical rootcheck events in the lab
-    got three different answers before this existed.
+    Category + title + description, lower-cased, whitespace collapsed, with
+    the parts that vary between twins masked: digit runs (timestamps, PIDs,
+    IPs, counters), quoted objects (the file in "File '/dev/.lxc/proc/x'
+    present", the user in "user 'x' created") and the reporting host. The
+    technique depends on what the event IS, not on which file or host it
+    named: 400 rootcheck "possible hidden file" events naming 90 different
+    files are one question.
     """
     import hashlib
 
     parts = []
     for key in ("category", "title", "description"):
         value = str(incident.get(key) or "")[:1500].lower()
-        parts.append(_SPACES.sub(" ", _DIGITS.sub("#", value)).strip())
+        value = _ALERT_HOST.sub("alert from #:", value)
+        value = _QUOTED.sub("'#'", value)
+        value = _DIGITS.sub("#", value)
+        parts.append(_SPACES.sub(" ", value).strip())
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:32]
 
 

@@ -486,7 +486,10 @@ class LLMClient:
             "Write a plain-language incident narrative, then propose a response "
             "plan with specific actions.\n\n"
             "Use only facts present above -- no invented times, counts, IPs or "
-            "motives. When something is unknown, say so plainly.\n\n"
+            "motives. When something is unknown, say so plainly.\n"
+            "Write the narrative, summary, reasons and manual_steps in Spanish "
+            "(the operators read Spanish); keep ids, hostnames and technical "
+            "terms as they are.\n\n"
             "Return ONLY a JSON object with this exact structure:\n"
             "{\n"
             '  "narrative": "string with the human-readable analysis",\n'

@@ -435,7 +435,10 @@ def test_timeseries_empty_audit_table_returns_zero_filled_series_not_an_error(ap
 
 
 def test_timeseries_buckets_audit_rows_by_day_and_event_type(api_test_client, fake_audit_pool):
-    now = datetime.now(UTC)
+    # Anchored at midday so "an hour ago" is still today whatever the clock
+    # says: run at 00:30 UTC, the rows below fell on yesterday and the
+    # today bucket read 0.
+    now = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
     fake_audit_pool.rows = [
         {
             "timestamp": now - timedelta(hours=1),
