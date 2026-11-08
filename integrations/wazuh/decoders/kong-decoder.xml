@@ -1,0 +1,18 @@
+<!--
+  -  Kong API Manager custom decoder
+  -  Created for extracting srcip from Kong logs
+  -  Author: Santiago Fernandez
+  -  Date: October 2025
+  -
+  -  This decoder extracts:
+  -    - srcip: Source IP address
+  -    - protocol: HTTP method (GET, POST, etc.)
+  -    - url: Requested URL
+  -    - id: HTTP status code
+-->
+
+<decoder name="kong-decoder">
+    <prematch>^\S+ \S+ kong[\d+]:</prematch>
+    <regex>^\S+ \S+ kong[\d+]: (\S+) \S+ \S+ [\S+ \S+] "(\w+) (\S+) HTTP\S+" (\d+) \d+ \S+ \S+</regex>
+    <order>srcip, protocol, url, id</order>
+</decoder>

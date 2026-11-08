@@ -1,0 +1,2 @@
+# IPs de atacantes conocidos de la VPN (reincidencia). Ej: 203.0.113.10:
+# La llena un script/feed; el pack fortigate-vpn (rule 100210/100211) la consulta.

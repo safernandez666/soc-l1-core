@@ -1,0 +1,100 @@
+<!-- F5 APM (Access Policy Manager) Log Decoders -->
+<!-- Parses F5 BIG-IP APM syslog format -->
+
+<decoder name="f5_apm">
+  <program_name>^f5apm$</program_name>
+</decoder>
+
+<decoder name="f5_apm_fields">
+  <parent>f5_apm</parent>
+
+  <!-- Standard F5 APM log format:
+       <F5APM> source_ip=X user=X action=X uri=X severity=X session_id=X country=X
+  -->
+
+  <regex type="pcre2">&lt;F5APM&gt;\s+(.+)$</regex>
+  <order>apm.raw_message</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract source_ip -->
+  <regex type="pcre2">source_ip=(\S+)</regex>
+  <order>apm.source_ip</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract user -->
+  <regex type="pcre2">user=(\S+)</regex>
+  <order>apm.user</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract action -->
+  <regex type="pcre2">action=(\S+)</regex>
+  <order>apm.action</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract URI -->
+  <regex type="pcre2">uri=(\S+)</regex>
+  <order>apm.uri</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract severity -->
+  <regex type="pcre2">severity=(\d+)</regex>
+  <order>apm.severity</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract session_id -->
+  <regex type="pcre2">session_id=(\S+)</regex>
+  <order>apm.session_id</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract country -->
+  <regex type="pcre2">country=(\S+)</regex>
+  <order>apm.country</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract anomaly_type -->
+  <regex type="pcre2">anomaly_type=(\S+)</regex>
+  <order>apm.anomaly_type</order>
+</decoder>
+
+<decoder name="f5_apm_extract">
+  <parent>f5_apm</parent>
+
+  <!-- Extract source_type -->
+  <regex type="pcre2">source_type=(\S+)</regex>
+  <order>apm.source_type</order>
+</decoder>
+
+<!-- Alternative: F5 ASM (Application Security Manager) format -->
+<decoder name="f5_asm">
+  <program_name>^f5asm$</program_name>
+</decoder>
+
+<decoder name="f5_asm_fields">
+  <parent>f5_asm</parent>
+  <regex type="pcre2">&lt;F5ASM&gt;\s+(.+)$</regex>
+  <order>asm.raw_message</order>
+</decoder>

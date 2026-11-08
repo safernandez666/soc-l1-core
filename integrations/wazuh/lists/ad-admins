@@ -1,0 +1,4 @@
+# Cuentas administradoras del AD a vigilar (reset/cambio de password).
+# Formato CDB: "clave:valor" (valor vacío). Una por línea, en minúscula.
+# Ej: administrator:
+# El cliente la llena; el pack ad-password (rule 101101/101102) la consulta.

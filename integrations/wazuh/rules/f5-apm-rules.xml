@@ -1,0 +1,180 @@
+<!-- F5 APM (Access Policy Manager) Rules -->
+<!-- These rules detect security events from F5 BIG-IP APM logs -->
+
+<group name="f5,apm,">
+
+  <!-- Rule 100100: F5 APM log detected -->
+  <rule id="100700" level="3">
+    <decoded_as>f5_apm</decoded_as>
+    <description>F5 APM log detected</description>
+    <group>f5_apm,</group>
+  </rule>
+
+  <!-- Rule 100101: Multiple failed login attempts (brute force) -->
+  <rule id="100701" level="8" frequency="5" timeframe="300">
+    <if_matched_sid>100700</if_matched_sid>
+    <field name="apm.action">LOGIN_FAILED</field>
+    <same_source_ip />
+    <description>F5 APM: Multiple failed login attempts detected - Possible brute force attack</description>
+    <mitre>
+      <id>T1110</id>
+      <id>T1110.001</id>
+    </mitre>
+    <group>f5_apm,authentication_failures,brute_force,</group>
+  </rule>
+
+  <!-- Rule 100102: Single failed login (informational) -->
+  <rule id="100702" level="4">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">LOGIN_FAILED</field>
+    <description>F5 APM: Failed login attempt</description>
+    <group>f5_apm,authentication_failures,</group>
+  </rule>
+
+  <!-- Rule 100103: Successful login after multiple failures -->
+  <rule id="100703" level="6">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">LOGIN_SUCCESS</field>
+    <description>F5 APM: Successful login after multiple failed attempts</description>
+    <group>f5_apm,authentication_success,</group>
+  </rule>
+
+  <!-- Rule 100200: Unauthorized access attempt -->
+  <rule id="100710" level="7">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">ACCESS_DENIED|ACL_DENIED|REJECTED</field>
+    <description>F5 APM: Access denied by policy</description>
+    <mitre>
+      <id>T1078</id>
+    </mitre>
+    <group>f5_apm,access_denied,unauthorized_access,</group>
+  </rule>
+
+  <!-- Rule 100201: Access from blocked country -->
+  <rule id="100711" level="9">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">GEO_BLOCKED|COUNTRY_BLOCKED</field>
+    <description>F5 APM: Access attempt from blocked geographic region</description>
+    <mitre>
+      <id>T1078</id>
+      <id>T1535</id>
+    </mitre>
+    <group>f5_apm,geographic_anomaly,unauthorized_access,</group>
+  </rule>
+
+  <!-- Rule 100202: Access outside business hours -->
+  <rule id="100712" level="5">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">TIME_POLICY_VIOLATION</field>
+    <description>F5 APM: Access outside allowed time window</description>
+    <group>f5_apm,policy_violation,</group>
+  </rule>
+
+  <!-- Rule 100300: Suspicious VPN session -->
+  <rule id="100720" level="6">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">VPN_SESSION_ANOMALY</field>
+    <description>F5 APM: Suspicious VPN session detected</description>
+    <mitre>
+      <id>T1133</id>
+    </mitre>
+    <group>f5_apm,vpn_anomaly,</group>
+  </rule>
+
+  <!-- Rule 100301: VPN session from unusual location -->
+  <rule id="100721" level="8">
+    <if_sid>100720</if_sid>
+    <field name="apm.anomaly_type">IMPOSSIBLE_TRAVEL</field>
+    <description>F5 APM: VPN impossible travel detected - User connecting from geographically distant locations</description>
+    <mitre>
+      <id>T1133</id>
+      <id>T1535</id>
+    </mitre>
+    <group>f5_apm,vpn_anomaly,impossible_travel,</group>
+  </rule>
+
+  <!-- Rule 100302: Multiple VPN sessions same user -->
+  <rule id="100722" level="7" frequency="3" timeframe="60">
+    <if_matched_sid>100720</if_matched_sid>
+    <same_field>apm.user</same_field>
+    <description>F5 APM: Multiple simultaneous VPN sessions for same user</description>
+    <mitre>
+      <id>T1133</id>
+    </mitre>
+    <group>f5_apm,vpn_anomaly,</group>
+  </rule>
+
+  <!-- Rule 100400: Policy violation detected -->
+  <rule id="100730" level="5">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">POLICY_VIOLATION</field>
+    <description>F5 APM: Policy violation detected</description>
+    <group>f5_apm,policy_violation,</group>
+  </rule>
+
+  <!-- Rule 100401: Access to restricted resource -->
+  <rule id="100731" level="7">
+    <if_sid>100730</if_sid>
+    <field name="apm.severity">HIGH|CRITICAL</field>
+    <description>F5 APM: High-severity policy violation - Access to restricted resource</description>
+    <mitre>
+      <id>T1078</id>
+    </mitre>
+    <group>f5_apm,policy_violation,unauthorized_access,</group>
+  </rule>
+
+  <!-- Rule 100500: Account lockout -->
+  <rule id="100740" level="6">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">ACCOUNT_LOCKED</field>
+    <description>F5 APM: User account locked out</description>
+    <group>f5_apm,account_lockout,</group>
+  </rule>
+
+  <!-- Rule 100600: Privileged access attempt -->
+  <rule id="100750" level="8">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">ADMIN_ACCESS|PRIVILEGED_ACCESS</field>
+    <description>F5 APM: Privileged access attempt detected</description>
+    <mitre>
+      <id>T1078.004</id>
+    </mitre>
+    <group>f5_apm,privileged_access,</group>
+  </rule>
+
+  <!-- Rule 100601: Privileged access from external IP -->
+  <rule id="100751" level="10">
+    <if_sid>100750</if_sid>
+    <field name="apm.source_type">external</field>
+    <description>F5 APM: CRITICAL - Privileged access from external source</description>
+    <mitre>
+      <id>T1078.004</id>
+      <id>T1190</id>
+    </mitre>
+    <group>f5_apm,privileged_access,external_access,</group>
+  </rule>
+
+  <!-- Rule 100700: Session hijacking indicator -->
+  <rule id="100760" level="9">
+    <if_sid>100700</if_sid>
+    <field name="apm.action">SESSION_HIJACKING</field>
+    <description>F5 APM: Potential session hijacking detected</description>
+    <mitre>
+      <id>T1539</id>
+    </mitre>
+    <group>f5_apm,session_hijacking,</group>
+  </rule>
+
+  <!-- Correlation: Multiple attack types from same source -->
+  <rule id="100770" level="10" frequency="3" timeframe="600">
+    <if_matched_sid>100700</if_matched_sid>
+    <same_source_ip />
+    <description>F5 APM: CRITICAL - Multiple attack indicators from same source</description>
+    <mitre>
+      <id>T1190</id>
+      <id>T1110</id>
+    </mitre>
+    <group>f5_apm,correlation_attack,multi_attack,</group>
+  </rule>
+
+</group>

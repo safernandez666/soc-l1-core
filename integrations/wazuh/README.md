@@ -67,6 +67,37 @@ Un `401` en el conector es secreto distinto entre `.env` y `<api_key>`. Un
 `No route to host` / `Connection refused` en `integrations.log` es red o
 puerto (el conector escucha en `CONNECTOR_PORT`, no en el puerto del panel).
 
+## Reglas y decoders listos para usar
+
+`rules/` y `decoders/` traen packs probados en despliegues reales, sin nada
+específico de ninguna empresa. Cada pack usa un rango de ids propio (todos
+dentro de 100000-120000, el espacio reservado a reglas locales) y no
+colisiona con los demás, así que se pueden instalar todos juntos.
+
+| Pack | Ids | Qué detecta | Necesita |
+|---|---|---|---|
+| `fortigate-vpn` | 100200-100230 | logins VPN SSL fallidos/exitosos, fuerza bruta, orígenes inusuales en FortiGate | syslog del FortiGate (decoder `fortigate` de Wazuh) |
+| `mysql` | 100300-100311 | conexiones, queries sensibles y errores en el general log de MySQL | `decoders/mysql-decoder.xml` + el general log como localfile |
+| `proxysql` | 100500-100520 | queries bloqueadas por firewall de ProxySQL, patrones de abuso | query log de ProxySQL como localfile |
+| `kong` | 100600-100641 | errores, abusos y tasas anómalas en el API gateway Kong | `decoders/kong-decoder.xml` + syslog de Kong |
+| `f5-apm` | 100700-100770 | autenticación y sesiones en F5 BIG-IP APM/ASM | `decoders/f5-apm-decoder.xml` + syslog con `program_name` `f5apm` |
+| `lxc-rootcheck-noise` | 100900 | silencia el falso positivo de rootcheck sobre `/dev/.lxc/*` | solo si manager/agentes corren en LXC |
+| `entra-id` | 101000-101017 | auditoría de usuarios y privilegios de Entra ID (Microsoft Graph, `directoryAudits`) | el conector de Entra ID enviando JSON con tag `entra-id` |
+| `ad-password` | 101100-101102 | cambio/reset de contraseña en cuentas administradoras del AD | eventos 4723/4724 de los DCs vía agente Windows |
+
+Instalación en el manager (desde el clon del repo, como root):
+
+```bash
+./integrations/wazuh/install-ruleset.sh                       # todos
+./integrations/wazuh/install-ruleset.sh fortigate-vpn ad-password lxc-rootcheck-noise
+DRY=1 ./integrations/wazuh/install-ruleset.sh                 # ver qué haría
+```
+
+El script copia a `/var/ossec/etc/{rules,decoders}`, valida con
+`wazuh-analysisd -t` y reinicia el manager solo si la validación pasa.
+Una regla local con el mismo id que otra ya cargada rompe la validación:
+si el manager ya tiene reglas propias, revisar sus ids contra la tabla.
+
 ## Después de conectar
 
 - Habilitar el plugin **Wazuh** en el marketplace del panel y cargar la API

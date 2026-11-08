@@ -1,0 +1,298 @@
+<!-- Entra ID — Reglas de auditoria de usuarios y privilegios (Microsoft Graph) -->
+<!--
+  Proposito: alertar sobre eventos de auditoria de directorio de Entra ID:
+  alta/baja/modificacion de usuarios, resets de password, asignaciones de rol,
+  credenciales de service principals y consent OAuth.
+
+  Fuente de eventos: wodle azure-logs del Wazuh Manager, request con
+  tag `entra-id` sobre query `auditLogs/directoryAudits` de Microsoft Graph
+  (ver project/deploy/wazuh/azure-logs-ossec.conf.snippet.xml). VERIFICADO contra
+  eventos reales (Wazuh 4.x): el tag del request llega como campo `data.azure_aad_tag`
+  (= "entra-id"), NO `azure_tag` (ese vale "azure-ad-graph", es el tag de modulo).
+  El resto de los datos viene bajo `data.*` PLANO (NO `data.azure.*`): el decoder
+  json expone data.activityDisplayName, data.result, data.category,
+  data.targetResources[].userPrincipalName, data.initiatedBy.user.userPrincipalName
+  (o data.initiatedBy.app.displayName cuando lo inicia un service principal), etc.
+
+  PRECEDENCIA (verificado 2026-07-22 con eventos reales): la regla stock 87802
+  (ruleset/rules/0555-azure_rules.xml, `<decoded_as>json</decoded_as>` +
+  azure_tag=azure-ad-graph) matchea TODOS estos eventos. Las reglas stock se
+  cargan antes que las locales (etc/rules) y en Wazuh el primer match gana:
+  una regla local "paralela" con decoded_as json queda eclipsada y NUNCA
+  dispara. Por eso la padre 101000 cuelga con <if_sid>87802</if_sid>; asi la
+  cadena 87802 -> 101000 -> 1010xx si se evalua. Sintoma del eclipse: todos
+  los eventos indexan con rule.id=87802 y los contadores por regla del
+  dashboard quedan en cero.
+
+  Rango de IDs asignado: 101000-101099 (101000 = regla padre, 101001-101006
+  gestion de usuarios/passwords, 101007 silencio de ruido MFA, 101010-101012
+  privilegios y consent, 101013-101017 MFA por persona / Conditional Access /
+  apps nuevas / AccountEnabled / security info).
+
+  Dependencia extra de 101006: la CDB list `etc/lists/entra-admins` (UPNs de
+  cuentas administradoras del tenant). La crea/declara
+  scripts/install-entra-admin-list.sh y la actualiza a diario desde Graph
+  scripts/sync-entra-admins.sh. Si la lista no existe o no esta declarada en
+  ossec.conf, wazuh-analysisd -t FALLA por la regla 101006.
+
+  Nivel minimo 7: el <integration> del webhook hacia el SOAR dispara desde
+  nivel 7, asi que toda regla accionable tiene nivel >= 7. La padre queda en
+  nivel 3 (visibilidad en Dashboard sin generar incidente SOAR).
+
+  Instalacion:
+    1. sudo /opt/work/scripts/install-entra-admin-list.sh   (lista + ossec.conf + cron + estas reglas)
+    o manual: copiar a /var/ossec/etc/rules/entra_id_rules.xml en el Wazuh Manager.
+    2. Validar: /var/ossec/bin/wazuh-analysisd -t
+    3. Reiniciar: systemctl restart wazuh-manager
+
+  Rollback completo: eliminar este archivo de /var/ossec/etc/rules/ y
+  reiniciar el manager.
+-->
+
+<group name="entra,azure,">
+
+  <!-- Regla padre: todo evento directoryAudits del tag entra-id.
+       Hija de la stock 87802 (azure_tag=azure-ad-graph) por precedencia de
+       carga de reglas (ver nota PRECEDENCIA del encabezado). -->
+  <rule id="101000" level="3">
+    <if_sid>87802</if_sid>
+    <field name="azure_aad_tag">entra-id</field>
+    <options>no_full_log</options>
+    <description>Entra ID: $(activityDisplayName)</description>
+    <group>entra,azure,audit,</group>
+  </rule>
+
+  <!-- 101001: alta de usuario. -->
+  <rule id="101001" level="7">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^Add user$</field>
+    <description>Entra ID: usuario creado</description>
+    <mitre>
+      <id>T1136</id>
+    </mitre>
+    <group>entra,azure,user_created,</group>
+  </rule>
+
+  <!-- 101002: baja de usuario (soft y hard delete).
+       Nivel 8 (MEDIUM en el SOAR): el ABM de cuentas es mayormente
+       administrativo/informacional; el correo llega igual (>=7) pero sin
+       inflar la prioridad. La urgencia queda para roles/consent (10101x). -->
+  <rule id="101002" level="8">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^(Delete user|Hard delete user)$</field>
+    <description>Entra ID: usuario eliminado</description>
+    <mitre>
+      <id>T1531</id>
+    </mitre>
+    <group>entra,azure,user_deleted,</group>
+  </rule>
+
+  <!-- 101003: modificacion de usuario (atributos, licencias, estado).
+       Nivel 3 (solo visibilidad en dashboard, NO al SOAR): "Update user" es
+       altisimo volumen en Entra (registro/actualizacion de MFA self-service,
+       cambios de atributos rutinarios). Subirlo a nivel >=7 inundaria el SOAR.
+       Para accionar modificaciones administrativas puntuales, filtrar por
+       data.category / data.initiatedBy en una regla hija dedicada. -->
+  <rule id="101003" level="3">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^Update user$</field>
+    <description>Entra ID: usuario modificado</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <group>entra,azure,user_modified,</group>
+  </rule>
+
+  <!-- 101007: silenciar bookkeeping del servicio MFA de Microsoft.
+       Verificado 2026-07-22 contra 7d de eventos reales: 27 de 40 eventos
+       101003 los inicia el backend "Azure MFA StrongAuthenticationService"
+       (SP aeb2a3e0-8bb1-4b79-9c93-aec37220aac9, first-party de Microsoft, no
+       spoofeable). Son actualizaciones de StrongAuthenticationPhoneAppDetail
+       tras CADA uso de TOTP (LastAuthenticatedTimestamp / OathTokenTimeDrift):
+       no cambian dispositivos ni metodos. Ruido puro en el dashboard.
+       Lo que SI importa de MFA (registro de dispositivo nuevo, cambio de
+       metodos por un admin/persona) llega con initiatedBy.user u otro
+       activityDisplayName ("User registered security info"), asi que NO queda
+       tapado por esta regla. -->
+  <rule id="101007" level="0">
+    <if_sid>101003</if_sid>
+    <field name="initiatedBy.app.displayName">^Azure MFA StrongAuthenticationService$</field>
+    <description>Entra ID: actualizacion de uso de MFA (servicio)</description>
+    <group>entra,azure,mfa_service_noise,</group>
+  </rule>
+
+  <!-- 101006: cambio/reset de password sobre una cuenta ADMINISTRADORA.
+       Va ANTES que 101004/101005: entre reglas hermanas gana la primera que
+       matchea, y esta es la mas especifica. El target se cruza contra la CDB
+       list etc/lists/entra-admins (UPNs miembros de roles de directorio de
+       Entra ID; la reconstruye a diario scripts/sync-entra-admins.sh desde
+       Microsoft Graph — requiere el permiso RoleManagement.Read.Directory con
+       admin consent en la app del SOC, ver correo 014).
+       Nivel 9 -> SOAR + correo: la password de una cuenta admin la toca muy
+       poca gente y siempre es revisable. Incluye "Reset password (by admin)":
+       para targets admin SI queremos esa alerta (el solape con 101004 no
+       aplica porque 101004 matchea otro activityDisplayName). -->
+  <rule id="101006" level="9">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^(Reset user password|Change user password|Reset password \(self-service\)|Reset password \(by admin\)|Update PasswordProfile)$</field>
+    <list field="targetResources.userPrincipalName" lookup="match_key">etc/lists/entra-admins</list>
+    <description>Entra ID: cambio/reset de password en cuenta administradora ($(targetResources.userPrincipalName))</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <group>entra,azure,password_reset,privileged_account,</group>
+  </rule>
+
+  <!-- 101004: reset de password por admin sobre otro usuario ("Reset user password").
+       Accionable (nivel 8 -> SOAR): indicador clasico de posible toma de cuenta.
+       Nota: "Update PasswordProfile" (reset via servicio/SSPR) y "Change user password"
+       (cambio propio) van en 101005 (nivel 3). Si el target es admin, gana 101006. -->
+  <rule id="101004" level="8">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^Reset user password$</field>
+    <description>Entra ID: reset de password por admin</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <group>entra,azure,password_reset,</group>
+  </rule>
+
+  <!--
+    101005: reset/cambio de password NO administrativo (nivel 7 -> SOAR +
+    correo, pedido del cliente 2026-07-22: los cambios de password tambien
+    deben informar). El volumen real medido en el tenant es bajo (~5/dia), asi
+    que no inunda. Cubre, verificado contra activityDisplayName reales:
+      - "Reset password (self-service)": SSPR del propio usuario.
+      - "Change user password": cambio de password del propio usuario.
+      - "Update PasswordProfile": cambio/reset via servicio (SSPR/backend).
+    El "Reset password (by admin)" cae a proposito en la padre (nivel 3): es el
+    mismo hecho que reporta 101004 ("Reset user password", nivel 8) con otro
+    activityDisplayName, y subirlo a alerta duplicaria incidentes.
+    NOTA: una version previa matcheaba solo `.*self-service.*`, asi que
+    "Change user password" y "Update PasswordProfile" quedaban en la padre y el
+    contador del dashboard (101004+101005) no los contaba.
+  -->
+  <rule id="101005" level="7">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^(Reset password \(self-service\)|Change user password|Update PasswordProfile)$</field>
+    <description>Entra ID: cambio/reset de password propio o self-service</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <group>entra,azure,password_reset,sspr,</group>
+  </rule>
+
+  <!-- 101010: asignacion de rol de directorio (permanente, elegible PIM o con scope). -->
+  <rule id="101010" level="12">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName">^Add member to role.*$\|^Add eligible member to role.*$\|^Add scoped member to role.*$</field>
+    <description>Entra ID: asignacion de rol (posible elevacion de privilegios)</description>
+    <mitre>
+      <id>T1078</id>
+      <id>T1098</id>
+    </mitre>
+    <group>entra,azure,role_assignment,privilege_escalation,</group>
+  </rule>
+
+  <!-- 101011: credenciales o app roles agregados a un service principal. -->
+  <rule id="101011" level="12">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName">^Add service principal credentials$\|^Add app role assignment.*$</field>
+    <description>Entra ID: credenciales/roles agregados a service principal</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <group>entra,azure,service_principal,persistence,</group>
+  </rule>
+
+  <!-- 101012: consent OAuth a aplicacion / grant de permisos delegados. -->
+  <rule id="101012" level="10">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName">^Consent to application$\|^Add delegated permission grant$</field>
+    <description>Entra ID: consent OAuth / permisos delegados otorgados</description>
+    <mitre>
+      <id>T1550</id>
+    </mitre>
+    <group>entra,azure,oauth,consent,</group>
+  </rule>
+
+  <!-- 101013: metodos de MFA modificados por una PERSONA (no por el servicio).
+       Complemento de la 101007 (que silencia el bookkeeping del servicio MFA):
+       si initiatedBy.user existe y se toco una propiedad StrongAuthentication*,
+       es un cambio real de metodos MFA — persistencia clasica tras robo de
+       credenciales (agregar telefono/dispositivo propio). Los eventos del
+       servicio mueren antes en la 101007 y ademas no tienen initiatedBy.user,
+       asi que esta regla no los ve. Nivel 9 -> SOAR + correo. -->
+  <rule id="101013" level="9">
+    <if_sid>101003</if_sid>
+    <field name="initiatedBy.user.userPrincipalName" type="pcre2">.</field>
+    <field name="targetResources.modifiedProperties.displayName" type="pcre2">StrongAuthentication</field>
+    <description>Entra ID: metodos MFA modificados por $(initiatedBy.user.userPrincipalName) sobre $(targetResources.userPrincipalName)</description>
+    <mitre>
+      <id>T1098.001</id>
+    </mitre>
+    <group>entra,azure,mfa_modified,</group>
+  </rule>
+
+  <!-- 101014: alta/baja/cambio de politicas de Conditional Access.
+       Bajar o borrar una politica de CA es la forma silenciosa de abrir el
+       tenant (sacar MFA, permitir paises, excluir cuentas). Volumen bajisimo:
+       se toca solo en cambios administrados. Nivel 11. -->
+  <rule id="101014" level="11">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^(Add|Update|Delete) conditional access policy$</field>
+    <description>Entra ID: politica de Conditional Access modificada ($(activityDisplayName)) por $(initiatedBy.user.userPrincipalName)</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>entra,azure,conditional_access,defense_evasion,</group>
+  </rule>
+
+  <!-- 101015: alta de aplicacion o service principal en el tenant.
+       Persistencia: una app/SP con credenciales propias sobrevive al reset de
+       passwords de usuarios. La emision de credenciales sobre SP existentes ya
+       la cubre la 101011; esta cubre el nacimiento del objeto. Volumen bajo
+       (IT crea apps de vez en cuando). Nivel 8. -->
+  <rule id="101015" level="8">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">^(Add service principal|Add application)$</field>
+    <description>Entra ID: aplicacion/service principal creado ($(activityDisplayName)) por $(initiatedBy.user.userPrincipalName)</description>
+    <mitre>
+      <id>T1136.001</id>
+    </mitre>
+    <group>entra,azure,app_created,persistence,</group>
+  </rule>
+
+  <!-- 101016: habilitacion/deshabilitacion de una cuenta (AccountEnabled).
+       Cubre sabotaje (deshabilitar cuentas en masa) y tambien la RE-habilitacion
+       de una cuenta dormida que nadie deberia usar. No distingue true/false
+       (Wazuh no correlaciona elemento-a-elemento dentro del array
+       modifiedProperties), pero el volumen de cambios de AccountEnabled es bajo
+       y ambos sentidos son revisables. Nivel 7. -->
+  <rule id="101016" level="7">
+    <if_sid>101003</if_sid>
+    <field name="targetResources.modifiedProperties.displayName" type="pcre2">^AccountEnabled$</field>
+    <description>Entra ID: estado habilitada/deshabilitada modificado en $(targetResources.userPrincipalName) por $(initiatedBy.user.userPrincipalName)</description>
+    <mitre>
+      <id>T1531</id>
+    </mitre>
+    <group>entra,azure,account_disabled,</group>
+  </rule>
+
+  <!-- 101017: registro de security info (metodos de autenticacion) por usuario.
+       Complementa a la 101013: el alta de metodos MFA no siempre llega como
+       "Update user" — el flujo self-service de registro usa activityDisplayName
+       propios ("User registered security info" y variantes). Rutinario en
+       onboarding (nivel 7, revisable), critico si coincide con alertas de la
+       cuenta en la misma ventana (lo correlaciona el SOAR). -->
+  <rule id="101017" level="7">
+    <if_sid>101000</if_sid>
+    <field name="activityDisplayName" type="pcre2">(?i)security info</field>
+    <description>Entra ID: registro/cambio de security info ($(activityDisplayName)) en $(targetResources.userPrincipalName)</description>
+    <mitre>
+      <id>T1098.001</id>
+    </mitre>
+    <group>entra,azure,mfa_modified,security_info,</group>
+  </rule>
+
+</group>

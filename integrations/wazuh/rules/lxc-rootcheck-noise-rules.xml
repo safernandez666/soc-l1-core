@@ -1,0 +1,12 @@
+<!-- SOC L1 Core: silencia el rootcheck "possible hidden file" sobre /dev/.lxc/*.
+     Cuando el manager o los agentes corren en contenedores LXC, el runtime
+     expone campos de /proc dentro de /dev/.lxc y rootcheck los reporta en
+     cada escaneo como archivos ocultos (cientos de alertas idénticas por día).
+     Nivel 0 = ignorada: no genera alerta ni llega a ninguna integración. -->
+<group name="local,rootcheck,">
+  <rule id="100900" level="0">
+    <if_sid>510</if_sid>
+    <match>/dev/.lxc</match>
+    <description>Rootcheck: /dev/.lxc artifact of the LXC runtime, ignored.</description>
+  </rule>
+</group>

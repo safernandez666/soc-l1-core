@@ -1,0 +1,195 @@
+<!--
+  -  Kong API Gateway Rules - HTTPBin Testing
+  -  Author: Santiago Fernandez
+  -  Date: October 2025
+  -  
+  -  Rule ID Range: 100200 - 100299
+-->
+
+<group name="kong,">
+
+  <!-- ============================================ -->
+  <!-- REGLA BASE - Cualquier tráfico de Kong -->
+  <!-- ============================================ -->
+  <rule id="100600" level="3">
+    <decoded_as>kong-decoder</decoded_as>
+    <description>Kong: API Gateway traffic detected</description>
+    <group>kong,access</group>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- RESPUESTAS EXITOSAS -->
+  <!-- ============================================ -->
+
+  <!-- Accesos exitosos (2xx) -->
+  <rule id="100601" level="3">
+    <if_sid>100600</if_sid>
+    <id>^2\d\d$</id>
+    <description>Kong: Successful request - $(protocol) $(url) - Status: $(id) from $(srcip)</description>
+    <group>kong,success</group>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- ERRORES DEL CLIENTE (4xx) -->
+  <!-- ============================================ -->
+
+  <!-- Errores del cliente genéricos -->
+  <rule id="100602" level="5">
+    <if_sid>100600</if_sid>
+    <id>^4\d\d$</id>
+    <description>Kong: Client error - $(protocol) $(url) - Status: $(id) from $(srcip)</description>
+    <group>kong,error,client_error</group>
+  </rule>
+
+  <!-- 401 - No autorizado -->
+  <rule id="100603" level="7">
+    <if_sid>100600</if_sid>
+    <id>^401$</id>
+    <description>Kong: Unauthorized access attempt - $(protocol) $(url) from $(srcip)</description>
+    <group>kong,authentication,unauthorized</group>
+  </rule>
+
+  <!-- Múltiples 401 desde la misma IP -->
+  <rule id="100604" level="9" frequency="5" timeframe="60">
+    <if_matched_sid>100603</if_matched_sid>
+    <same_source_ip />
+    <description>Kong: Multiple unauthorized attempts from $(srcip) - Possible brute force or credential stuffing</description>
+    <group>kong,attack,authentication,brute_force</group>
+  </rule>
+
+  <!-- 403 - Prohibido -->
+  <rule id="100605" level="7">
+    <if_sid>100600</if_sid>
+    <id>^403$</id>
+    <description>Kong: Forbidden access attempt - $(protocol) $(url) from $(srcip)</description>
+    <group>kong,authorization,forbidden</group>
+  </rule>
+
+  <!-- 404 - No encontrado -->
+  <rule id="100606" level="4">
+    <if_sid>100600</if_sid>
+    <id>^404$</id>
+    <description>Kong: Resource not found - $(protocol) $(url) from $(srcip)</description>
+    <group>kong,not_found</group>
+  </rule>
+
+  <!-- Múltiples 404 desde la misma IP (posible escaneo) -->
+  <rule id="100607" level="8" frequency="10" timeframe="120">
+    <if_matched_sid>100606</if_matched_sid>
+    <same_source_ip />
+    <description>Kong: Multiple 404 errors from $(srcip) - Possible endpoint enumeration or scanning</description>
+    <group>kong,attack,enumeration,scanning</group>
+  </rule>
+
+  <!-- 429 - Too Many Requests (Rate Limiting) -->
+  <rule id="100608" level="6">
+    <if_sid>100600</if_sid>
+    <id>^429$</id>
+    <description>Kong: Rate limit exceeded from $(srcip)</description>
+    <group>kong,rate_limit,abuse</group>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- ERRORES DEL SERVIDOR (5xx) -->
+  <!-- ============================================ -->
+
+  <!-- Errores del servidor -->
+  <rule id="100610" level="9">
+    <if_sid>100600</if_sid>
+    <id>^5\d\d$</id>
+    <description>Kong: Server error - $(protocol) $(url) - Status: $(id)</description>
+    <group>kong,critical,server_error</group>
+  </rule>
+
+  <!-- Múltiples errores 5xx (problema en el servicio) -->
+  <rule id="100611" level="10" frequency="5" timeframe="120">
+    <if_matched_sid>100610</if_matched_sid>
+    <description>Kong: Multiple server errors detected - Service degradation or outage</description>
+    <group>kong,critical,service_degradation</group>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- MÉTODOS HTTP ESPECÍFICOS -->
+  <!-- ============================================ -->
+
+  <!-- Peticiones POST exitosas -->
+  <rule id="100620" level="4">
+    <if_sid>100601</if_sid>
+    <protocol>POST</protocol>
+    <description>Kong: POST request - $(url) from $(srcip)</description>
+    <group>kong,post,creation</group>
+  </rule>
+
+  <!-- Peticiones PUT/PATCH exitosas -->
+  <rule id="100621" level="4">
+    <if_sid>100601</if_sid>
+    <protocol>PUT|PATCH</protocol>
+    <description>Kong: Modification request - $(protocol) $(url) from $(srcip)</description>
+    <group>kong,modification</group>
+  </rule>
+
+  <!-- Peticiones DELETE -->
+  <rule id="100622" level="6">
+    <if_sid>100600</if_sid>
+    <protocol>DELETE</protocol>
+    <description>Kong: DELETE request - $(url) from $(srcip)</description>
+    <group>kong,delete,modification,high_risk</group>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- ENDPOINTS SENSIBLES DE HTTPBIN -->
+  <!-- ============================================ -->
+
+  <!-- Acceso a /status (códigos de estado) -->
+  <rule id="100630" level="3">
+    <if_sid>100600</if_sid>
+    <url>/status/</url>
+    <description>Kong: Status endpoint access - $(url) from $(srcip)</description>
+    <group>kong,httpbin,status</group>
+  </rule>
+
+  <!-- Acceso a /delay (pruebas de timeout) -->
+  <rule id="100631" level="3">
+    <if_sid>100600</if_sid>
+    <url>/delay/</url>
+    <description>Kong: Delay endpoint access - $(url) from $(srcip)</description>
+    <group>kong,httpbin,delay</group>
+  </rule>
+
+  <!-- Acceso a /basic-auth (autenticación) -->
+  <rule id="100632" level="4">
+    <if_sid>100600</if_sid>
+    <url>/basic-auth/</url>
+    <description>Kong: Basic auth endpoint access - $(url) from $(srcip)</description>
+    <group>kong,httpbin,authentication</group>
+  </rule>
+
+  <!-- Acceso a /bearer (token auth) -->
+  <rule id="100633" level="4">
+    <if_sid>100600</if_sid>
+    <url>/bearer</url>
+    <description>Kong: Bearer token endpoint access - $(url) from $(srcip)</description>
+    <group>kong,httpbin,authentication,bearer</group>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- PATRONES DE ATAQUE -->
+  <!-- ============================================ -->
+
+  <!-- Múltiples errores 4xx desde la misma IP -->
+  <rule id="100640" level="8" frequency="10" timeframe="60">
+    <if_matched_sid>100602</if_matched_sid>
+    <same_source_ip />
+    <description>Kong: Multiple client errors from $(srcip) - Possible attack or misconfiguration</description>
+    <group>kong,attack,multiple_errors</group>
+  </rule>
+
+  <!-- Acceso a múltiples endpoints diferentes en corto tiempo -->
+  <rule id="100641" level="7" frequency="20" timeframe="60">
+    <if_matched_sid>100600</if_matched_sid>
+    <same_source_ip />
+    <description>Kong: High request rate from $(srcip) - Possible scanning or abuse</description>
+    <group>kong,attack,high_frequency,scanning</group>
+  </rule>
+
+</group>
