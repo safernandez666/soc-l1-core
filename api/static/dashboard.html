@@ -103,6 +103,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 [data-theme="dark"] .period-switch,[data-theme="dark"] .period-btn,[data-theme="dark"] .tab-btn{border-color:var(--color-gray-700)}
 [data-theme="dark"] .work-item+ .work-item,[data-theme="dark"] .context-item{border-color:var(--color-gray-800)}
 .analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.analytics-section+.analytics-section{margin-top:24px}
 .analytics-widget{min-width:0}
 .analytics-widget h3{margin:0 0 4px;font-size:14px}
 .analytics-widget>p{margin-bottom:14px}
@@ -232,27 +233,31 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
     </section>
   </div>
 
-  <section class="section" aria-labelledby="analyticsHeading">
-    <div class="section-head"><div><h2 id="analyticsHeading">Análisis secundario</h2><p>Distribuciones para entender la operación sin desplazar la cola de trabajo.</p></div></div>
-    <div class="tab-list" id="analyticsTabs" role="tablist" aria-label="Grupo de análisis">
-      <button type="button" class="tab-btn" id="analyticsTabOperation" role="tab" aria-selected="true" aria-controls="analyticsOperation" data-analytics-tab="operation">Operación</button>
-      <button type="button" class="tab-btn" id="analyticsTabResponse" role="tab" aria-selected="false" aria-controls="analyticsResponse" data-analytics-tab="response" tabindex="-1">Respuesta</button>
-      <button type="button" class="tab-btn" id="analyticsTabDetection" role="tab" aria-selected="false" aria-controls="analyticsDetection" data-analytics-tab="detection" tabindex="-1">Detección</button>
-    </div>
-
-    <div class="analytics-grid" id="analyticsOperation" role="tabpanel" aria-labelledby="analyticsTabOperation">
+  <!-- Tres secciones, no una tarjeta con pestañas: diez gráficos escondidos
+       detrás de tres tabs se perdían. Cada bloque responde una pregunta. -->
+  <section class="section analytics-section" aria-labelledby="operationHeading">
+    <div class="section-head"><div><h2 id="operationHeading">Operación</h2><p>Qué entró y en qué estado está.</p></div></div>
+    <div class="analytics-grid" id="analyticsOperation">
       <article class="analytics-widget"><h3>Incidentes por estado</h3><p>Estado actual de incidentes retenidos durante 30 días.</p><div class="chart-wrap" id="statusChartWrap"></div><details class="chart-data" id="statusChartData"><summary>Ver datos</summary><div id="statusChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por categoría</h3><p>Categorías registradas durante los últimos 30 días.</p><div class="chart-wrap" id="categoryChartWrap"></div><details class="chart-data" id="categoryChartData"><summary>Ver datos</summary><div id="categoryChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por prioridad</h3><p>Incidentes creados por prioridad durante los últimos 7 días.</p><div class="chart-wrap" id="priorityChartWrap"></div><details class="chart-data" id="priorityChartData"><summary>Ver datos</summary><div id="priorityChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por equipo</h3><p>Equipos que reportaron incidentes durante los últimos 7 días.</p><div class="chart-wrap" id="agentChartWrap"></div><details class="chart-data" id="agentChartData"><summary>Ver datos</summary><div id="agentChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Activos e identidades nuevos</h3><p>Primeras apariciones durante los últimos 14 días · <span id="newAssetsTotal">—</span> en total.</p><div class="chart-wrap" id="newAssetsChartWrap"></div><details class="chart-data" id="newAssetsChartData"><summary>Ver datos</summary><div id="newAssetsChartTable"></div></details></article>
     </div>
-    <div class="analytics-grid" id="analyticsResponse" role="tabpanel" aria-labelledby="analyticsTabResponse" hidden>
+  </section>
+
+  <section class="section analytics-section" aria-labelledby="responseHeading">
+    <div class="section-head"><div><h2 id="responseHeading">Respuesta</h2><p>Qué se decidió y qué se ejecutó.</p></div></div>
+    <div class="analytics-grid" id="analyticsResponse">
       <article class="analytics-widget"><h3>Acciones por tipo</h3><p>Decisiones registradas durante los últimos 7 días.</p><div class="chart-wrap" id="actionTypeChartWrap"></div><details class="chart-data" id="actionTypeChartData"><summary>Ver datos</summary><div id="actionTypeChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Tasa de automatización</h3><p>Últimos 14 días; los días sin acciones no representan 0%.</p><div class="chart-wrap" id="automationChartWrap"></div><details class="chart-data" id="automationChartData"><summary>Ver datos</summary><div id="automationChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Decisiones de respuesta</h3><p>Acciones automáticas, aprobadas y rechazadas durante los últimos 7 días.</p><div class="chart-wrap" id="actionsChartWrap"></div><details class="chart-data" id="actionsChartData"><summary>Ver datos</summary><div id="actionsChartTable"></div></details></article>
     </div>
-    <div class="analytics-grid" id="analyticsDetection" role="tabpanel" aria-labelledby="analyticsTabDetection" hidden>
+  </section>
+
+  <section class="section analytics-section" aria-labelledby="detectionHeading">
+    <div class="section-head"><div><h2 id="detectionHeading">Detección</h2><p>Qué vieron las fuentes.</p></div></div>
+    <div class="analytics-grid" id="analyticsDetection">
       <article class="analytics-widget"><h3>Técnicas MITRE más vistas</h3><p>Etiquetado del conector durante los últimos 30 días.</p><div class="chart-wrap" id="mitreChartWrap"></div><details class="chart-data" id="mitreChartData"><summary>Ver datos</summary><div id="mitreChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Alertas por nivel de regla</h3><p>Escala Wazuh de 1 a 15 durante los últimos 7 días.</p><div class="chart-wrap" id="severityChartWrap"></div><details class="chart-data" id="severityChartData"><summary>Ver datos</summary><div id="severityChartTable"></div></details></article>
     </div>
@@ -291,7 +296,6 @@ function storedStatsPeriod(value){
 }
 let _statsPeriod = storedStatsPeriod();
 if(!STATS_PERIODS[_statsPeriod]) _statsPeriod = 'month';
-let _analyticsTab = 'operation';
 let _refreshing = false;
 
 function cssVar(name){return getComputedStyle(document.documentElement).getPropertyValue(name).trim();}
@@ -487,7 +491,7 @@ const ANALYTICS_LOADERS = {
     ()=>chartLoader({key:'severityChart',wrapId:'severityChartWrap',dataId:'severityChartData',tableId:'severityChartTable',url:'/dashboard/alerts-by-severity?days=7',emptyMessage:'Sin alertas con nivel de regla en los últimos 7 días.',build(data){const labels=Array.from({length:15},(_,index)=>String(index+1));return {type:'bar',data:{labels,datasets:[barDataset('Alertas',labels.map(level=>data.by_rule_level[level] || 0),cssVar('--color-brand-400'))]},options:chartOptions()};}})
   ]
 };
-function loadAnalytics(){return Promise.all(ANALYTICS_LOADERS[_analyticsTab].map(loader=>loader()));}
+function loadAnalytics(){return Promise.all(Object.values(ANALYTICS_LOADERS).flat().map(loader=>loader()));}
 function formatDuration(minutes){
   if(minutes === null || minutes === undefined) return 'Sin datos';
   if(minutes < 60) return `${Math.round(minutes)} min`;
@@ -529,14 +533,6 @@ function setupTabs(containerId,dataAttribute,onChange){
     });
   });
 }
-function selectAnalytics(tab){
-  _analyticsTab=tab;
-  document.querySelectorAll('[data-analytics-tab]').forEach(button=>{
-    const panel=document.getElementById(button.getAttribute('aria-controls'));
-    panel.hidden=button.dataset.analyticsTab!==tab;
-  });
-  loadAnalytics();
-}
 async function loadAll(){
   if(_refreshing)return;
   _refreshing=true;
@@ -563,7 +559,6 @@ document.querySelectorAll('[data-stats-period]').forEach(button=>{
     loadMainChart();
   });
 });
-setupTabs('analyticsTabs','analyticsTab',selectAnalytics);
 loadAll();
 </script>
 </body>
