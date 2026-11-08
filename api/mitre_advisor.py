@@ -411,11 +411,13 @@ async def mitre_backfill(
         created_at = _parse_iso(incident.get("created_at"))
         if created_at is None or created_at.date() < since_date or not incident.get("id"):
             continue
-        if normalize_technique_ids(incident.get("mitre_techniques")):
-            continue
-        if incident.get("mitre_techniques_source") == "ai":
-            # Already asked and the model found nothing: do not pay twice,
-            # unless forced AND the check predates the caller's cutoff.
+        ai_tagged = incident.get("mitre_techniques_source") == "ai"
+        if normalize_technique_ids(incident.get("mitre_techniques")) and not (ai_tagged and cutoff is not None):
+            continue   # the source's own mapping is never revisited
+        if ai_tagged:
+            # Already asked (tagged or "no evidence"): do not pay twice,
+            # unless forced AND the check predates the caller's cutoff --
+            # then the whole kind of event gets one fresh answer.
             checked_at = _parse_iso(incident.get("mitre_ai_checked_at") or "") or datetime.min.replace(tzinfo=UTC)
             if cutoff is None or checked_at >= cutoff:
                 continue

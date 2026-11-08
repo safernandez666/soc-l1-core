@@ -118,10 +118,18 @@ def test_identical_events_are_asked_once_and_share_the_answer(api_test_client, f
     assert api_test_client.post("/mitre/backfill?force=1").status_code == 400
     cutoff = quote(datetime.now(UTC).isoformat())
     forced = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={cutoff}").json()
-    assert forced["pending_before"] == 1 and forced["llm_calls"] == 1 and forced["results"][0]["id"] == "INC-9"
+    # Everything the AI answered before the cutoff (5 tagged twins + INC-9) is re-evaluated: 2 kinds, 2 calls.
+    assert forced["pending_before"] == 6 and forced["distinct_events"] == 2 and forced["llm_calls"] == 2
+    assert {r["id"] for r in forced["results"]} == {"INC-1", "INC-2", "INC-3", "INC-4", "INC-5", "INC-9"}
     # Same cutoff again: INC-9 was re-checked after it, so a looping caller cannot pay for it twice.
     again = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={cutoff}").json()
     assert again["pending_before"] == 0 and again["llm_calls"] == 0
+    # A later cutoff re-evaluates what the AI tagged too (INC-1..5, one kind, one call) -- never the source's own.
+    _seed(fake_cache, "INC-SRC", ["T1485"])
+    later = quote(datetime.now(UTC).isoformat())
+    redo = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={later}").json()
+    assert redo["pending_before"] == 6 and redo["distinct_events"] == 2 and redo["llm_calls"] == 2
+    assert asyncio.run(fake_cache.get_json("incident:INC-SRC"))["mitre_techniques"] == ["T1485"]
 
 
 def test_a_failing_call_is_reported_and_stays_pending(api_test_client, fake_cache, fake_config_service, monkeypatch):
