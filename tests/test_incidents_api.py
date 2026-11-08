@@ -83,8 +83,13 @@ def test_list_incidents_summary_shape_is_lightweight(api_test_client, fake_cache
         "created_at",
         "has_pending_approval",
         "agent_name",
+        # Row labels (tags) the queue shows without opening the incident.
+        "mitre_techniques",
+        "mitre_techniques_source",
+        "confidence",
     }
-    assert "narrative" not in entry
+    # Still lightweight: the heavy fields stay out of the list.
+    assert "narrative" not in entry and "response_plan" not in entry and "enrichment" not in entry
 
 
 def test_list_incidents_includes_agent_name(api_test_client, fake_cache):

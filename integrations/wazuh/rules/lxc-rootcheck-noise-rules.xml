@@ -10,3 +10,16 @@
     <description>Rootcheck: /dev/.lxc artifact of the LXC runtime, ignored.</description>
   </rule>
 </group>
+
+<!-- FIM sobre /etc/lvm/archive y /etc/lvm/backup: LVM rota estos archivos de
+     metadata en cada cambio de volumen (crear/borrar/snapshot), así que en un
+     host con VMs activas "File deleted" (regla 553) se dispara sin parar. Es
+     housekeeping, no borrado de evidencia. Nivel 0 = ignorada. Un cambio en
+     /etc/lvm/lvm.conf (la config real) NO cae acá y sigue alertando. -->
+<group name="local,syscheck,">
+  <rule id="100920" level="0">
+    <if_sid>553</if_sid>
+    <match type="pcre2">/etc/lvm/(archive|backup)/</match>
+    <description>FIM: rotación de metadata LVM (/etc/lvm/archive|backup), ignorada.</description>
+  </rule>
+</group>

@@ -107,6 +107,13 @@ def _summary(incident: dict) -> dict[str, Any]:
         "created_at": incident.get("created_at"),
         "agent_name": incident.get("agent_name"),
         "has_pending_approval": _has_pending_approval(incident),
+        # Labels the queue row shows without opening the incident: the MITRE
+        # techniques (and whether the AI inferred them) and the model's
+        # confidence. Carried here so the list can tag rows -- the detail
+        # already had them, the summary did not.
+        "mitre_techniques": incident.get("mitre_techniques") or [],
+        "mitre_techniques_source": incident.get("mitre_techniques_source"),
+        "confidence": incident.get("confidence"),
     }
 
 
