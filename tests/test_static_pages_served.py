@@ -28,6 +28,10 @@ def test_config_notify_tabs_templates_and_channel_results(api_test_client: TestC
     assert "function notifyConnectionHtml(data)" in text
     assert "function toggleNotifyEnabled(checkbox)" in text
     assert "/test-connection" in text
+    for logo in ("email.svg", "telegram.svg", "slack.svg", "microsoftteams.svg"):
+        assert logo in text
+    for label in ("Incidente nuevo", "Aprobación pendiente", "Escalamiento", "Cómo armar los mensajes"):
+        assert label in text
 
 
 def test_marketplace_uses_integration_cards_with_local_logos(api_test_client: TestClient) -> None:

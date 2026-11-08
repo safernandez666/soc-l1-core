@@ -24,7 +24,8 @@
 [data-theme="dark"] .conn-result.unknown{background:#ffffff12;color:var(--color-gray-300)}
 .secret-hint{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
 .notify-tabs{display:flex;gap:3px;flex-wrap:wrap;padding:3px;border-radius:10px;background:var(--color-gray-50);margin-bottom:18px}
-.notify-tab{min-height:38px;padding:8px 14px;border:0;border-radius:7px;background:transparent;color:var(--color-gray-500);font-size:12px;font-weight:600;cursor:pointer}
+.notify-tab{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:8px 14px;border:0;border-radius:7px;background:transparent;color:var(--color-gray-500);font-size:12px;font-weight:600;cursor:pointer}
+.notify-tab-icon{width:18px;height:18px;object-fit:contain;flex-shrink:0}
 .notify-tab:hover{color:var(--color-soc-text)}
 .notify-tab[aria-selected="true"]{background:var(--color-gray-dark);color:var(--color-soc-text);box-shadow:var(--shadow-theme-xs)}
 .notify-tab:focus-visible{outline:2px solid var(--color-soc-focus);outline-offset:2px}
@@ -39,6 +40,12 @@
 .template-variable-list{display:flex;flex-wrap:wrap;gap:6px}
 .template-variable-list code{padding:3px 6px;border-radius:5px;background:var(--color-gray-100);font-size:11px;color:var(--color-soc-text)}
 .template-variables p{margin:8px 0 0;font-size:12px;color:var(--color-gray-500)}
+.message-guide{grid-column:1/-1;padding:4px 14px;border-radius:8px;background:var(--color-gray-50)}
+.message-guide>p{margin:10px 0;font-size:12px;color:var(--color-gray-500)}
+.message-type{padding:12px 0;border-top:1px solid var(--color-gray-100)}
+.message-type h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--color-soc-text)}
+.message-type p{margin:0;font-size:12px;line-height:1.55;color:var(--color-gray-500)}
+.message-type code{font-size:11px;color:var(--color-soc-text);overflow-wrap:anywhere}
 .conn-channels{display:grid;gap:8px;margin-top:12px}
 .conn-channels .conn-result{margin-top:0;display:flex;gap:10px;align-items:baseline}
 .conn-channel-name{font-weight:600;white-space:nowrap}
@@ -301,18 +308,24 @@ function setupNotifyTabs() {
 function notifyConfigHtml(props, required, config) {
   const names = Object.keys(props);
   const groups = [
-    {key: 'email', label: 'Correo', fields: names.filter(name => name.startsWith('smtp_') || ['email_to', 'email_escalation_to'].includes(name))},
-    {key: 'telegram', label: 'Telegram', fields: names.filter(name => name.startsWith('telegram_'))},
-    {key: 'slack', label: 'Slack', fields: names.filter(name => name.startsWith('slack_'))},
-    {key: 'teams', label: 'Teams', fields: names.filter(name => name.startsWith('teams_'))},
+    {key: 'email', label: 'Correo', logo: 'email.svg', fields: names.filter(name => name.startsWith('smtp_') || ['email_to', 'email_escalation_to'].includes(name))},
+    {key: 'telegram', label: 'Telegram', logo: 'telegram.svg', fields: names.filter(name => name.startsWith('telegram_'))},
+    {key: 'slack', label: 'Slack', logo: 'slack.svg', fields: names.filter(name => name.startsWith('slack_'))},
+    {key: 'teams', label: 'Teams', logo: 'microsoftteams.svg', fields: names.filter(name => name.startsWith('teams_'))},
     {key: 'messages', label: 'Mensajes', fields: names.filter(name => name.startsWith('template_') || name === 'panel_url')},
   ].filter(group => group.fields.length);
-  const tabs = groups.map((group, index) => `<button type="button" class="notify-tab" id="notify-tab-${group.key}" role="tab" aria-selected="${index === 0}" aria-controls="notify-panel-${group.key}" tabindex="${index === 0 ? 0 : -1}">${group.label}</button>`).join('');
+  const tabs = groups.map((group, index) => {
+    const icon = group.logo
+      ? `<img class="notify-tab-icon" src="/static/assets/integrations/${group.logo}" alt="">`
+      : '<svg class="notify-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>';
+    return `<button type="button" class="notify-tab" id="notify-tab-${group.key}" role="tab" aria-selected="${index === 0}" aria-controls="notify-panel-${group.key}" tabindex="${index === 0 ? 0 : -1}">${icon}${group.label}</button>`;
+  }).join('');
   const variables = NOTIFY_TEMPLATE_VARIABLES.map(name => `<code>{${name}}</code>`).join('');
   const panels = groups.map((group, index) => {
     const fields = group.fields.map(name => notifyInputForField(name, Object.assign({}, props[name], {required_marker: required.has(name)}), config[name])).join('');
-    const help = group.key === 'messages' ? `<div class="template-variables"><strong>Variables disponibles</strong><div class="template-variable-list">${variables}</div><p>Se reemplazan con los datos del incidente al enviar cada mensaje.</p></div>` : '';
-    return `<div class="notify-fields" id="notify-panel-${group.key}" role="tabpanel" aria-labelledby="notify-tab-${group.key}" ${index === 0 ? '' : 'hidden'}>${fields}${help}</div>`;
+    const guide = group.key === 'messages' ? `<div class="message-guide"><p><strong>Cómo armar los mensajes:</strong> cada uno tiene asunto y cuerpo. El mismo contenido se adapta a correo HTML, Markdown en Telegram y tarjetas de Slack/Teams.</p><div class="message-type"><h3>Incidente nuevo</h3><p>Usa <code>template_incident_subject</code> y <code>template_incident_body</code> cuando se notifica un incidente sin acciones esperando aprobación.</p></div><div class="message-type"><h3>Aprobación pendiente</h3><p>Usa <code>template_approval_subject</code> y <code>template_approval_body</code> cuando hay acciones que esperan una decisión humana; <code>{pending_count}</code> informa cuántas.</p></div><div class="message-type"><h3>Escalamiento</h3><p>Usa <code>template_escalation_subject</code> y <code>template_escalation_body</code> para las acciones de tipo <code>escalate</code>.</p></div></div>` : '';
+    const help = group.key === 'messages' ? `<div class="template-variables"><strong>Variables disponibles</strong><div class="template-variable-list">${variables}</div><p>Se reemplazan con los datos reales del incidente al enviar cada mensaje.</p></div>` : '';
+    return `<div class="notify-fields" id="notify-panel-${group.key}" role="tabpanel" aria-labelledby="notify-tab-${group.key}" ${index === 0 ? '' : 'hidden'}>${guide}${fields}${help}</div>`;
   }).join('');
   return `<div class="notify-tabs" role="tablist" aria-label="Configuración de notificaciones">${tabs}</div>${panels}`;
 }

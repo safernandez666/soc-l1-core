@@ -171,8 +171,10 @@ su separación física del contenido.
 - Placeholders y labels mantienen contraste AA.
 - Checkbox y switches usan el naranja de marca para selección.
 - La sección Notificaciones de `config.html` incluye habilitación y agrupa los
-  campos en Correo, Telegram, Slack, Teams y Mensajes. Las plantillas multilínea
-  usan `textarea` y muestran las variables; `panel_url` alimenta `{incident_url}`.
+  campos en Correo, Telegram, Slack, Teams y Mensajes, con el logo de cada canal.
+  Las plantillas multilínea usan `textarea` y muestran las variables; `panel_url`
+  alimenta `{incident_url}`. Una guía explica Incidente, Aprobación y Escalamiento,
+  sus plantillas y la adaptación del contenido a cada canal.
 - La prueba desglosa el resultado por canal y distingue éxito, fallo y resultado
   no informado, sin convertir una configuración completa en conexión verificada.
 
