@@ -4,7 +4,7 @@ type:
 label: "VirusTotal"
 description: "La IP de origen contra ~90 motores antivirus/reputación de VirusTotal."
 category: threat-intel
-icon: /static/assets/plugins/virustotal.svg
+icon: /static/assets/plugins/virustotal.png
 mitre_techniques: []
 config_schema:
   type: object

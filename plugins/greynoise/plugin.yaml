@@ -4,7 +4,7 @@ type:
 label: "GreyNoise"
 description: "¿La IP es un escáner masivo de internet (ruido) o una amenaza dirigida? Clasificación de GreyNoise."
 category: threat-intel
-icon: /static/assets/plugins/greynoise.svg
+icon: /static/assets/plugins/greynoise.png
 mitre_techniques: []
 config_schema:
   type: object

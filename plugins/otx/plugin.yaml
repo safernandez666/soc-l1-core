@@ -4,7 +4,7 @@ type:
 label: "OTX AlienVault"
 description: "La IP de origen contra los pulsos de amenazas de la comunidad Open Threat Exchange."
 category: threat-intel
-icon: /static/assets/plugins/otx.svg
+icon: /static/assets/plugins/otx.png
 mitre_techniques: []
 config_schema:
   type: object
