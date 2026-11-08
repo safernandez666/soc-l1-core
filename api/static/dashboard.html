@@ -110,7 +110,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .analytics-section>.section-head{margin-bottom:14px}
 .analytics-section>.section-head h2{font-size:18px;font-weight:600;color:var(--color-soc-text)}
 .analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
-@media (min-width:1500px){.analytics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.analytics-grid[data-cols="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1500px){.analytics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.analytics-grid[data-cols="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-widget[data-span="2"]{grid-column:span 2}}
 .analytics-widget{min-width:0;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;padding:20px 22px;box-shadow:var(--shadow-theme-xs)}
 [data-theme="dark"] .analytics-widget{border-color:var(--color-gray-800)}
 .analytics-widget h3{margin:0 0 4px;font-size:14px;color:var(--color-soc-text)}
@@ -251,7 +251,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
       <article class="analytics-widget"><h3>Incidentes por categoría</h3><p>Categorías registradas durante los últimos 30 días.</p><div class="chart-wrap" id="categoryChartWrap"></div><details class="chart-data" id="categoryChartData"><summary>Ver datos</summary><div id="categoryChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por prioridad</h3><p>Incidentes creados por prioridad durante los últimos 7 días.</p><div class="chart-wrap" id="priorityChartWrap"></div><details class="chart-data" id="priorityChartData"><summary>Ver datos</summary><div id="priorityChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por equipo</h3><p>Equipos que reportaron incidentes durante los últimos 7 días.</p><div class="chart-wrap" id="agentChartWrap"></div><details class="chart-data" id="agentChartData"><summary>Ver datos</summary><div id="agentChartTable"></div></details></article>
-      <article class="analytics-widget"><h3>Activos e identidades nuevos</h3><p>Primeras apariciones durante los últimos 14 días · <span id="newAssetsTotal">—</span> en total.</p><div class="chart-wrap" id="newAssetsChartWrap"></div><details class="chart-data" id="newAssetsChartData"><summary>Ver datos</summary><div id="newAssetsChartTable"></div></details></article>
+      <article class="analytics-widget" data-span="2"><h3>Activos e identidades nuevos</h3><p>Primeras apariciones durante los últimos 14 días · <span id="newAssetsTotal">—</span> en total.</p><div class="chart-wrap" id="newAssetsChartWrap"></div><details class="chart-data" id="newAssetsChartData"><summary>Ver datos</summary><div id="newAssetsChartTable"></div></details></article>
     </div>
   </section>
 
