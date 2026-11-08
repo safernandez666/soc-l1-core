@@ -40,10 +40,13 @@ Si en vez de construir se entregó la imagen como archivo:
 
 ## 3. Conectar Wazuh
 
-En el manager, una integración `custom` que haga POST del alert JSON a
-`http://<host>:8001/webhook/wazuh` con el header `X-Wazuh-Signature`
-(HMAC-SHA256 hex del body con `WAZUH_WEBHOOK_SECRET`). Ver
-`plugins/wazuh/connector.py`. Para que el conector reciba desde otro host,
+Nada llega solo: es el manager de Wazuh el que envía (push) cada alerta al
+conector. Los dos archivos de `integrations/wazuh/` van a
+`/var/ossec/integrations/` del manager, y un bloque `<integration>` en su
+`ossec.conf` apunta a `http://<host>:8001/webhook/wazuh` con el mismo
+`WAZUH_WEBHOOK_SECRET` en `<api_key>` (firma HMAC-SHA256 en
+`X-Wazuh-Signature`, nivel mínimo 7). Pasos, bloque exacto y cómo verificar:
+`integrations/wazuh/README.md`. Para que el conector reciba desde otro host,
 `CONNECTOR_BIND` debe quedar en `0.0.0.0` (default).
 
 ## 4. Operación
