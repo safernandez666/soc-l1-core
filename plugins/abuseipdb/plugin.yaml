@@ -4,7 +4,7 @@ type:
 label: "AbuseIPDB"
 description: "Reputación de la IP de origen: puntaje de abuso (0-100) y reportes recientes de la comunidad."
 category: threat-intel
-icon: /static/assets/plugins/abuseipdb.png
+icon: /static/assets/plugins/abuseipdb.svg
 # No detecta técnicas por sí mismo (enriquece una IP ya observada); la
 # cobertura MITRE se cuenta sólo para plugins de detección.
 mitre_techniques: []
