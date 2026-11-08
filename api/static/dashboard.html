@@ -102,13 +102,22 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .context-value a:hover{color:var(--color-soc-link)}
 [data-theme="dark"] .period-switch,[data-theme="dark"] .period-btn,[data-theme="dark"] .tab-btn{border-color:var(--color-gray-700)}
 [data-theme="dark"] .work-item+ .work-item,[data-theme="dark"] .context-item{border-color:var(--color-gray-800)}
-.analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
-.analytics-section+.analytics-section{margin-top:24px}
-.analytics-widget{min-width:0}
-.analytics-widget h3{margin:0 0 4px;font-size:14px}
+/* Cada gadget es su propia tarjeta (mismo estilo que .section) dentro de una
+   grilla; la grilla estira las filas y el gráfico tiene altura fija, así
+   todas las tarjetas de una fila miden lo mismo, con o sin datos. El título
+   del grupo (Operación / Respuesta / Detección) va suelto sobre el fondo. */
+.analytics-section{margin-bottom:28px}
+.analytics-section>.section-head{margin-bottom:14px}
+.analytics-section>.section-head h2{font-size:18px;font-weight:600;color:var(--color-soc-text)}
+.analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
+@media (min-width:1500px){.analytics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.analytics-widget{min-width:0;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;padding:20px 22px;box-shadow:var(--shadow-theme-xs)}
+[data-theme="dark"] .analytics-widget{border-color:var(--color-gray-800)}
+.analytics-widget h3{margin:0 0 4px;font-size:14px;color:var(--color-soc-text)}
 .analytics-widget>p{margin-bottom:14px}
 .analytics-widget .chart-wrap{height:250px}
-.analytics-widget .chart-wrap.is-empty{height:auto;min-height:72px}
+.analytics-widget .chart-wrap.is-empty{height:250px;min-height:0;display:flex;align-items:center;justify-content:center;text-align:center}
+.analytics-widget .chart-data{margin-top:auto}
 #categoryChartWrap,#agentChartWrap,#actionTypeChartWrap{height:auto}
 .distribution-summary{display:flex;align-items:baseline;gap:8px;margin:4px 0 16px}
 .distribution-total{font-size:28px;line-height:1;font-weight:600;color:var(--color-soc-text);font-variant-numeric:tabular-nums}
@@ -235,7 +244,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 
   <!-- Tres secciones, no una tarjeta con pestañas: diez gráficos escondidos
        detrás de tres tabs se perdían. Cada bloque responde una pregunta. -->
-  <section class="section analytics-section" aria-labelledby="operationHeading">
+  <section class="analytics-section" aria-labelledby="operationHeading">
     <div class="section-head"><div><h2 id="operationHeading">Operación</h2><p>Qué entró y en qué estado está.</p></div></div>
     <div class="analytics-grid" id="analyticsOperation">
       <article class="analytics-widget"><h3>Incidentes por estado</h3><p>Estado actual de incidentes retenidos durante 30 días.</p><div class="chart-wrap" id="statusChartWrap"></div><details class="chart-data" id="statusChartData"><summary>Ver datos</summary><div id="statusChartTable"></div></details></article>
@@ -246,7 +255,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
     </div>
   </section>
 
-  <section class="section analytics-section" aria-labelledby="responseHeading">
+  <section class="analytics-section" aria-labelledby="responseHeading">
     <div class="section-head"><div><h2 id="responseHeading">Respuesta</h2><p>Qué se decidió y qué se ejecutó.</p></div></div>
     <div class="analytics-grid" id="analyticsResponse">
       <article class="analytics-widget"><h3>Acciones por tipo</h3><p>Decisiones registradas durante los últimos 7 días.</p><div class="chart-wrap" id="actionTypeChartWrap"></div><details class="chart-data" id="actionTypeChartData"><summary>Ver datos</summary><div id="actionTypeChartTable"></div></details></article>
@@ -255,7 +264,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
     </div>
   </section>
 
-  <section class="section analytics-section" aria-labelledby="detectionHeading">
+  <section class="analytics-section" aria-labelledby="detectionHeading">
     <div class="section-head"><div><h2 id="detectionHeading">Detección</h2><p>Qué vieron las fuentes.</p></div></div>
     <div class="analytics-grid" id="analyticsDetection">
       <article class="analytics-widget"><h3>Técnicas MITRE más vistas</h3><p>Etiquetado del conector durante los últimos 30 días.</p><div class="chart-wrap" id="mitreChartWrap"></div><details class="chart-data" id="mitreChartData"><summary>Ver datos</summary><div id="mitreChartTable"></div></details></article>
