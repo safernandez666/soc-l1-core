@@ -41,6 +41,10 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .period-btn:focus-visible,.tab-btn:focus-visible{outline-color:var(--color-soc-focus)}
 .attention-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:20px}
 .attention-grid>.section,.trend-grid>.section{min-width:0}
+/* Las dos tarjetas de atención son la cola de trabajo: más filas y una
+   altura mínima para que no queden como dos tiras finas sobre la grilla. */
+.attention-grid>.section{min-height:480px;display:flex;flex-direction:column}
+.attention-grid>.section>.section-head{flex:0 0 auto}
 .work-list{list-style:none;margin:0;padding:0}
 .work-item+ .work-item{border-top:1px solid var(--color-gray-200)}
 .work-link{display:block;padding:14px 0;color:inherit;text-decoration:none}
@@ -374,13 +378,13 @@ function pendingItem(incident){
 }
 async function loadPending(){
   try{
-    const incidents = await fetchJson('/incidents?pending_approval=true&limit=5');
+    const incidents = await fetchJson('/incidents?pending_approval=true&limit=8');
     document.getElementById('pendingList').innerHTML = incidents.length ? incidents.map(pendingItem).join('') : '<li class="widget-state">No hay acciones pendientes de aprobación.</li>';
   }catch(error){listError('pendingList',0,'las aprobaciones pendientes',loadPending);}
 }
 async function loadRecent(){
   try{
-    const incidents = await fetchJson('/incidents?limit=6');
+    const incidents = await fetchJson('/incidents?limit=10');
     const body = document.getElementById('recentIncidentsBody');
     body.innerHTML = incidents.length ? incidents.map(incident => `<tr><td data-label="Incidente"><a class="incident-link" href="${incidentUrl(incident.id)}"><span class="incident-title">${escapeHtml(incident.title || incident.id)}</span><span class="incident-id">${escapeHtml(incident.id)}</span></a></td><td data-label="Equipo">${escapeHtml(incident.agent_name || '—')}</td><td data-label="Riesgo">${riskTag(incident.risk_score)}</td><td data-label="Prioridad">${prioTag(incident.priority)}</td><td data-label="Estado">${statusTag(incident.status)}</td><td data-label="Antigüedad">${escapeHtml(relativeTime(incident.created_at))}</td></tr>`).join('') : '<tr><td colspan="6"><div class="widget-state">No hay incidentes retenidos todavía.</div></td></tr>';
   }catch(error){listError('recentIncidentsBody',6,'los incidentes recientes',loadRecent);}
