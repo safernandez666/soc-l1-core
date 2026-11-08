@@ -110,7 +110,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .analytics-section>.section-head{margin-bottom:14px}
 .analytics-section>.section-head h2{font-size:18px;font-weight:600;color:var(--color-soc-text)}
 .analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
-@media (min-width:1500px){.analytics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1500px){.analytics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.analytics-grid[data-cols="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .analytics-widget{min-width:0;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;padding:20px 22px;box-shadow:var(--shadow-theme-xs)}
 [data-theme="dark"] .analytics-widget{border-color:var(--color-gray-800)}
 .analytics-widget h3{margin:0 0 4px;font-size:14px;color:var(--color-soc-text)}
@@ -266,7 +266,8 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 
   <section class="analytics-section" aria-labelledby="detectionHeading">
     <div class="section-head"><div><h2 id="detectionHeading">Detección</h2><p>Qué vieron las fuentes.</p></div></div>
-    <div class="analytics-grid" id="analyticsDetection">
+    <!-- Dos gadgets: mitad y mitad, sin hueco para un tercero que no existe. -->
+    <div class="analytics-grid" id="analyticsDetection" data-cols="2">
       <article class="analytics-widget"><h3>Técnicas MITRE más vistas</h3><p>Etiquetado del conector durante los últimos 30 días.</p><div class="chart-wrap" id="mitreChartWrap"></div><details class="chart-data" id="mitreChartData"><summary>Ver datos</summary><div id="mitreChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Alertas por nivel de regla</h3><p>Escala Wazuh de 1 a 15 durante los últimos 7 días.</p><div class="chart-wrap" id="severityChartWrap"></div><details class="chart-data" id="severityChartData"><summary>Ver datos</summary><div id="severityChartTable"></div></details></article>
     </div>
