@@ -49,6 +49,20 @@
 [data-theme="dark"] .conn-result.fail{background:var(--color-error-50);color:var(--color-error-300)}
 [data-theme="dark"] .conn-result.unknown{background:#ffffff12;color:var(--color-gray-300)}
 .secret-hint{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
+/* Configuración de plugins en un modal (mismo para todos; se cierra al guardar) */
+.modal-overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(9,8,17,.6)}
+.modal-overlay.open{display:flex}
+.modal-dialog{width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;box-shadow:var(--shadow-theme-lg);overflow:hidden}
+[data-theme="dark"] .modal-dialog{border-color:var(--color-gray-800)}
+.modal-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--color-gray-100)}
+.modal-head img{width:36px;height:36px;object-fit:contain;border-radius:8px;flex-shrink:0}
+.modal-title{margin:0;font-size:16px;font-weight:600;color:var(--color-soc-text);flex:1;min-width:0}
+.modal-title small{display:block;font-weight:400;font-size:12px;color:var(--color-gray-400);font-family:var(--font-mono)}
+.modal-close{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--color-gray-400);cursor:pointer;font-size:20px;line-height:1}
+.modal-close:hover{background:var(--color-gray-50);color:var(--color-soc-text)}
+.modal-body{padding:20px;overflow-y:auto}
+.modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:16px 20px;border-top:1px solid var(--color-gray-100)}
+body.modal-open{overflow:hidden}
 </style>
 </head>
 <body>
@@ -88,6 +102,24 @@
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
+<div class="modal-overlay" id="cfgModal" role="dialog" aria-modal="true" aria-labelledby="cfgModalTitle">
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <img id="cfgModalIcon" src="" alt="">
+      <h3 class="modal-title" id="cfgModalTitle"></h3>
+      <button type="button" class="modal-close" aria-label="Cerrar" onclick="closeConfigModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="cfgModalBody"></div>
+      <div id="cfgModalConn"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-secondary" onclick="testConnectionModal()">Probar conexión</button>
+      <button type="button" class="btn btn-primary" id="cfgModalSave" onclick="savePluginConfig()">Guardar</button>
+    </div>
+  </div>
+</div>
+
 <script src="/static/sidebar.js"></script>
 <script>
 function showMsg(id, text, isError) {
@@ -108,7 +140,7 @@ const PLUGIN_PRESENTATION = {
 
 function integrationLogos(p) {
   const meta = PLUGIN_PRESENTATION[p.id] || {};
-  const source = meta.logo ? `/static/assets/integrations/${meta.logo}` : '/static/assets/soar-shield.svg';
+  const source = meta.logo ? `/static/assets/integrations/${meta.logo}` : (p.icon || '/static/assets/soar-shield.svg');
   const classes = `plugin-logo${meta.wide ? ' plugin-logo-wide' : ''}`;
   if (meta.darkLogo) {
     return `<div class="plugin-logos"><img class="${classes} plugin-logo-theme-light" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"><img class="${classes} plugin-logo-theme-dark" src="/static/assets/integrations/${meta.darkLogo}" alt="" aria-hidden="true"></div>`;
@@ -140,11 +172,11 @@ async function loadPlugins() {
         <div class="plugin-summary">
           <div class="plugin-top">${integrationLogos(p)}<span class="plugin-id">${escapeHtml(p.id)}</span></div>
           <h3 class="plugin-title" id="plugin-title-${escapeHtml(p.id)}">${escapeHtml(label)}</h3>
-          <p class="plugin-description">${escapeHtml(meta.description || 'Integración registrada en esta plataforma.')}</p>
+          <p class="plugin-description">${escapeHtml(meta.description || p.description || 'Integración registrada en esta plataforma.')}</p>
           <div class="plugin-types">${types}${techniques}</div>
           <div class="plugin-footer">
             <div class="plugin-actions">
-              <button type="button" class="plugin-icon-btn" onclick="togglePluginBody('${escapeHtml(p.id)}')" aria-label="Configurar ${escapeHtml(label)}" title="Configurar" aria-expanded="false" aria-controls="plugin-body-${escapeHtml(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.25.37.86.63 1.51.9H21v4h-.09c-.73 0-1.26.45-1.51 1.1Z"/></svg></button>
+              <button type="button" class="plugin-icon-btn" onclick="openConfigModal('${escapeHtml(p.id)}')" aria-label="Configurar ${escapeHtml(label)}" title="Configurar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.25.37.86.63 1.51.9H21v4h-.09c-.73 0-1.26.45-1.51 1.1Z"/></svg></button>
               <button type="button" class="btn btn-secondary btn-sm" onclick="testConnection('${escapeHtml(p.id)}')">Probar</button>
             </div>
             <div class="plugin-toggle">
@@ -154,7 +186,6 @@ async function loadPlugins() {
           </div>
         </div>
         <div id="plugin-conn-${escapeHtml(p.id)}"></div>
-        <div class="plugin-body" id="plugin-body-${escapeHtml(p.id)}" hidden><div class="loading">Cargando configuración...</div></div>
       </article>`;
     }
     wrap.innerHTML = html;
@@ -185,15 +216,51 @@ async function toggleEnabled(pluginId, checkbox) {
   }
 }
 
-function togglePluginBody(pluginId) {
-  const body = document.getElementById(`plugin-body-${pluginId}`);
-  if (!body) return;
-  const expanding = body.hasAttribute('hidden');
-  body.hidden = !expanding;
-  document.getElementById(`plugin-${pluginId}`).classList.toggle('expanded', expanding);
-  const button = document.querySelector(`[aria-controls="plugin-body-${pluginId}"]`);
-  if (button) button.setAttribute('aria-expanded', String(expanding));
-  if (expanding) loadPluginConfig(pluginId);
+let _cfgPlugin = null;
+let _cfgReturnFocus = null;
+
+function openConfigModal(pluginId) {
+  const p = _plugins.find(x => x.id === pluginId);
+  if (!p) return;
+  _cfgPlugin = pluginId;
+  _cfgReturnFocus = document.activeElement;
+  const meta = PLUGIN_PRESENTATION[pluginId] || {};
+  const logo = meta.logo ? `/static/assets/integrations/${meta.logo}` : (p.icon || '/static/assets/soar-shield.svg');
+  document.getElementById('cfgModalIcon').src = logo;
+  document.getElementById('cfgModalTitle').innerHTML = `${escapeHtml(p.label || pluginId)}<small>${escapeHtml(pluginId)}</small>`;
+  document.getElementById('cfgModalConn').innerHTML = '';
+  document.getElementById('cfgModalBody').innerHTML = '<div class="loading">Cargando configuración...</div>';
+  document.getElementById('cfgModal').classList.add('open');
+  document.body.classList.add('modal-open');
+  loadPluginConfig(pluginId);
+}
+
+function closeConfigModal() {
+  document.getElementById('cfgModal').classList.remove('open');
+  document.body.classList.remove('modal-open');
+  _cfgPlugin = null;
+  if (_cfgReturnFocus && _cfgReturnFocus.focus) _cfgReturnFocus.focus();
+}
+
+// Lee los campos del form del modal, omitiendo los secretos y números vacíos
+// (el backend hace merge-sobre-lo-existente y mantiene el valor actual).
+function collectConfigPayload(pluginId, props) {
+  const payload = {};
+  for (const [name, spec] of Object.entries(props)) {
+    const el = document.getElementById(`cfg-${pluginId}-${name}`);
+    if (!el) continue;
+    if (spec.secret === true) {
+      if (el.value !== '') payload[name] = el.value;
+    } else if (spec.type === 'boolean') {
+      payload[name] = el.checked;
+    } else if (spec.type === 'integer' || spec.type === 'number') {
+      if (el.value === '') continue;
+      payload[name] = spec.type === 'integer' ? parseInt(el.value, 10) : parseFloat(el.value);
+    } else {
+      payload[name] = el.value;
+    }
+  }
+  return payload;
 }
 
 function inputForField(pluginId, name, spec, currentValue) {
@@ -241,7 +308,7 @@ function inputForField(pluginId, name, spec, currentValue) {
 }
 
 async function loadPluginConfig(pluginId) {
-  const body = document.getElementById(`plugin-body-${pluginId}`);
+  const body = document.getElementById('cfgModalBody');
   try {
     const r = await fetch(`/plugins/${encodeURIComponent(pluginId)}/config`);
     if (!r.ok) {
@@ -254,43 +321,23 @@ async function loadPluginConfig(pluginId) {
     const required = new Set(schema.required || []);
     const config = data.config || {};
     const fields = Object.entries(props).map(([name, spec]) => inputForField(pluginId, name, Object.assign({}, spec, {required_marker: required.has(name)}), config[name])).join('');
-    body.innerHTML = `<div class="form-row">${fields}</div>`;
-    body.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-primary" onclick="savePluginConfig('${pluginId}')">Guardar configuración</button>`);
+    body.innerHTML = `<div class="form-row">${fields || '<p class="secret-hint">Este plugin no requiere configuración.</p>'}</div>`;
     body.dataset.schema = JSON.stringify(props);
+    const first = body.querySelector('input,textarea,select');
+    if (first) first.focus();
   } catch (e) {
     body.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
   }
 }
 
-async function savePluginConfig(pluginId) {
-  const body = document.getElementById(`plugin-body-${pluginId}`);
+async function savePluginConfig() {
+  const pluginId = _cfgPlugin;
+  if (!pluginId) return;
+  const body = document.getElementById('cfgModalBody');
   const props = JSON.parse(body.dataset.schema || '{}');
-  const payload = {};
-  for (const [name, spec] of Object.entries(props)) {
-    const el = document.getElementById(`cfg-${pluginId}-${name}`);
-    if (!el) continue;
-    if (spec.secret === true) {
-      // Blank secret field = keep the current value: omit it from the body
-      // entirely so the backend's merge-over-existing-override leaves it alone.
-      if (el.value !== '') payload[name] = el.value;
-      continue;
-    }
-    if (spec.type === 'boolean') {
-      payload[name] = el.checked;
-    } else if (spec.type === 'integer' || spec.type === 'number') {
-      // Blank numeric field = keep the current value: omit it from the body
-      // entirely, exactly as a blank secret field is treated above. Sending
-      // an explicit null instead wrote null into the stored override, which
-      // then SHADOWED the manifest's own default on every later read (the
-      // backend merges defaults <- override, and null is a present key) --
-      // so clearing a port or a timeout field silently produced a null
-      // where a number was expected.
-      if (el.value === '') continue;
-      payload[name] = spec.type === 'integer' ? parseInt(el.value, 10) : parseFloat(el.value);
-    } else {
-      payload[name] = el.value;
-    }
-  }
+  const payload = collectConfigPayload(pluginId, props);
+  const saveBtn = document.getElementById('cfgModalSave');
+  saveBtn.disabled = true;
   try {
     const r = await fetch(`/plugins/${encodeURIComponent(pluginId)}/config`, {
       method: 'POST',
@@ -298,19 +345,42 @@ async function savePluginConfig(pluginId) {
       body: JSON.stringify(payload),
     });
     if (r.ok) {
+      closeConfigModal();
       showMsg('marketplaceMsg', `Configuración de "${pluginId}" guardada`, false);
-      loadPluginConfig(pluginId);
+      loadPlugins();
     } else {
       const err = await r.json().catch(() => ({}));
-      showMsg('marketplaceMsg', err.detail || `Error guardando configuración (HTTP ${r.status})`, true);
+      document.getElementById('cfgModalConn').innerHTML = `<div class="conn-result fail">${escapeHtml(err.detail || `Error guardando configuración (HTTP ${r.status})`)}</div>`;
     }
   } catch (e) {
-    showMsg('marketplaceMsg', `Error de conexión: ${e.message}`, true);
+    document.getElementById('cfgModalConn').innerHTML = `<div class="conn-result fail">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  } finally {
+    saveBtn.disabled = false;
   }
 }
 
-async function testConnection(pluginId) {
-  const box = document.getElementById(`plugin-conn-${pluginId}`);
+// "Probar conexión" del modal: guarda primero lo tipeado (así la prueba usa el
+// valor nuevo, no el guardado antes) y luego ejecuta la prueba real.
+async function testConnectionModal() {
+  const pluginId = _cfgPlugin;
+  if (!pluginId) return;
+  const body = document.getElementById('cfgModalBody');
+  const props = JSON.parse(body.dataset.schema || '{}');
+  const payload = collectConfigPayload(pluginId, props);
+  const box = document.getElementById('cfgModalConn');
+  box.innerHTML = '<div class="conn-result unknown">Probando…</div>';
+  if (Object.keys(payload).length) {
+    try {
+      await fetch(`/plugins/${encodeURIComponent(pluginId)}/config`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+      });
+    } catch (e) { /* la prueba de abajo reportará la falla */ }
+  }
+  await testConnection(pluginId, 'cfgModalConn');
+}
+
+async function testConnection(pluginId, boxId) {
+  const box = document.getElementById(boxId || `plugin-conn-${pluginId}`);
   box.setAttribute('aria-live', 'polite');
   box.innerHTML = '<div class="conn-result unknown">Probando…</div>';
   try {
@@ -333,6 +403,10 @@ async function testConnection(pluginId) {
     box.innerHTML = `<div class="conn-result fail">Error de conexión: ${escapeHtml(e.message)}</div>`;
   }
 }
+
+// Cerrar el modal: click en el overlay o tecla Escape.
+document.getElementById('cfgModal').addEventListener('click', (e) => { if (e.target.id === 'cfgModal') closeConfigModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('cfgModal').classList.contains('open')) closeConfigModal(); });
 
 loadPlugins();
 </script>
