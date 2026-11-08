@@ -1,0 +1,23 @@
+id: greynoise
+type:
+  - enricher
+label: "GreyNoise"
+description: "¿La IP es un escáner masivo de internet (ruido) o una amenaza dirigida? Clasificación de GreyNoise."
+category: threat-intel
+icon: /static/assets/plugins/greynoise.svg
+mitre_techniques: []
+config_schema:
+  type: object
+  required:
+    - api_key
+  properties:
+    api_key:
+      env: GREYNOISE_API_KEY
+      type: string
+      secret: true
+      title: "Clave de API"
+      description: "Clave community gratuita de greynoise.io."
+    timeout:
+      env: GREYNOISE_TIMEOUT
+      type: integer
+      default: 10

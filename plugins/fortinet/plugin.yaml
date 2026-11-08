@@ -22,6 +22,9 @@ id: fortinet
 type:
   - action
 label: "Fortinet FortiGate"
+description: "Bloqueo de IP en el firewall FortiGate con vencimiento, vía grupo de direcciones."
+category: firewall
+icon: /static/assets/plugins/fortinet.svg
 action_types:
   - block_ip
 mitre_techniques: []

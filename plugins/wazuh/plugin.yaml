@@ -26,6 +26,9 @@ type:
   - enricher
   - action
 label: "Wazuh"
+description: "Ingesta de alertas del SIEM, enriquecimiento de contexto (indexer) y respuesta (block_ip, aislar host)."
+category: connector
+icon: /static/assets/plugins/wazuh.svg
 action_types:
   - block_ip
   - isolate_host

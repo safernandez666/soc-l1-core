@@ -1,0 +1,31 @@
+id: abuseipdb
+type:
+  - enricher
+label: "AbuseIPDB"
+description: "Reputación de la IP de origen: puntaje de abuso (0-100) y reportes recientes de la comunidad."
+category: threat-intel
+icon: /static/assets/plugins/abuseipdb.svg
+# No detecta técnicas por sí mismo (enriquece una IP ya observada); la
+# cobertura MITRE se cuenta sólo para plugins de detección.
+mitre_techniques: []
+config_schema:
+  type: object
+  required:
+    - api_key
+  properties:
+    api_key:
+      env: ABUSEIPDB_API_KEY
+      type: string
+      secret: true
+      title: "Clave de API"
+      description: "Clave gratuita de abuseipdb.com (1000 consultas/día)."
+    min_score:
+      env: ABUSEIPDB_MIN_SCORE
+      type: integer
+      default: 25
+      title: "Umbral de malicioso"
+      description: "Puntaje de abuso a partir del cual se marca la IP como maliciosa (0-100)."
+    timeout:
+      env: ABUSEIPDB_TIMEOUT
+      type: integer
+      default: 10

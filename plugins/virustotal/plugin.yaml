@@ -1,0 +1,23 @@
+id: virustotal
+type:
+  - enricher
+label: "VirusTotal"
+description: "La IP de origen contra ~90 motores antivirus/reputación de VirusTotal."
+category: threat-intel
+icon: /static/assets/plugins/virustotal.svg
+mitre_techniques: []
+config_schema:
+  type: object
+  required:
+    - api_key
+  properties:
+    api_key:
+      env: VIRUSTOTAL_API_KEY
+      type: string
+      secret: true
+      title: "Clave de API"
+      description: "Clave gratuita de virustotal.com (4 req/min, 500/día)."
+    timeout:
+      env: VIRUSTOTAL_TIMEOUT
+      type: integer
+      default: 10

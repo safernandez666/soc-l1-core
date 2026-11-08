@@ -468,6 +468,9 @@ class LLMClient:
             sections.append(f"\n=== THREAT INTELLIGENCE ({threat.get('source', 'external')}) ===")
             sections.append(f"Is Malicious: {threat.get('is_malicious', 'N/A')}")
             sections.append(f"Confidence: {threat.get('confidence_score', 'N/A')}%")
+            threat_types = threat.get("threat_types") or []
+            if threat_types:
+                sections.append(f"Threat types: {', '.join(str(t) for t in threat_types)}")
 
         mitre = inc.get("mitre_techniques", [])
         sections.append("\n=== MITRE ATT&CK ===")

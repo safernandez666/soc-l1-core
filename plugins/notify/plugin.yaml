@@ -22,6 +22,9 @@ id: notify
 type:
   - action
 label: "Notificaciones"
+description: "Avisos de incidentes y aprobaciones por correo HTML, Telegram, Slack y Teams."
+category: notify
+icon: /static/assets/plugins/notify.svg
 action_types:
   - notify
   - escalate

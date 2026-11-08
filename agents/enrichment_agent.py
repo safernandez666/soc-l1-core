@@ -182,6 +182,7 @@ class EnrichmentAgent(BaseAgent):
                 self.logger.info("enrichment_plugin_found_nothing", plugin=plugin_id)
 
             self._apply_directory_result(merged, result)
+            self._apply_threat_intel_result(merged, result)
 
         merged["enrichment_sources"] = sources
         merged["enrichment"] = enrichment
@@ -230,3 +231,33 @@ class EnrichmentAgent(BaseAgent):
         # whatever it was ("not_checked").
         if str(merged.get("user") or "").strip():
             merged["account_resolution"] = ACCOUNT_RESOLUTION_NOT_FOUND
+
+    def _apply_threat_intel_result(self, merged: dict, result: Any) -> None:
+        """Fold an IP-reputation enricher result into ``threat_intel``.
+
+        Several reputation sources (AbuseIPDB, VirusTotal, GreyNoise, OTX)
+        may run on one incident. Their verdicts are aggregated into the one
+        ``core.models.ThreatIntel`` the narrator and planner read: malicious
+        if ANY source says so, confidence is the highest reported, threat
+        types are the union, and each source's raw payload is kept under
+        ``details[<source>]``. A result that carries no verdict (nothing
+        checked: private IP, no key) is ignored here.
+        """
+        if not isinstance(result, dict) or "is_malicious" not in result:
+            return
+        source = str(result.get("source") or "threat-intel")
+        existing = merged.get("threat_intel") if isinstance(merged.get("threat_intel"), dict) else {}
+        details = dict(existing.get("details") or {})
+        sources = sorted(set(details.get("sources") or []) | {source})
+        details[source] = result.get("details") or {
+            k: v for k, v in result.items() if k not in ("details", "source", "indicator")
+        }
+        details["sources"] = sources
+        types = sorted(set(existing.get("threat_types") or []) | set(result.get("threat_types") or []))
+        merged["threat_intel"] = {
+            "source": " + ".join(sources),
+            "is_malicious": bool(existing.get("is_malicious")) or bool(result.get("is_malicious")),
+            "confidence_score": max(int(existing.get("confidence_score") or 0), int(result.get("confidence_score") or 0)),
+            "threat_types": types,
+            "details": details,
+        }

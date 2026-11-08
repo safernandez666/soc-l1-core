@@ -1,0 +1,23 @@
+id: otx
+type:
+  - enricher
+label: "OTX AlienVault"
+description: "La IP de origen contra los pulsos de amenazas de la comunidad Open Threat Exchange."
+category: threat-intel
+icon: /static/assets/plugins/otx.svg
+mitre_techniques: []
+config_schema:
+  type: object
+  required:
+    - api_key
+  properties:
+    api_key:
+      env: OTX_API_KEY
+      type: string
+      secret: true
+      title: "Clave de API"
+      description: "Clave gratuita de otx.alienvault.com (perfil → API Integration)."
+    timeout:
+      env: OTX_TIMEOUT
+      type: integer
+      default: 10

@@ -86,6 +86,11 @@ async def list_plugins(request: Request) -> list[dict]:
                 "id": manifest.id,
                 "label": manifest.label,
                 "type": manifest.type,
+                # Marketplace card metadata. ``category`` falls back to the
+                # plugin's first declared type so the card always has a badge.
+                "description": manifest.description,
+                "icon": manifest.icon,
+                "category": manifest.category or (manifest.type[0] if manifest.type else ""),
                 "enabled": await is_plugin_enabled(config_service, plugin_id),
                 "mitre_techniques": manifest.mitre_techniques,
                 "action_types": manifest.action_types,

@@ -51,6 +51,14 @@ class PluginManifest(BaseModel):
     mitre_techniques: list[str] = Field(default_factory=list)
     label: str
     action_types: list[str] = Field(default_factory=list)
+    # Marketplace card metadata (optional; the UI falls back to label/type):
+    #   description -- one line on what the plugin does, shown under the name;
+    #   icon        -- path to an SVG under /static/assets/plugins/, or empty;
+    #   category    -- a coarse grouping for the card badge; defaults to the
+    #                  first declared type.
+    description: str = ""
+    icon: str = ""
+    category: str = ""
 
 
 PLUGIN_MANIFEST_JSON_SCHEMA: dict = PluginManifest.model_json_schema()
