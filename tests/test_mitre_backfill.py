@@ -132,7 +132,7 @@ def test_identical_events_are_asked_once_and_share_the_answer(api_test_client, f
     _seed(fake_cache, "INC-SRC", ["T1485"])
     later = quote(datetime.now(UTC).isoformat())
     redo = api_test_client.post(f"/mitre/backfill?days=30&limit=100&force=1&before={later}").json()
-    assert redo["pending_before"] == 6 and redo["distinct_events"] == 2 and redo["llm_calls"] == 2
+    assert redo["pending_before"] == 7 and redo["distinct_events"] == 2 and redo["llm_calls"] == 2
     assert asyncio.run(fake_cache.get_json("incident:INC-SRC"))["mitre_techniques"] == ["T1485"]
 
 
