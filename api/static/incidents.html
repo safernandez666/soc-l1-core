@@ -438,6 +438,18 @@ function showMsg(text, isError) {
   setLiveMessage('incMsg', text, isError);
 }
 
+// Enum de resolución de cuenta -> etiqueta legible en español.
+const ACCOUNT_RESOLUTION_LABEL = {
+  exact: 'Cuenta encontrada en el directorio',
+  cloud_only: 'Solo en la nube (sin cuenta on-prem)',
+  mismatch: 'Resuelta a una cuenta distinta',
+  not_found: 'El directorio no conoce esta cuenta',
+  error: 'No se pudo verificar (directorio/red)',
+  not_checked: 'No verificada',
+  machine_account: 'Cuenta de máquina (AD)',
+  builtin: 'Cuenta del sistema (built-in)',
+};
+
 // Negrita Markdown (**x**) del narrador -> <strong>, escapando el resto.
 function mdBold(text) {
   return escapeHtml(text || '').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -1181,7 +1193,7 @@ function renderDetail(incident) {
     <div class="inc-block">
       <h3>Enriquecimiento</h3>
       <div class="inc-kv">Fuentes: ${sources}</div>
-      <div class="inc-kv">Resolución de cuenta: ${escapeHtml(incident.account_resolution || '—')}</div>
+      <div class="inc-kv">Resolución de cuenta: ${escapeHtml(ACCOUNT_RESOLUTION_LABEL[incident.account_resolution] || incident.account_resolution || '—')}</div>
       ${renderUserContext(incident.user_context)}
     </div>
 

@@ -122,16 +122,16 @@ class RiskScorer:
         base = min(int(alert.rule_level * 6.6), 100)
         score = base
         terms = [
-            f"{base} base points from the Wazuh rule's level {alert.rule_level} "
-            f"(level x 6.6) -- the rule AUTHOR's judgement about the event CLASS, "
-            f"not about this particular event"
+            f"{base} puntos base por el nivel {alert.rule_level} de la regla de Wazuh "
+            f"(nivel x 6.6): el criterio del AUTOR de la regla sobre la CLASE del "
+            f"evento, no sobre este evento en particular"
         ]
 
         # MITRE critical-technique bonus
         for technique in alert.mitre_techniques:
             if any(technique.startswith(ct) for ct in self.CRITICAL_MITRE_TECHNIQUES):
                 score += self.BONUS_MITRE
-                terms.append(f"+{self.BONUS_MITRE} for an aggravating MITRE technique ({technique})")
+                terms.append(f"+{self.BONUS_MITRE} por una técnica MITRE agravante ({technique})")
                 break
 
         # Outside-business-hours bonus (evaluated in the local scoring timezone)
@@ -142,7 +142,7 @@ class RiskScorer:
             if not (start <= alert_time <= end):
                 score += self.BONUS_OFF_HOURS
                 terms.append(
-                    f"+{self.BONUS_OFF_HOURS} for falling outside business hours "
+                    f"+{self.BONUS_OFF_HOURS} por ocurrir fuera del horario laboral "
                     f"({self.business_hours_start}:00-{self.business_hours_end}:00 "
                     f"{self.scoring_timezone})"
                 )
@@ -151,7 +151,7 @@ class RiskScorer:
         # sensitive_networks is empty.
         if alert.source_ip and self._is_sensitive_ip(alert.source_ip):
             score += self.BONUS_SENSITIVE_NET
-            terms.append(f"+{self.BONUS_SENSITIVE_NET} for a source IP in a sensitive network")
+            terms.append(f"+{self.BONUS_SENSITIVE_NET} por una IP de origen en una red sensible")
 
         return min(score, 100), terms
 
