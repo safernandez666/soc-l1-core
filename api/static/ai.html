@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Análisis con IA</title>
+<meta name="theme-color" content="#0D0D0D">
+<script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0D0D0D':'#EFF0F3';})()</script>
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<style>
+.ai-page-head{margin-bottom:20px}
+.ai-page-head h1{font-size:24px;line-height:1.25;color:var(--color-soc-text)}
+.ai-page-head p{max-width:72ch;margin:8px 0 0;color:var(--color-gray-500)}
+.ai-status-section{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ai-status-section h2{margin-bottom:4px}
+.ai-status-section p{margin:0}
+.ai-badge{display:inline-flex;align-items:center;max-width:100%;padding:5px 10px;border-radius:8px;background:var(--color-gray-100);color:var(--color-gray-600);font-size:12px;font-weight:500;overflow-wrap:anywhere}
+[data-theme="dark"] .ai-badge{color:var(--color-gray-300)}
+.ai-badge.llm{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .ai-badge.llm{color:var(--color-success-300)}
+.ai-provider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0 22px}
+.ai-provider-card{display:flex;align-items:flex-start;gap:10px;padding:15px;border:1px solid var(--color-gray-200);border-radius:12px;background:var(--color-gray-dark);cursor:pointer;transition:border-color .15s,background-color .15s}
+[data-theme="dark"] .ai-provider-card{border-color:var(--color-gray-700)}
+.ai-provider-card:hover{background:var(--color-gray-50)}
+.ai-provider-card.selected{border-color:var(--color-brand-400);background:var(--color-brand-50)}
+.ai-provider-card:focus-within{outline:2px solid var(--color-soc-focus);outline-offset:2px}
+.ai-provider-card input{margin-top:3px;accent-color:var(--color-brand-400)}
+.ai-provider-card strong{display:block;margin-bottom:5px;color:var(--color-soc-text);font-size:13px}
+.ai-provider-card span{display:block;color:var(--color-gray-500);font-size:12px;line-height:1.5}
+.ai-field{padding:14px 0;border-bottom:1px solid var(--color-gray-100)}
+.ai-field:last-child{border-bottom:0}
+.ai-field-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.ai-field-head label{font-size:13px;font-weight:500;color:var(--color-soc-text);text-transform:capitalize}
+.ai-field-help{margin:0 0 8px;color:var(--color-gray-500);font-size:12px}
+.ai-source{padding:2px 6px;border-radius:6px;background:var(--color-gray-100);color:var(--color-gray-500);font-size:11px;white-space:nowrap}
+.ai-field-control{display:flex;gap:8px;align-items:center}
+.ai-field-control input{width:100%;min-width:0;height:42px;padding:9px 12px;border:1px solid var(--color-gray-200);border-radius:10px;background:var(--color-gray-950);color:var(--color-soc-text);font-size:13px;outline:none}
+[data-theme="dark"] .ai-field-control input{border-color:var(--color-gray-700)}
+.ai-field-control input:focus{border-color:var(--color-brand-300);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-brand-500) 20%,transparent)}
+.ai-field-control .btn{flex-shrink:0}
+.ai-advanced{margin-top:18px;border-radius:10px;background:var(--color-gray-50)}
+.ai-advanced summary{padding:13px 14px;color:var(--color-soc-text);font-size:13px;font-weight:600;cursor:pointer}
+.ai-advanced>div{padding:0 14px 8px}
+.ai-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.ai-result{margin-top:14px;font-size:13px}
+.ai-result:empty{display:none}
+.ai-result-detail{display:block;overflow-wrap:anywhere}
+.ai-latency{display:inline-block;margin-top:5px;font-family:var(--font-mono);font-size:12px;color:var(--color-gray-500)}
+@media(max-width:640px){.ai-provider-grid{grid-template-columns:1fr}.ai-field-control{align-items:stretch}.ai-field-control .btn{align-self:center}}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div><span class="brand-platform">SOC <b>L1</b></span><span class="brand-version">v0.1.0</span></div>
+  </div>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/config.html">Configuración</a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+  <header class="ai-page-head">
+    <h1>Análisis con IA</h1>
+    <p>Configurá el modelo que redacta la narrativa y propone el plan de respuesta. La configuración se aplica desde el próximo incidente.</p>
+  </header>
+
+  <section class="section ai-status-section" aria-labelledby="aiStatusHeading">
+    <div><h2 id="aiStatusHeading">Estado del narrador</h2><p>Lo que la plataforma usa actualmente, no el formulario sin guardar.</p></div>
+    <span class="ai-badge" id="aiStatus" role="status">Cargando estado…</span>
+  </section>
+
+  <section class="section" aria-labelledby="aiProviderHeading">
+    <h2 id="aiProviderHeading">Proveedor</h2>
+    <p>Elegí una opción para ver únicamente los campos que necesita.</p>
+    <div id="aiMsg" role="status" aria-live="polite" aria-atomic="true"></div>
+    <form id="aiForm" onsubmit="return saveAiSettings(event)">
+      <div class="ai-provider-grid" id="aiProviders" role="radiogroup" aria-label="Proveedor de IA"><div class="loading">Cargando…</div></div>
+      <div id="aiFields"></div>
+      <details class="ai-advanced" id="aiAdvanced">
+        <summary>Ajustes avanzados</summary>
+        <div id="aiAdvancedFields"></div>
+      </details>
+      <div class="ai-actions">
+        <button type="button" class="btn btn-secondary" id="aiTestBtn" onclick="testAiConnection()" disabled>Probar conexión</button>
+        <button type="submit" class="btn btn-primary" id="aiSaveBtn" disabled>Guardar</button>
+      </div>
+    </form>
+    <div class="ai-result" id="aiResult" role="status" aria-live="polite"></div>
+  </section>
+</div>
+</div>
+</div>
+<script src="/static/sidebar.js"></script>
+<script>
+let _aiData = null;
+let _aiBusy = false;
+
+function aiMessage(text, isError = false) {
+  const el = document.getElementById('aiMsg');
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = text ? 'block' : 'none';
+}
+
+function renderAiStatus(data) {
+  const badge = document.getElementById('aiStatus');
+  const usesLlm = data.mode === 'llm';
+  badge.className = `ai-badge${usesLlm ? ' llm' : ''}`;
+  badge.textContent = usesLlm
+    ? `Narrando con ${data.provider} · ${data.model}`
+    : 'Sin IA: narrativa y plan por reglas';
+}
+
+function aiLabel(key) {
+  return key.replace(/^llm_/, '').replace(/_/g, ' ');
+}
+
+function aiFieldHtml(spec, config, source) {
+  const key = spec.key;
+  const id = `ai-${key}`;
+  const value = config[key] === undefined || config[key] === null ? '' : String(config[key]);
+  const sourceLabel = source[key] === 'env' ? 'desde .env' : source[key] === 'stored' ? 'guardado' : '';
+  const type = spec.type === 'integer' || spec.type === 'float' ? 'number' : spec.secret ? 'password' : 'text';
+  const step = spec.type === 'float' ? 'any' : spec.type === 'integer' ? '1' : null;
+  const secretButton = spec.secret ? `<button type="button" class="btn btn-secondary btn-sm" onclick="toggleAiSecret('${key}', this)" aria-label="Mostrar ${escapeHtml(aiLabel(key))}">Ver</button>` : '';
+  return `<div class="ai-field">
+    <div class="ai-field-head"><label for="${id}">${escapeHtml(aiLabel(key))}</label>${sourceLabel ? `<span class="ai-source">${sourceLabel}</span>` : ''}</div>
+    <p class="ai-field-help" id="${id}-help">${escapeHtml(spec.description || '')}</p>
+    <div class="ai-field-control"><input id="${id}" data-key="${key}" type="${type}" value="${escapeHtml(value)}" aria-describedby="${id}-help" ${step ? `step="${step}"` : ''} ${spec.secret ? 'autocomplete="off"' : ''}>${secretButton}</div>
+  </div>`;
+}
+
+function selectedAiProvider() {
+  const selected = document.querySelector('input[name="llm_provider"]:checked');
+  return selected ? selected.value : 'none';
+}
+
+function renderAiProviderFields() {
+  if (!_aiData) return;
+  document.getElementById('aiResult').textContent = '';
+  const provider = _aiData.providers.find(item => item.id === selectedAiProvider());
+  const schema = new Map(_aiData.schema.map(spec => [spec.key, spec]));
+  document.querySelectorAll('.ai-provider-card').forEach(card => card.classList.toggle('selected', card.querySelector('input').checked));
+  document.getElementById('aiFields').innerHTML = (provider ? provider.fields : []).map(key => schema.has(key) ? aiFieldHtml(schema.get(key), _aiData.config, _aiData.source) : '').join('');
+}
+
+function toggleAiSecret(key, button) {
+  const input = document.getElementById(`ai-${key}`);
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  button.textContent = show ? 'Ocultar' : 'Ver';
+  button.setAttribute('aria-label', `${show ? 'Ocultar' : 'Mostrar'} ${aiLabel(key)}`);
+}
+
+async function loadAiSettings() {
+  try {
+    const r = await fetch('/settings/llm', {cache: 'no-store'});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    _aiData = data;
+    renderAiStatus(data);
+    document.getElementById('aiProviders').innerHTML = data.providers.map(provider => `<label class="ai-provider-card"><input type="radio" name="llm_provider" value="${escapeHtml(provider.id)}" ${provider.id === data.config.llm_provider ? 'checked' : ''} onchange="renderAiProviderFields()"><span><strong>${escapeHtml(provider.label)}</strong><span>${escapeHtml(provider.help)}</span></span></label>`).join('');
+    renderAiProviderFields();
+    const tuning = data.schema.filter(spec => ['llm_temperature', 'llm_max_tokens', 'llm_timeout'].includes(spec.key));
+    document.getElementById('aiAdvancedFields').innerHTML = tuning.map(spec => aiFieldHtml(spec, data.config, data.source)).join('');
+    setAiBusy(_aiBusy);
+  } catch (e) {
+    aiMessage(`No se pudo cargar la configuración de IA: ${e.message}`, true);
+    document.getElementById('aiProviders').innerHTML = '';
+  }
+}
+
+function aiPayload() {
+  const payload = {llm_provider: selectedAiProvider()};
+  document.querySelectorAll('#aiFields [data-key], #aiAdvancedFields [data-key]').forEach(input => {
+    payload[input.dataset.key] = input.value;
+  });
+  return payload;
+}
+
+function setAiBusy(busy) {
+  _aiBusy = busy;
+  document.getElementById('aiTestBtn').disabled = busy || !_aiData;
+  document.getElementById('aiSaveBtn').disabled = busy || !_aiData;
+}
+
+function showAiResult(data) {
+  const box = document.getElementById('aiResult');
+  const latency = typeof data.latency_ms === 'number' ? `${data.latency_ms} ms` : '';
+  box.className = `ai-result ${data.success ? 'success' : 'error'}`;
+  box.innerHTML = `<span class="ai-result-detail">${escapeHtml(data.detail || 'Sin detalle')}</span>${latency ? `<span class="ai-latency">Latencia: ${escapeHtml(latency)}</span>` : ''}`;
+}
+
+async function testAiConnection() {
+  if (_aiBusy) return;
+  setAiBusy(true);
+  aiMessage('');
+  document.getElementById('aiResult').textContent = '';
+  try {
+    const r = await fetch('/settings/llm/test', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(aiPayload()),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    showAiResult(data);
+  } catch (e) {
+    showAiResult({success: false, detail: e.message});
+  } finally {
+    setAiBusy(false);
+  }
+}
+
+async function saveAiSettings(event) {
+  event.preventDefault();
+  if (_aiBusy) return false;
+  setAiBusy(true);
+  aiMessage('');
+  try {
+    const r = await fetch('/settings/llm', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(aiPayload()),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      aiMessage(data.detail || `No se guardó la configuración (HTTP ${r.status}).`, true);
+      return false;
+    }
+    await loadAiSettings();
+    aiMessage(data.applies || 'Configuración guardada.', false);
+  } catch (e) {
+    aiMessage(`Error de conexión: ${e.message}`, true);
+  } finally {
+    setAiBusy(false);
+  }
+  return false;
+}
+
+loadAiSettings();
+</script>
+</body>
+</html>

@@ -191,6 +191,17 @@ su separación física del contenido.
 - No incluye registro, recuperación de contraseña ni proveedores sociales que
   no existen en el producto.
 
+### Análisis con IA
+
+- `ai.html` sigue la sobriedad de TailAdmin API Keys: tarjeta de estado real,
+  radio cards por proveedor y campos derivados de `/settings/llm`.
+- Las fuentes `env`/`stored` se muestran como chips; los secretos conservan la
+  máscara y tienen control para mostrar/ocultar. Ajustes avanzados queda plegado.
+- Probar informa `detail` y `latency_ms`; guardar refresca el estado y muestra
+  `applies`, mientras un 409 conserva el estado anterior y explica el motivo.
+- El enlace queda debajo de Configuración y sólo se agrega cuando la sesión
+  tiene `profile.permissions.can_configure`.
+
 ### Cards y widgets
 
 - `.section` es la unidad principal de agrupación.

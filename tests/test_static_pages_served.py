@@ -178,6 +178,28 @@ def test_incidents_use_search_and_dropdown_filters_without_native_selects(api_te
     assert "divide-y divide-gray-200 dark:divide-gray-800" in text
 
 
+def test_ai_settings_page_uses_the_llm_contract(api_test_client: TestClient) -> None:
+    text = api_test_client.get("/static/ai.html").text
+    for endpoint in ("/settings/llm/test", "/settings/llm"):
+        assert endpoint in text
+    assert "Narrando con ${data.provider} · ${data.model}" in text
+    assert "Sin IA: narrativa y plan por reglas" in text
+    assert "source[key] === 'env'" in text
+    assert "source[key] === 'stored'" in text
+    assert "toggleAiSecret" in text
+    for key in ("llm_temperature", "llm_max_tokens", "llm_timeout"):
+        assert key in text
+    assert "localStorage.getItem('soc.theme')" in text
+
+
+def test_ai_nav_requires_configuration_permission(api_test_client: TestClient) -> None:
+    script = api_test_client.get("/static/sidebar.js").text
+    assert "function addAiNav(d)" in script
+    assert "d.profile.permissions.can_configure === true" in script
+    assert 'link.href = "/static/ai.html"' in script
+    assert "configLink.nextSibling" in script
+
+
 def test_large_responses_are_gzipped_when_the_client_accepts_it(api_test_client: TestClient) -> None:
     resp = api_test_client.get("/static/tailwind.css", headers={"Accept-Encoding": "gzip"})
     assert resp.status_code == 200

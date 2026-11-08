@@ -97,6 +97,7 @@ Alerts, incidents, and pipeline-stage markers have a **30-day TTL** (`core/const
 - `api/main.py`: app factory, production lifespan, central authentication/write-role middleware, auth routes, health, generic config, and approve/reject.
 - `api/incidents.py`: incident queue/detail API; list responses remain bare arrays and use `X-Total-Count` / `X-Has-More` for pagination metadata.
 - `api/dashboard.py`: live KPI and chart aggregations from Redis and audit rows.
+- `api/settings.py` and `core/llm_settings.py`: runtime authentication settings plus the provider-aware narrator-LLM configuration, redacted secrets, live probes, and stored-over-environment precedence used by `api/static/ai.html`.
 - `api/marketplace.py`: plugin listing, enable/disable, redacted configuration, and optional generic connection-probe hook.
 - `api/guardrails.py`: guardrail CRUD and the production-only default privileged-account block seed.
 - `api/mitre.py`: coverage from enabled plugin manifests and the static MITRE matrix.

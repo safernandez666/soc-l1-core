@@ -226,6 +226,26 @@
     },
   };
 
+  function addAiNav(d) {
+    var canConfigure = d && d.profile && d.profile.permissions && d.profile.permissions.can_configure === true;
+    if (!canConfigure) return;
+    var configLink = document.querySelector('.side-nav a[href="/static/config.html"]');
+    if (!configLink || document.querySelector('.side-nav a[href="/static/ai.html"]')) return;
+    var link = document.createElement("a");
+    link.href = "/static/ai.html";
+    link.textContent = "Análisis con IA";
+    if (window.location.pathname === "/static/ai.html") {
+      var current = document.querySelector('.side-nav a.active');
+      if (current) {
+        current.classList.remove("active");
+        current.removeAttribute("aria-current");
+      }
+      link.className = "active";
+      link.setAttribute("aria-current", "page");
+    }
+    configLink.parentNode.insertBefore(link, configLink.nextSibling);
+  }
+
   function marcarPerfil() {
     fetch("/auth/me", { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -234,6 +254,7 @@
         var rol = u && u.role;
         if (!rol) return;
         window.SOC_ROLE = rol;
+        addAiNav(d);
         if (rol === "readonly") document.documentElement.classList.add("role-readonly");
 
         var slot = document.querySelector(".topbar-user");
