@@ -36,7 +36,14 @@ from api.mitre import _load_matrix, compute_mitre_coverage
 from api.plugin_state import is_plugin_enabled
 from core import llm_settings
 from core.constants import TTL_INCIDENT
-from core.mitre_ids import is_known_technique, normalize_technique_ids, parent_technique
+from core.mitre_ids import (
+    AI_TAG_CACHE_KEY,
+    AI_TAG_CACHE_TTL,
+    incident_fingerprint,
+    is_known_technique,
+    normalize_technique_ids,
+    parent_technique,
+)
 
 router = APIRouter()
 logger = structlog.get_logger()
@@ -366,7 +373,16 @@ def _remaining_ttl(incident: dict) -> int:
 
 
 @router.post("/mitre/backfill")
-async def mitre_backfill(request: Request, days: int = 30, limit: int = 50, dry_run: bool = False) -> dict:
+async def mitre_backfill(
+    request: Request, days: int = 30, limit: int = 50, dry_run: bool = False, force: bool = False
+) -> dict:
+    """Tag the untagged incidents of the window, *limit* at a time.
+
+    Identical events (same fingerprint: category + title + description with
+    numbers masked) are asked about ONCE and share the answer, which is also
+    cached for the narrator. ``force`` re-evaluates incidents the model
+    already answered with "no evidence" (one call per distinct event).
+    """
     days = max(1, min(days, MAX_DAYS))
     limit = max(1, min(limit, BACKFILL_MAX_LIMIT))
     redis_client = request.app.state.redis_client
@@ -383,42 +399,73 @@ async def mitre_backfill(request: Request, days: int = 30, limit: int = 50, dry_
             continue
         if normalize_technique_ids(incident.get("mitre_techniques")):
             continue
-        if incident.get("mitre_techniques_source") == "ai":
+        if incident.get("mitre_techniques_source") == "ai" and not force:
             continue   # already asked: the model found nothing; do not pay twice
         pending.append((created_at, incident))
     pending.sort(key=lambda pair: pair[0], reverse=True)
     batch = [incident for _, incident in pending[:limit]]
 
+    # One question per distinct event, not per incident.
+    groups: dict[str, list[dict]] = {}
+    for incident in batch:
+        groups.setdefault(incident_fingerprint(incident), []).append(incident)
+
     client = llm_settings.build_client(cfg)
     semaphore = asyncio.Semaphore(BACKFILL_CONCURRENCY)
     results: list[dict] = []
+    llm_calls = 0
+    cache_hits = 0
 
-    async def process(incident: dict) -> None:
+    async def answer_for(fingerprint: str, sample: dict) -> list[str]:
+        nonlocal llm_calls, cache_hits
+        key = AI_TAG_CACHE_KEY.format(fingerprint=fingerprint)
+        if not force:
+            cached = await redis_client.get_json(key)
+            if isinstance(cached, dict) and "techniques" in cached:
+                cache_hits += 1
+                return normalize_technique_ids(cached.get("techniques"))
         async with semaphore:
-            try:
-                techniques = await tag_incident(client, incident)
-            except Exception as exc:  # noqa: BLE001 - report, keep going
-                results.append({"id": incident["id"], "status": "failed", "detail": f"{type(exc).__name__}: {exc}"})
-                return
-        status = "tagged" if techniques else "left_untagged"
+            llm_calls += 1
+            techniques = await tag_incident(client, sample)
         if not dry_run:
-            # Written back with the 'ai' provenance even when empty, so the
-            # next batch does not ask about the same incident again.
-            incident["mitre_techniques"] = techniques
-            incident["mitre_techniques_source"] = "ai"
-            await redis_client.set_json(f"incident:{incident['id']}", incident, ttl=_remaining_ttl(incident))
-        results.append({"id": incident["id"], "status": status, "techniques": techniques})
+            await redis_client.set_json(
+                key, {"techniques": techniques, "model": state["model"], "at": datetime.now(UTC).isoformat(), "by": "backfill"},
+                ttl=AI_TAG_CACHE_TTL,
+            )
+        return techniques
 
-    await asyncio.gather(*(process(incident) for incident in batch))
+    async def process_group(fingerprint: str, members: list[dict]) -> None:
+        try:
+            techniques = await answer_for(fingerprint, members[0])
+        except Exception as exc:  # noqa: BLE001 - report, keep going
+            for incident in members:
+                results.append({"id": incident["id"], "status": "failed", "detail": f"{type(exc).__name__}: {exc}"})
+            return
+        status = "tagged" if techniques else "left_untagged"
+        for incident in members:
+            if not dry_run:
+                # Written back with the 'ai' provenance even when empty, so
+                # the next batch does not ask about the same incident again.
+                incident["mitre_techniques"] = list(techniques)
+                incident["mitre_techniques_source"] = "ai"
+                await redis_client.set_json(f"incident:{incident['id']}", incident, ttl=_remaining_ttl(incident))
+            results.append({"id": incident["id"], "status": status, "techniques": list(techniques)})
+
+    await asyncio.gather(*(process_group(fp, members) for fp, members in groups.items()))
     counts = Counter(r["status"] for r in results)
-    logger.info("mitre_backfill_batch", processed=len(results), dry_run=dry_run, **dict(counts))
+    logger.info("mitre_backfill_batch", processed=len(results), groups=len(groups), llm_calls=llm_calls,
+                cache_hits=cache_hits, dry_run=dry_run, **dict(counts))
     return {
         "days": days,
         "dry_run": dry_run,
+        "force": force,
         "provider": state["provider"],
         "model": state["model"],
         "pending_before": len(pending),
         "processed": len(results),
+        "distinct_events": len(groups),
+        "llm_calls": llm_calls,
+        "cache_hits": cache_hits,
         "tagged": counts.get("tagged", 0),
         "left_untagged": counts.get("left_untagged", 0),
         "failed": counts.get("failed", 0),

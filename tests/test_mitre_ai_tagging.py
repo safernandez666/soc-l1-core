@@ -64,6 +64,31 @@ async def test_an_untagged_incident_gets_valid_ids_from_the_model(
 
 
 @pytest.mark.asyncio
+async def test_twins_of_a_tagged_event_reuse_the_answer_without_re_inferring(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service, monkeypatch
+):
+    prompts = []
+
+    async def fake_generate(self, prompt):
+        prompts.append(prompt)
+        return json.dumps(LLM_REPLY)
+
+    monkeypatch.setattr(LLMClient, "generate", fake_generate)
+    agent = _agent(fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service)
+
+    first = await agent.process(_payload([]))
+    twin = {**_payload([]), "id": "INC-20261107-0101", "description": "Muchos accesos fallidos desde 203.0.113.9"}
+    second = await agent.process(twin)
+
+    assert first["mitre_techniques"] == second["mitre_techniques"] == ["T1110.001"]
+    assert second["mitre_techniques_source"] == "ai"
+    # The second prompt still narrates, but presents the techniques as given instead of asking to infer.
+    assert "Infer them" in prompts[0] and "Infer them" not in prompts[1] and "T1110.001" in prompts[1]
+    cached = [k for k in fake_cache.store if k.startswith("mitre:ai-tag:")]
+    assert len(cached) == 1
+
+
+@pytest.mark.asyncio
 async def test_the_sources_own_mapping_is_never_overwritten(
     fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service, monkeypatch
 ):

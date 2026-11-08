@@ -42,7 +42,7 @@ def test_without_a_model_the_backfill_refuses(api_test_client, fake_cache):
 def test_backfill_tags_in_batches_with_provenance_and_never_twice(api_test_client, fake_cache, fake_config_service, monkeypatch):
     _enable_llm(fake_config_service)
     _seed(fake_cache, "INC-1", [])
-    _seed(fake_cache, "INC-2", [], days_ago=1)
+    _seed(fake_cache, "INC-2", [], days_ago=1, description="Un evento distinto al primero")
     _seed(fake_cache, "INC-3", ["T1485"])                 # already tagged by the source: untouched
     _seed(fake_cache, "INC-OLD", [], days_ago=90)         # outside the window
     answers = {"INC-1": ["T1565.001", "Impact", "T9999"], "INC-2": []}
@@ -86,6 +86,35 @@ def test_dry_run_asks_but_writes_nothing(api_test_client, fake_cache, fake_confi
     assert body["dry_run"] is True and body["tagged"] == 1 and body["remaining"] == 1
     stored = asyncio.run(fake_cache.get_json("incident:INC-1"))
     assert stored["mitre_techniques"] == [] and "mitre_techniques_source" not in stored
+
+
+def test_identical_events_are_asked_once_and_share_the_answer(api_test_client, fake_cache, fake_config_service, monkeypatch):
+    """386 identical rootcheck events got three different answers before:
+    now twins (same wording, different numbers) are one question."""
+    _enable_llm(fake_config_service)
+    for n in range(1, 5):
+        _seed(fake_cache, f"INC-{n}", [], description=f"Alert from host{n}: file /dev/.lxc/proc/x present (pid {1000 + n})")
+    _seed(fake_cache, "INC-9", [], title="Otro evento", description="Algo distinto")
+    calls = []
+
+    async def fake_generate(self, prompt):
+        calls.append(prompt)
+        return json.dumps({"mitre_techniques": ["T1564.001"] if "lxc" in prompt else []})
+
+    monkeypatch.setattr(LLMClient, "generate_strict", fake_generate)
+    body = api_test_client.post("/mitre/backfill?days=30&limit=100").json()
+    assert body["processed"] == 5 and body["distinct_events"] == 2 and body["llm_calls"] == 2
+    assert body["tagged"] == 4 and body["left_untagged"] == 1
+    for n in range(1, 5):
+        assert asyncio.run(fake_cache.get_json(f"incident:INC-{n}"))["mitre_techniques"] == ["T1564.001"]
+
+    # The answer is remembered for the narrator and for later batches...
+    _seed(fake_cache, "INC-5", [], description="Alert from host5: file /dev/.lxc/proc/x present (pid 1005)")
+    again = api_test_client.post("/mitre/backfill?days=30&limit=100").json()
+    assert again["processed"] == 1 and again["llm_calls"] == 0 and again["cache_hits"] == 1 and again["tagged"] == 1
+    # ...and force re-asks once per distinct event, including the "no evidence" ones.
+    forced = api_test_client.post("/mitre/backfill?days=30&limit=100&force=1").json()
+    assert forced["pending_before"] == 1 and forced["llm_calls"] == 1 and forced["results"][0]["id"] == "INC-9"
 
 
 def test_a_failing_call_is_reported_and_stays_pending(api_test_client, fake_cache, fake_config_service, monkeypatch):

@@ -38,6 +38,30 @@ def parent_technique(technique_id: str) -> str:
     return technique_id.split(".", 1)[0]
 
 
+AI_TAG_CACHE_KEY = "mitre:ai-tag:{fingerprint}"
+AI_TAG_CACHE_TTL = 2_592_000   # 30 days, the incident's own lifetime
+
+_DIGITS = re.compile(r"\d+")
+_SPACES = re.compile(r"\s+")
+
+
+def incident_fingerprint(incident: dict) -> str:
+    """The same event, seen N times, gets ONE answer from the model.
+
+    Category + title + description, lower-cased, whitespace collapsed and
+    digit runs masked (timestamps, PIDs, IPs and counters differ between
+    twins; the wording does not). 386 identical rootcheck events in the lab
+    got three different answers before this existed.
+    """
+    import hashlib
+
+    parts = []
+    for key in ("category", "title", "description"):
+        value = str(incident.get(key) or "")[:1500].lower()
+        parts.append(_SPACES.sub(" ", _DIGITS.sub("#", value)).strip())
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:32]
+
+
 def normalize_technique_ids(values: object) -> list[str]:
     """Only the real technique ids, upper-cased, deduplicated, order kept."""
     if not isinstance(values, (list, tuple, set)):

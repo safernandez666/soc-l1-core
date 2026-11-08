@@ -63,7 +63,13 @@ from core.constants import QUEUE_EXECUTION, QUEUE_NARRATION, TTL_INCIDENT
 from core.llm_client import LLMClient
 from core.llm_settings import build_client, config_from_agent_config, describe, merge_config, stored_settings
 from core.message_broker import BrokerClient
-from core.mitre_ids import is_known_technique, normalize_technique_ids
+from core.mitre_ids import (
+    AI_TAG_CACHE_KEY,
+    AI_TAG_CACHE_TTL,
+    incident_fingerprint,
+    is_known_technique,
+    normalize_technique_ids,
+)
 from core.models import (
     DESTRUCTIVE_ACTIONS,
     ActionType,
@@ -201,6 +207,29 @@ class NarratorAgent(BaseAgent):
         state = describe(self._llm_cfg)
         self.logger.info("narrator_llm_reconfigured", mode=state["mode"], provider=state["provider"], model=state["model"])
 
+    async def _cached_ai_tags(self, payload: dict) -> Optional[list[str]]:
+        if payload.get("mitre_techniques"):
+            return None
+        try:
+            cached = await self.cache.get_json(AI_TAG_CACHE_KEY.format(fingerprint=incident_fingerprint(payload)))
+        except Exception as exc:  # noqa: BLE001 - a cache miss, not a failure
+            self.logger.warning("mitre_ai_cache_unavailable", error=str(exc))
+            return None
+        if not isinstance(cached, dict) or "techniques" not in cached:
+            return None
+        return normalize_technique_ids(cached.get("techniques"))
+
+    async def _remember_ai_tags(self, payload: dict, techniques: list[str]) -> None:
+        try:
+            await self.cache.set_json(
+                AI_TAG_CACHE_KEY.format(fingerprint=incident_fingerprint(payload)),
+                {"techniques": techniques, "model": self._llm_cfg.get(f"llm_{self.llm.provider}_model", ""),
+                 "at": datetime.utcnow().isoformat(), "by": "narrator"},
+                ttl=AI_TAG_CACHE_TTL,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("mitre_ai_cache_write_failed", error=str(exc))
+
     # ------------------------------------------------------------------
     # Core process hook
     # ------------------------------------------------------------------
@@ -223,8 +252,18 @@ class NarratorAgent(BaseAgent):
         # 1. Try LLM first when configured (settings saved from the UI apply here)
         await self._refresh_llm()
         if self.llm.is_configured:
+            # Twins of an untagged incident share one MITRE answer: if this
+            # event's fingerprint was already tagged (by this agent or the
+            # backfill), the prompt gets those techniques as given and the
+            # model does not re-infer them -- same event, same answer.
+            cached_tags = await self._cached_ai_tags(payload)
+            prompt_payload = payload if cached_tags is None else {**payload, "mitre_techniques": cached_tags}
             try:
-                narrative, response_plan, inferred_techniques = await self._generate_with_llm(payload)
+                narrative, response_plan, inferred_techniques = await self._generate_with_llm(prompt_payload)
+                if cached_tags is not None:
+                    inferred_techniques = cached_tags
+                elif narrative is not None and not payload.get("mitre_techniques"):
+                    await self._remember_ai_tags(payload, inferred_techniques)
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning("llm_generation_failed", incident_id=incident.id, error=str(exc))
 
