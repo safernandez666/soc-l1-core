@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Ayuda</title>
+<meta name="theme-color" content="#0D0D0D">
+<script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0D0D0D':'#EFF0F3';})()</script>
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<style>
+.help-head{margin-bottom:24px}
+.help-head h1{font-size:24px;line-height:1.25;color:var(--color-soc-text)}
+.help-head p{max-width:80ch;margin:8px 0 0;color:var(--color-gray-500);line-height:1.6}
+.help-layout{display:grid;grid-template-columns:1fr;gap:28px}
+@media (min-width:1000px){.help-layout{grid-template-columns:220px minmax(0,1fr);align-items:start}}
+/* Índice lateral: pegajoso en escritorio, lista simple en móvil. */
+.help-toc{font-size:13px}
+.help-toc .toc-h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--color-gray-400);margin:0 0 10px}
+.help-toc ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.help-toc a{display:block;padding:7px 10px;border-radius:8px;color:var(--color-gray-500);text-decoration:none;border-left:2px solid transparent}
+.help-toc a:hover{background:var(--color-gray-100);color:var(--color-soc-text)}
+[data-theme="dark"] .help-toc a:hover{background:var(--color-gray-800)}
+.help-toc a.active{color:var(--color-soc-link);border-left-color:var(--color-soc-link);background:var(--color-brand-50);font-weight:600}
+@media (min-width:1000px){.help-toc{position:sticky;top:20px}}
+.help-body{min-width:0;max-width:82ch}
+.help-section{padding:22px 24px;border:1px solid var(--color-gray-200);border-radius:14px;background:var(--color-gray-dark);margin-bottom:16px;scroll-margin-top:20px}
+[data-theme="dark"] .help-section{border-color:var(--color-gray-800)}
+.help-section h2{font-size:17px;font-weight:700;color:var(--color-soc-text);margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.help-section h2 .hs-ico{flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:var(--color-brand-50);color:var(--color-soc-link)}
+.help-section h2 .hs-ico svg{width:17px;height:17px}
+.help-section>p,.help-section li{color:var(--color-gray-500);line-height:1.65;font-size:14px}
+.help-section>p{margin:12px 0 0}
+.help-section h3{font-size:13.5px;font-weight:600;color:var(--color-soc-text);margin:18px 0 4px}
+.help-section ul{margin:8px 0 0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.help-section ul li{position:relative;padding-left:18px}
+.help-section ul li::before{content:"";position:absolute;left:3px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--color-brand-400)}
+.help-section a.inline{color:var(--color-soc-link);text-decoration:none;font-weight:600}
+.help-section a.inline:hover{text-decoration:underline}
+.help-section code{font-size:12.5px;padding:1px 6px;border-radius:6px;background:var(--color-gray-100);color:var(--color-soc-text);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+[data-theme="dark"] .help-section code{background:var(--color-gray-800)}
+.help-note{margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--color-warning-200);background:var(--color-warning-50);color:var(--color-warning-700);font-size:13px;line-height:1.55}
+[data-theme="dark"] .help-note{border-color:var(--color-warning-700);background:color-mix(in srgb, var(--color-warning-500) 12%, transparent);color:var(--color-warning-400)}
+.help-cta{display:inline-flex;align-items:center;gap:6px;margin-top:14px;font-size:13px;font-weight:600;color:var(--color-soc-link);text-decoration:none}
+.help-cta:hover{text-decoration:underline}
+.help-cta svg{width:14px;height:14px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin-top:10px;font-size:13.5px}
+.kv dt{color:var(--color-soc-text);font-weight:600}
+.kv dd{margin:0;color:var(--color-gray-500)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div><span class="brand-platform">SOC <b>L1</b></span><span class="brand-version">v0.1.0</span></div>
+  </div>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
+    <a href="/static/config.html">Configuración</a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+  <header class="help-head">
+    <h1>Ayuda</h1>
+    <p>Manual de uso de la plataforma: cómo conectar las fuentes, configurar la respuesta y operar los incidentes del día a día. Todo se hace desde el panel; no hace falta tocar archivos.</p>
+  </header>
+
+  <div class="help-layout">
+    <nav class="help-toc" aria-label="Secciones de la ayuda">
+      <div class="toc-h">En esta página</div>
+      <ol id="tocList">
+        <li><a href="#que-es">Qué es SOC L1</a></li>
+        <li><a href="#primeros-pasos">Primeros pasos</a></li>
+        <li><a href="#configuracion">Configuración</a></li>
+        <li><a href="#uso-diario">Uso diario</a></li>
+        <li><a href="#acciones">Acciones de respuesta</a></li>
+        <li><a href="#perfiles">Perfiles y acceso</a></li>
+        <li><a href="#faq">Preguntas frecuentes</a></li>
+      </ol>
+    </nav>
+
+    <div class="help-body">
+      <section class="help-section" id="que-es">
+        <h2><span class="hs-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 7.2-7 8-4-.8-7-3.6-7-8V6z"/><path d="M9 12l2 2 4-4"/></svg></span>Qué es SOC L1</h2>
+        <p>SOC L1 Core automatiza el trabajo de un analista de nivel 1: recibe las alertas de Wazuh, arma un incidente, lo enriquece, lo analiza con IA, propone un plan de respuesta y ejecuta las acciones aprobadas.</p>
+        <p>El núcleo es un pipeline de cuatro etapas:</p>
+        <ul>
+          <li><strong>Triage</strong> crea el incidente, le pone el score de riesgo y aplica las listas y los ajustes de contexto.</li>
+          <li><strong>Enriquecimiento</strong> resuelve el usuario y la IP con los plugins habilitados (Active Directory, Entra ID, reputación de IPs).</li>
+          <li><strong>Narrador</strong> redacta el análisis con IA, etiqueta las técnicas MITRE ATT&amp;CK y arma el plan; acá se evalúan los guardrails.</li>
+          <li><strong>Ejecutor</strong> aplica las acciones aprobadas (o las simula si está en modo <code>DRY_RUN</code>).</li>
+        </ul>
+      </section>
+
+      <section class="help-section" id="primeros-pasos">
+        <h2><span class="hs-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg></span>Primeros pasos</h2>
+        <p>La plataforma empieza a trabajar cuando le llegan alertas. Para eso se conecta el manager de Wazuh:</p>
+        <ul>
+          <li>En el manager, agregá una integración <code>custom</code> que haga <code>POST</code> del JSON de la alerta a <code>http://&lt;host&gt;:8101/webhook/wazuh</code>.</li>
+          <li>El cuerpo se firma con el header <code>X-Wazuh-Signature</code> (HMAC-SHA256 usando <code>WAZUH_WEBHOOK_SECRET</code>).</li>
+          <li>El bloque <code>&lt;integration&gt;</code> admite un <code>&lt;level&gt;</code> que define desde qué nivel de regla se reenvían las alertas.</li>
+        </ul>
+        <p>Apenas entren las primeras alertas, el <strong>Dashboard</strong> y la cola de <strong>Incidentes</strong> se empiezan a poblar solos.</p>
+        <a class="help-cta" href="/static/marketplace.html">Ir al Marketplace para configurar Wazuh<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>
+      </section>
+
+      <section class="help-section" id="configuracion">
+        <h2><span class="hs-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.81 1.17V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 7.5 19.4l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 5.6 13.4H5.5a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 7.5 7.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 13 5.6V5.5a2 2 0 0 1 4 0v.09A1.65 1.65 0 0 0 19.4 7.5"/></svg></span>Configuración</h2>
+        <p>Todo se configura desde el panel. Cada integración tiene un botón <strong>Probar</strong> antes de guardar, y lo que no habilites simplemente no se usa.</p>
+        <h3>Marketplace</h3>
+        <p>Habilitá y configurá los plugins: Wazuh, Active Directory, Microsoft Entra ID, reputación de IPs, Fortinet, EDR, notificaciones y ticketera Zammad. Por ejemplo, si no hay ticketera, nunca se planifica un ticket.</p>
+        <h3>Autenticación</h3>
+        <p>Elegí cómo entra la gente a la consola: cuenta local, SSO por OpenID Connect (Entra ID, Okta, ADFS) o LDAP contra el controlador de dominio, y mapeá los grupos a perfiles. En modo SSO, el proveedor de identidad maneja contraseña, reset y segundo factor.</p>
+        <h3>Análisis con IA</h3>
+        <p>Cargá la clave del proveedor del modelo (OpenAI o un gateway compatible) que usa el narrador. Sin clave, el narrador trabaja en modo heurístico.</p>
+        <h3>Guardrails</h3>
+        <p>Definí las reglas de protección, las listas de cuentas/IPs y los ajustes de riesgo. Una regla puede <strong>bloquear</strong> una acción, <strong>exigir aprobación</strong> o <strong>escalar la prioridad</strong>.</p>
+      </section>
+
+      <section class="help-section" id="uso-diario">
+        <h2><span class="hs-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg></span>Uso diario</h2>
+        <ul>
+          <li><strong>Dashboard</strong>: estado de la plataforma, indicadores operativos (confianza de la IA, acciones ejecutadas, tiempo a primera acción, tasa de rechazo), antigüedad del backlog, incidentes recientes, actividad por equipo, usuarios e IPs más afectados, cobertura MITRE y origen de los ataques.</li>
+          <li><strong>Quick wins</strong>: mejoras priorizadas según las fuentes que tenés conectadas y los datos de hoy. Se recalcula sola al sumar una fuente o configurar algo.</li>
+          <li><strong>Incidentes</strong>: la cola de trabajo. Cada incidente abre un detalle con el score, la narrativa, el plan y los controles aplicados. Desde ahí podés aprobar o rechazar acciones, y contener o resolver el incidente.</li>
+          <li><strong>Guardrails</strong>: las reglas, las listas de protección (cuentas o IPs/CIDR, estáticas o sincronizadas de un grupo del directorio) y los ajustes de riesgo por contexto.</li>
+          <li><strong>MITRE ATT&amp;CK</strong>: la matriz completa con lo que tu plataforma cubre resaltado, más un asesor que prioriza las brechas.</li>
+        </ul>
+        <a class="help-cta" href="/static/dashboard.html">Abrir el Dashboard<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>
+      </section>
+
+      <section class="help-section" id="acciones">
+        <h2><span class="hs-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 11-13h-8z"/></svg></span>Acciones de respuesta</h2>
+        <p>Según los plugins habilitados, el ejecutor puede:</p>
+        <dl class="kv">
+          <dt><code>block_ip</code></dt><dd>Bloquear una IP (Fortinet o Wazuh).</dd>
+          <dt><code>isolate_host</code></dt><dd>Aislar un equipo (Wazuh active-response o un EDR por API).</dd>
+          <dt><code>disable_user</code></dt><dd>Deshabilitar la cuenta (Active Directory o Entra ID).</dd>
+          <dt><code>reset_password</code></dt><dd>Forzar reautenticación / revocar sesiones.</dd>
+          <dt><code>notify</code></dt><dd>Notificar por el canal configurado.</dd>
+          <dt><code>create_ticket</code></dt><dd>Abrir un ticket (opcional: solo si hay ticketera).</dd>
+        </dl>
+        <div class="help-note"><strong>Dos reglas de seguridad valen siempre:</strong> una acción destructiva nunca se auto-aprueba (requiere un humano), y con <code>DRY_RUN</code> activo (el valor por defecto) las acciones se <strong>simulan</strong>: nada bloquea ni deshabilita hasta cambiarlo.</div>
+      </section>
+
+      <section class="help-section" id="perfiles">
+        <h2><span class="hs-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>Perfiles y acceso</h2>
+        <p>Tres perfiles deciden qué puede hacer cada quien:</p>
+        <ul>
+          <li><strong>Administrador</strong>: opera incidentes y cambia toda la configuración.</li>
+          <li><strong>Analista</strong>: ve todo el panel y aprueba o rechaza acciones; no cambia la configuración.</li>
+          <li><strong>Auditor</strong>: ve todo el panel; no ejecuta acciones ni cambia nada.</li>
+        </ul>
+        <p>La cuenta local funciona siempre como acceso de emergencia, incluso con SSO activo.</p>
+      </section>
+
+      <section class="help-section" id="faq">
+        <h2><span class="hs-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg></span>Preguntas frecuentes</h2>
+        <h3>¿Por qué un incidente queda “en progreso”?</h3>
+        <p>Mientras tiene acciones esperando decisión o el analista no lo cerró. Desde el detalle del incidente lo podés <strong>contener</strong> o <strong>resolver</strong> para sacarlo de la cola activa.</p>
+        <h3>No veo datos en el Dashboard</h3>
+        <p>Los indicadores se calculan sobre los incidentes y las alertas reales: se llenan a medida que Wazuh reporta. Si está todo en cero, revisá que el webhook esté conectado.</p>
+        <h3>¿Qué pasa si no tengo clave de IA?</h3>
+        <p>El narrador funciona igual en modo heurístico; al cargar la clave, pasa a redactar y clasificar con el modelo.</p>
+        <h3>¿Se puede resetear contraseña o 2FA desde el SOC?</h3>
+        <p>No: eso lo maneja el proveedor de identidad (IdP) que vincules en Autenticación. La plataforma puede, como acción, forzar reautenticación revocando sesiones.</p>
+      </section>
+    </div>
+  </div>
+</div>
+</div>
+</div>
+
+<script src="/static/sidebar.js"></script>
+<script>
+// Resalta en el índice la sección visible al hacer scroll.
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('#tocList a'));
+  var sections = links.map(function(a){ return document.getElementById(a.getAttribute('href').slice(1)); }).filter(Boolean);
+  if(!('IntersectionObserver' in window) || !sections.length) return;
+  function setActive(id){
+    links.forEach(function(a){
+      var on = a.getAttribute('href') === '#' + id;
+      a.classList.toggle('active', on);
+      if(on) a.setAttribute('aria-current','true'); else a.removeAttribute('aria-current');
+    });
+  }
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){ if(e.isIntersecting) setActive(e.target.id); });
+  }, {rootMargin:'0px 0px -70% 0px', threshold:0});
+  sections.forEach(function(s){ io.observe(s); });
+  setActive(sections[0].id);
+})();
+</script>
+</body>
+</html>

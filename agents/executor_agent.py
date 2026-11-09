@@ -455,6 +455,7 @@ class ExecutorAgent(BaseAgent):
                 priority=context.get("priority"),
                 risk_score=context.get("risk_score"),
                 sam_account_name=params.get("sam_account_name"),
+                ip_target=params.get("ip"),
                 effects=(EFFECT_BLOCK,),
             )
         except Exception as exc:  # noqa: BLE001 -- fail CLOSED, see above

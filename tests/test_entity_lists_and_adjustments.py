@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from agents.guardrails import rule_matches
 from agents.triage_scorer import RiskScorer
 from api.plugin_state import LISTS_KEY, RISK_ADJUSTMENTS_KEY
 from core import entity_lists as el
@@ -108,6 +109,34 @@ def test_scorer_applies_adjustment_and_clamps_at_zero():
     # Without the actor, no adjustment.
     score2, _ = scorer.score_breakdown(_alert(user="otro"), category="vpn", adjustments=[rule], lists_by_id=lists)
     assert score2 == 76
+
+
+# --------------------------------------------------------------------------- #
+# Guardrail protection filters (account_lists / ip_lists)
+# --------------------------------------------------------------------------- #
+_PROT_LISTS = {
+    "admins": {"id": "admins", "name": "Admins", "kind": "accounts", "entries": ["Administrator", "svc_backup"]},
+    "crown": {"id": "crown", "name": "Joyas", "kind": "ips", "entries": ["10.0.0.0/8", "203.0.113.5"]},
+}
+
+
+def test_account_list_filter_protects_only_listed_accounts():
+    rule = {"enabled": True, "effect": "block", "action_types": ["disable_user"], "account_lists": ["admins"]}
+    # A member of the protected list -> the rule matches (the action is vetoed).
+    assert rule_matches(rule, action_type="disable_user", sam_account_name="LAB\\administrator", lists_by_id=_PROT_LISTS)
+    # A non-member, or an action with no account at all -> no match.
+    assert not rule_matches(rule, action_type="disable_user", sam_account_name="intruso", lists_by_id=_PROT_LISTS)
+    assert not rule_matches(rule, action_type="disable_user", sam_account_name=None, lists_by_id=_PROT_LISTS)
+    # A referenced list that no longer exists never matches (not fail-open).
+    assert not rule_matches(rule, action_type="disable_user", sam_account_name="administrator", lists_by_id={})
+
+
+def test_ip_list_filter_protects_exact_and_cidr():
+    rule = {"enabled": True, "effect": "block", "action_types": ["block_ip"], "ip_lists": ["crown"]}
+    assert rule_matches(rule, action_type="block_ip", ip_target="10.20.30.40", lists_by_id=_PROT_LISTS)  # inside /8
+    assert rule_matches(rule, action_type="block_ip", ip_target="203.0.113.5", lists_by_id=_PROT_LISTS)  # exact
+    assert not rule_matches(rule, action_type="block_ip", ip_target="8.8.8.8", lists_by_id=_PROT_LISTS)
+    assert not rule_matches(rule, action_type="block_ip", ip_target=None, lists_by_id=_PROT_LISTS)
 
 
 # --------------------------------------------------------------------------- #

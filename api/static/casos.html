@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Casos</title>
+<meta name="theme-color" content="#0D0D0D">
+<script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0D0D0D':'#EFF0F3';})()</script>
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<style>
+.cs-head{margin-bottom:18px}
+.cs-head h1{font-size:24px;line-height:1.25;color:var(--color-soc-text)}
+.cs-head p{max-width:80ch;margin:8px 0 0;color:var(--color-gray-500);line-height:1.55}
+.cs-win{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;font-size:13px;color:var(--color-gray-500)}
+.cs-win input{width:72px;padding:6px 8px;border:1px solid var(--color-gray-200);background:var(--color-gray-950);color:var(--color-gray-300);border-radius:8px;font-size:13px}
+[data-theme="dark"] .cs-win input{border-color:var(--color-gray-700)}
+/* Filtro de período (igual que el del dashboard). */
+.cs-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.cs-filter .period-label{font-size:12px;color:var(--color-gray-400)}
+.period-switch{display:inline-flex;border:1px solid var(--color-gray-200);border-radius:8px;overflow:hidden}
+[data-theme="dark"] .period-switch,[data-theme="dark"] .period-btn{border-color:var(--color-gray-700)}
+.period-btn{min-height:36px;padding:7px 14px;border:0;border-right:1px solid var(--color-gray-200);background:transparent;color:var(--color-gray-300);font-size:12px;font-weight:600;cursor:pointer}
+.period-btn:last-child{border-right:0}
+.period-btn.active{background:var(--color-brand-400);color:var(--color-soc-on-accent)}
+.period-btn:focus-visible{outline-color:var(--color-soc-focus)}
+/* Resumen tipo "Estado de la plataforma" del dashboard. */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+@media (max-width:1200px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:620px){.kpi-grid{grid-template-columns:1fr}}
+.kpi-card{display:block;min-width:0;padding:16px;border-radius:12px;background:var(--color-gray-50)}
+[data-theme="dark"] .kpi-card{background:var(--color-gray-dark)}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.kpi-label{font-size:12px;color:var(--color-gray-400);font-weight:600}
+.kpi-icon{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:var(--color-brand-50);color:var(--color-soc-link)}
+.kpi-icon svg{width:17px;height:17px}
+.kpi-value{display:block;margin-top:12px;font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.03em;color:var(--color-soc-text);font-variant-numeric:tabular-nums}
+.kpi-sub{display:block;margin-top:8px;font-size:12px;line-height:1.45;color:var(--color-gray-400)}
+.cs-layout{display:grid;grid-template-columns:1fr;gap:18px}
+@media (min-width:1000px){.cs-layout{grid-template-columns:minmax(320px,420px) minmax(0,1fr);align-items:start}}
+.cs-list{display:flex;flex-direction:column;gap:10px}
+.cs-card{text-align:left;width:100%;padding:14px 16px;border:1px solid var(--color-gray-200);border-radius:12px;background:var(--color-gray-dark);cursor:pointer;transition:border-color .12s}
+[data-theme="dark"] .cs-card{border-color:var(--color-gray-800)}
+.cs-card:hover{border-color:var(--color-soc-link)}
+.cs-card.active{border-color:var(--color-soc-link);box-shadow:0 0 0 1px var(--color-soc-link)}
+.cs-card-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cs-id{font-size:13px;font-weight:700;color:var(--color-soc-text);font-variant-numeric:tabular-nums}
+.cs-badge{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.03em}
+.cs-badge.open{background:var(--color-brand-50);color:var(--color-soc-link)}
+.cs-badge.closed{background:var(--color-gray-100);color:var(--color-gray-500)}
+[data-theme="dark"] .cs-badge.closed{background:var(--color-gray-800)}
+.cs-meta{margin-top:6px;font-size:12px;color:var(--color-gray-500)}
+.cs-ents{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.cs-ent{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .cs-ent{background:var(--color-gray-800);color:var(--color-gray-300)}
+.cs-ent b{color:var(--color-soc-link);font-weight:700}
+.cs-detail{padding:20px 22px;border:1px solid var(--color-gray-200);border-radius:14px;background:var(--color-gray-dark);min-height:200px}
+[data-theme="dark"] .cs-detail{border-color:var(--color-gray-800)}
+.cs-detail h2{font-size:18px;color:var(--color-soc-text);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cs-sec-h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--color-gray-400);margin:18px 0 8px}
+.cs-inc-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--color-gray-200);border-radius:10px;margin-bottom:8px;text-decoration:none}
+[data-theme="dark"] .cs-inc-row{border-color:var(--color-gray-800)}
+.cs-inc-row:hover{border-color:var(--color-soc-link)}
+.cs-inc-id{font-size:13px;font-weight:600;color:var(--color-soc-text)}
+.cs-inc-title{flex:1;min-width:120px;font-size:12.5px;color:var(--color-gray-500)}
+.cs-empty{padding:28px;text-align:center;color:var(--color-gray-500);border:1px dashed var(--color-gray-200);border-radius:14px}
+[data-theme="dark"] .cs-empty{border-color:var(--color-gray-800)}
+.cs-placeholder{color:var(--color-gray-500);font-size:14px}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div><span class="brand-platform">SOC <b>L1</b></span><span class="brand-version">v0.1.0</span></div>
+  </div>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
+    <a href="/static/config.html">Configuración</a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+  <header class="cs-head">
+    <h1>Casos</h1>
+    <p>Incidentes relacionados, agrupados en un solo caso cuando comparten una IP o un usuario dentro de la ventana. Así la avalancha de incidentes se convierte en pocas cosas que un analista realmente trabaja.</p>
+    <div class="cs-filter" role="group" aria-label="Filtrar por período">
+      <span class="period-label">Mostrar:</span>
+      <div class="period-switch">
+        <button type="button" class="period-btn" data-period="day" onclick="setPeriod('day')">Día</button>
+        <button type="button" class="period-btn" data-period="week" onclick="setPeriod('week')">Semana</button>
+        <button type="button" class="period-btn" data-period="month" onclick="setPeriod('month')">Mes</button>
+        <button type="button" class="period-btn" data-period="all" onclick="setPeriod('all')">Todo</button>
+      </div>
+    </div>
+    <div class="cs-win">
+      <span>Ventana de correlación:</span>
+      <input type="number" id="csWindow" min="1" max="720" aria-label="Ventana en horas">
+      <span>horas</span>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="saveWindow()">Guardar</button>
+      <span id="csWinMsg"></span>
+    </div>
+  </header>
+  <div id="csSummary" class="kpi-grid"></div>
+  <div class="cs-layout">
+    <div>
+      <div id="csList" class="cs-list"><div class="loading">Cargando casos…</div></div>
+    </div>
+    <div class="cs-detail" id="csDetail"><div class="cs-placeholder">Elegí un caso de la lista para ver sus incidentes y entidades.</div></div>
+  </div>
+</div>
+</div>
+</div>
+
+<script src="/static/sidebar.js"></script>
+<script>
+const CS_ENT_LABEL = { ip: 'IP', user: 'Usuario', host: 'Host' };
+const PERIOD_DAYS = { day: 1, week: 7, month: 30, all: Infinity };
+let _activeCase = null;
+let _allCases = [];
+let _period = (function(){ try{ return localStorage.getItem('soc.casesPeriod') || 'month'; }catch(e){ return 'month'; } })();
+
+function entChip(e){ return `<span class="cs-ent"><b>${escapeHtml(CS_ENT_LABEL[e.type]||e.type)}</b> ${escapeHtml(e.display||e.value)}</span>`; }
+function caseBadge(s){ const cls = s==='closed'?'closed':'open'; return `<span class="cs-badge ${cls}">${s==='closed'?'Cerrado':'Abierto'}</span>`; }
+
+function inPeriod(iso){
+  const days = PERIOD_DAYS[_period];
+  if(days === Infinity) return true;
+  const t = new Date(iso).getTime();
+  if(Number.isNaN(t)) return true;
+  return (Date.now() - t) <= days*86400000;
+}
+
+function setPeriod(p){
+  _period = p;
+  try{ localStorage.setItem('soc.casesPeriod', p); }catch(e){}
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.toggle('active', b.dataset.period===p));
+  renderList();
+}
+
+const CS_KPI_ICON = {
+  open: '<path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>',
+  crit: '<path d="M10.3 3.6 1.8 18A1.5 1.5 0 0 0 3.1 20.3h17.8A1.5 1.5 0 0 0 22.2 18L13.7 3.6a1.5 1.5 0 0 0-2.6 0z"/><path d="M12 9v4M12 17h.01"/>',
+  inc: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/>',
+  closed: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
+};
+function kpiCard(icon, label, value, sub){
+  return `<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">${escapeHtml(label)}</span><span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CS_KPI_ICON[icon]}</svg></span></div><span class="kpi-value">${escapeHtml(value)}</span><span class="kpi-sub">${escapeHtml(sub)}</span></div>`;
+}
+function renderSummary(cases){
+  const open = cases.filter(c => c.status !== 'closed');
+  const crit = open.filter(c => c.priority === 'critical').length;
+  const incidents = cases.reduce((s, c) => s + (c.incident_count || 0), 0);
+  const closed = cases.filter(c => c.status === 'closed').length;
+  document.getElementById('csSummary').innerHTML =
+    kpiCard('open', 'Casos abiertos', String(open.length), `de ${cases.length} en el período`) +
+    kpiCard('crit', 'Críticos abiertos', String(crit), 'prioridad crítica sin cerrar') +
+    kpiCard('inc', 'Incidentes agrupados', String(incidents), 'correlacionados en estos casos') +
+    kpiCard('closed', 'Cerrados', String(closed), 'ya resueltos en el período');
+}
+
+function renderList(){
+  const wrap = document.getElementById('csList');
+  const cases = _allCases.filter(c => inPeriod(c.updated_at));
+  renderSummary(cases);
+  if(!_allCases.length){ wrap.innerHTML = '<div class="cs-empty">Todavía no hay casos. Se arman solos cuando dos incidentes comparten una IP o un usuario.</div>'; return; }
+  if(!cases.length){ wrap.innerHTML = '<div class="cs-empty">No hay casos en este período. Probá con "Todo".</div>'; return; }
+  wrap.innerHTML = cases.map(c => `
+    <button type="button" class="cs-card" data-id="${escapeHtml(c.id)}" onclick="selectCase('${escapeHtml(c.id)}')">
+      <div class="cs-card-top">
+        <span class="cs-id">${escapeHtml(c.id)}</span>
+        ${caseBadge(c.status)} ${prioTag(c.priority)}
+      </div>
+      <div class="cs-meta">${c.incident_count} incidente${c.incident_count===1?'':'s'} · actualizado ${relativeTime(c.updated_at)}</div>
+      <div class="cs-ents">${(c.entities||[]).slice(0,6).map(entChip).join('')}</div>
+    </button>`).join('');
+  if(_activeCase) markActive(_activeCase);
+}
+
+async function loadCases(){
+  const wrap = document.getElementById('csList');
+  try{
+    const r = await fetch('/cases', {cache:'no-store'});
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    _allCases = Array.isArray(data) ? data : [];
+    document.querySelectorAll('.period-btn').forEach(b => b.classList.toggle('active', b.dataset.period===_period));
+    renderList();
+  }catch(e){
+    wrap.innerHTML = `<div class="error">No se pudieron cargar los casos: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function markActive(id){
+  document.querySelectorAll('.cs-card').forEach(c => c.classList.toggle('active', c.dataset.id===id));
+}
+
+async function selectCase(id){
+  _activeCase = id;
+  markActive(id);
+  const d = document.getElementById('csDetail');
+  d.innerHTML = '<div class="loading">Cargando caso…</div>';
+  try{
+    const r = await fetch(`/cases/${encodeURIComponent(id)}`, {cache:'no-store'});
+    const c = await r.json();
+    if(!r.ok) throw new Error(c.detail || `HTTP ${r.status}`);
+    const incs = (c.incidents||[]).map(i => `
+      <a class="cs-inc-row" href="/static/incidents.html?id=${encodeURIComponent(i.id)}">
+        <span class="cs-inc-id">${escapeHtml(i.id)}</span>
+        ${prioTag(i.priority)} ${statusTag(i.status)}
+        <span class="cs-inc-title">${escapeHtml(i.title || '')}</span>
+        <span class="cs-inc-title" style="flex:0 0 auto;text-align:right">${relativeTime(i.created_at)}</span>
+      </a>`).join('') || '<div class="cs-placeholder">Sin incidentes.</div>';
+    d.innerHTML = `
+      <h2>${escapeHtml(c.id)} ${caseBadge(c.status)} ${prioTag(c.priority)}
+        <span style="margin-left:auto;display:flex;gap:8px">
+          ${c.status !== 'closed' ? `<button type="button" class="btn btn-success btn-sm" onclick="closeCase('${escapeHtml(c.id)}')">Cerrar caso</button>` : ''}
+          <a class="btn btn-secondary btn-sm" href="/static/reporte.html?case=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">Reporte</a>
+        </span>
+      </h2>
+      <div id="csDetailMsg"></div>
+      <div class="cs-sec-h">Entidades compartidas</div>
+      <div class="cs-ents">${(c.entities||[]).map(entChip).join('') || '<span class="cs-placeholder">—</span>'}</div>
+      <div class="cs-sec-h">Incidentes del caso (${(c.incidents||[]).length})</div>
+      ${incs}`;
+  }catch(e){
+    d.innerHTML = `<div class="error">No se pudo cargar el caso: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function closeCase(id){
+  if(!confirm(`¿Cerrar el caso ${id}? Se resolverán todos sus incidentes abiertos.`)) return;
+  try{
+    const r = await fetch(`/cases/${encodeURIComponent(id)}/close`, {method:'POST'});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+    await loadCases();
+    await selectCase(id);
+    const msg = document.getElementById('csDetailMsg');
+    if(msg){ msg.innerHTML = `<div class="success" style="margin:8px 0">Caso cerrado · ${d.incidents_resolved||0} incidente(s) resuelto(s).</div>`; }
+  }catch(e){
+    const msg = document.getElementById('csDetailMsg');
+    if(msg){ msg.innerHTML = `<div class="error" style="margin:8px 0">No se pudo cerrar el caso: ${escapeHtml(e.message)}</div>`; }
+  }
+}
+
+async function loadWindow(){
+  try{
+    const r = await fetch('/correlation-settings');
+    const d = await r.json();
+    document.getElementById('csWindow').value = d.window_hours;
+  }catch(e){ /* el panel funciona igual */ }
+}
+
+async function saveWindow(){
+  const msg = document.getElementById('csWinMsg');
+  const hours = parseInt(document.getElementById('csWindow').value, 10);
+  try{
+    const r = await fetch('/correlation-settings', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({window_hours: hours})});
+    const d = await r.json().catch(()=>({}));
+    if(r.ok){ msg.textContent = '✓ Guardado'; msg.style.color = 'var(--color-success-500)'; }
+    else { msg.textContent = d.detail || `Error (HTTP ${r.status})`; msg.style.color = 'var(--color-error-500)'; }
+  }catch(e){ msg.textContent = 'Error de conexión'; msg.style.color = 'var(--color-error-500)'; }
+  setTimeout(()=>{ msg.textContent=''; }, 4000);
+}
+
+loadWindow();
+loadCases();
+// Si venís con ?id=CASE-... se abre directo.
+(function(){ const p = new URLSearchParams(location.search).get('id'); if(p) selectCase(p); })();
+</script>
+</body>
+</html>

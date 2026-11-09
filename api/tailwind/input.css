@@ -57,6 +57,29 @@
     U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* Outfit vendorizada localmente (la misma tipografía de los ejemplos de
+ * TailAdmin). Dos subsets como Inter; variable 100-900 en un archivo. */
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/assets/fonts/outfit-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/assets/fonts/outfit-latinext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* El variant dark de TW se engancha al atributo (no a la clase .dark). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -65,30 +88,36 @@
 
 /* ---- Tokens de diseño ------------------------------------------------- */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Outfit", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
 
-  /* Happy Hues 9: grises neutros, naranja para acciones y magenta para
-   * acentos. El magenta de enlaces se oscurece para mantener contraste AA. */
+  /* Happy Hues 6: violeta (#6246ea) para acciones y enlaces, con texto
+   * blanco encima; headline/stroke #2b2c34, fondo #fffffe. Los colores
+   * semánticos (success/warning/error) se mantienen con su significado. */
   --color-soc-bg: #eff0f3;
   --color-soc-panel: #fffffe;
-  --color-soc-accent: #ff8e3c;
-  --color-soc-text: #2a2a2a;
+  --color-soc-accent: #6246ea;
+  --color-soc-text: #2b2c34;
   --color-soc-muted: #5f6366;
-  --color-soc-link: #c92b60;
-  --color-soc-focus: #0d0d0d;
-  --color-soc-on-accent: #0d0d0d;
+  --color-soc-link: #6246ea;
+  --color-soc-focus: #6246ea;
+  --color-soc-on-accent: #fffffe;
   --color-white: #fffffe;
+  /* Secundario (lavanda) y terciario (coral) de Happy Hues 6. El lavanda
+   * viste los botones secundarios; el coral es el acento "amenaza". */
+  --color-soc-secondary: #d1d1e9;
+  --color-soc-secondary-text: #2b2c34;
+  --color-soc-tertiary: #e45858;
 
-  --color-brand-25:  #ff8e3c0f; --color-brand-50:  #ff8e3c1a; --color-brand-100: #ff8e3c29;
-  --color-brand-200: #ff8e3c47; --color-brand-300: #ffb56f;   --color-brand-400: #ff8e3c;
-  --color-brand-500: #ff8e3c;   --color-brand-600: #d9376e;   --color-brand-700: #c92b60;
-  --color-brand-800: #a12350;   --color-brand-900: #751a3b;   --color-brand-950: #0d0d0d;
+  --color-brand-25:  #6246ea0f; --color-brand-50:  #6246ea1a; --color-brand-100: #6246ea29;
+  --color-brand-200: #6246ea47; --color-brand-300: #8b73ff;   --color-brand-400: #6246ea;
+  --color-brand-500: #6246ea;   --color-brand-600: #4f38c9;   --color-brand-700: #3f2ca8;
+  --color-brand-800: #32238a;   --color-brand-900: #241a63;   --color-brand-950: #0d0d0d;
 
-  --color-gray-25:  #0d0d0d05; --color-gray-50:  #ff8e3c0d; --color-gray-100: #ff8e3c1a;
-  --color-gray-200: #2a2a2a40; --color-gray-300: #2a2a2a;   --color-gray-400: #5f6366;
-  --color-gray-500: #5f6366;   --color-gray-600: #2a2a2a;   --color-gray-700: #2a2a2a;
-  --color-gray-800: #2a2a2a;   --color-gray-900: #0d0d0d;   --color-gray-950: #eff0f3;
+  --color-gray-25:  #0d0d0d05; --color-gray-50:  #6246ea0d; --color-gray-100: #6246ea1a;
+  --color-gray-200: #2b2c3440; --color-gray-300: #2b2c34;   --color-gray-400: #5f6366;
+  --color-gray-500: #5f6366;   --color-gray-600: #2b2c34;   --color-gray-700: #2b2c34;
+  --color-gray-800: #2b2c34;   --color-gray-900: #0d0d0d;   --color-gray-950: #eff0f3;
   --color-gray-dark: #fffffe;
 
   --color-success-25:  #2ec4b60d; --color-success-50:  #2ec4b61a; --color-success-100: #2ec4b629;
@@ -111,7 +140,7 @@
   --shadow-theme-sm: 0px 1px 3px 0px rgba(13,13,13,0.10), 0px 1px 2px 0px rgba(13,13,13,0.06);
   --shadow-theme-md: 0px 4px 8px -2px rgba(13,13,13,0.12), 0px 2px 4px -2px rgba(13,13,13,0.08);
   --shadow-theme-lg: 0px 12px 16px -4px rgba(13,13,13,0.14), 0px 4px 6px -2px rgba(13,13,13,0.08);
-  --shadow-focus-ring: 0px 0px 0px 3px #0d0d0d;
+  --shadow-focus-ring: 0px 0px 0px 3px #6246ea;
 }
 
 :root { color-scheme: light; }
@@ -121,9 +150,12 @@
   --color-soc-panel: #2a2a2a;
   --color-soc-text: #fffffe;
   --color-soc-muted: #c7c9cb;
-  --color-soc-link: #ff8e3c;
-  --color-soc-focus: #ff8e3c;
+  --color-soc-link: #8b73ff;
+  --color-soc-focus: #8b73ff;
   --color-white: #fffffe;
+  --color-soc-secondary: #302c4d;
+  --color-soc-secondary-text: #d8d9db;
+  --color-soc-tertiary: #f17a7a;
   --color-gray-25: #fffffe08; --color-gray-50: #fffffe0d; --color-gray-100: #fffffe14;
   --color-gray-200: #fffffe1f; --color-gray-300: #d8d9db; --color-gray-400: #c7c9cb;
   --color-gray-500: #c7c9cb; --color-gray-600: #fffffe; --color-gray-700: #fffffe33;
@@ -136,7 +168,7 @@
   --shadow-theme-sm: 0px 1px 3px 0px rgba(0,0,0,0.35), 0px 1px 2px 0px rgba(0,0,0,0.25);
   --shadow-theme-md: 0px 4px 8px -2px rgba(0,0,0,0.4), 0px 2px 4px -2px rgba(0,0,0,0.3);
   --shadow-theme-lg: 0px 12px 16px -4px rgba(0,0,0,0.45), 0px 4px 6px -2px rgba(0,0,0,0.3);
-  --shadow-focus-ring: 0px 0px 0px 3px #ff8e3c;
+  --shadow-focus-ring: 0px 0px 0px 3px #8b73ff;
 }
 
 /* ---- Base -------------------------------------------------------------- */
@@ -302,10 +334,16 @@
   .btn-danger { @apply bg-error-500/15 text-error-300 border border-error-500/30 hover:bg-error-500/25; }
   [data-theme="dark"] .btn-danger { @apply bg-error-500/15 text-error-300 border-error-500/30 hover:bg-error-500/25; }
   .btn-secondary {
-    @apply bg-white text-gray-700 border border-gray-200 hover:border-brand-700;
+    background: var(--color-soc-secondary);
+    color: var(--color-soc-secondary-text);
+    @apply border-0 hover:brightness-95;
   }
   .btn-secondary:disabled { @apply opacity-60 cursor-progress; }
-  [data-theme="dark"] .btn-secondary { @apply bg-gray-800 text-gray-300 border-gray-700 hover:border-brand-400; }
+  [data-theme="dark"] .btn-secondary {
+    background: var(--color-soc-secondary);
+    color: var(--color-soc-secondary-text);
+    @apply border-0 hover:brightness-110;
+  }
   .btn-success { @apply bg-success-500 text-soc-on-accent hover:bg-success-600; }
   .btn-ghost { @apply bg-gray-50 text-gray-700 hover:text-soc-text; }
   [data-theme="dark"] .btn-ghost { @apply bg-gray-800 text-gray-300 hover:text-soc-text; }

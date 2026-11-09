@@ -75,7 +75,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import Response
 
-from api import dashboard, guardrails, incidents, lists, marketplace, mitre, mitre_advisor, settings
+from api import cases, dashboard, detections, entities, guardrails, incidents, lists, marketplace, mitre, mitre_advisor, quick_wins, reports, settings
 from api.guardrails import ensure_default_guardrails
 from api.plugin_state import is_reserved_config_key
 from api.oidc_presets import apply_preset
@@ -85,6 +85,7 @@ from core.auth import (
     MODE_LDAP,
     MODE_OIDC,
     OAUTH_STATE_COOKIE,
+    OAUTH_NONCE_COOKIE,
     ROLE_ADMIN,
     ROLE_HELP,
     ROLE_LABELS,
@@ -97,7 +98,9 @@ from core.auth import (
     normalize_role,
 )
 from core.cache import RedisClient
+from core.cases import refresh_case_status
 from core.config_service import ConfigService
+from core.entities import record_incident_verdict
 from core.constants import QUEUE_EXECUTION, TTL_INCIDENT
 from core.message_broker import BrokerClient
 from plugins.registry import load_registry
@@ -213,8 +216,13 @@ def create_app(
     app.include_router(marketplace.router)
     app.include_router(mitre.router)
     app.include_router(mitre_advisor.router)
+    app.include_router(quick_wins.router)
     app.include_router(dashboard.router)
     app.include_router(incidents.router)
+    app.include_router(entities.router)
+    app.include_router(cases.router)
+    app.include_router(reports.router)
+    app.include_router(detections.router)
     app.include_router(guardrails.router)
     app.include_router(lists.router)
     app.include_router(settings.router)
@@ -422,17 +430,13 @@ def create_app(
         if _auth().mode != MODE_OIDC:
             return RedirectResponse(url=LOGIN_PAGE, status_code=302)
         state = secrets.token_urlsafe(24)
+        nonce = secrets.token_urlsafe(24)
         resp = RedirectResponse(
-            url=_auth().build_authorize_url(state), status_code=302
+            url=_auth().build_authorize_url(state, nonce), status_code=302
         )
-        resp.set_cookie(
-            OAUTH_STATE_COOKIE,
-            state,
-            max_age=600,
-            httponly=True,
-            samesite="lax",
-            secure=_auth().cookie_secure,
-        )
+        cookie_kw = dict(max_age=600, httponly=True, samesite="lax", secure=_auth().cookie_secure)
+        resp.set_cookie(OAUTH_STATE_COOKIE, state, **cookie_kw)
+        resp.set_cookie(OAUTH_NONCE_COOKIE, nonce, **cookie_kw)
         return resp
 
     @app.get("/auth/callback")
@@ -453,8 +457,9 @@ def create_app(
         expected = request.cookies.get(OAUTH_STATE_COOKIE)
         if not code or not state or not expected or not secrets.compare_digest(state, expected):
             return RedirectResponse(url=f"{LOGIN_PAGE}?error=state", status_code=302)
+        nonce = request.cookies.get(OAUTH_NONCE_COOKIE)
         try:
-            claims = await _auth().exchange_code(code)
+            claims = await _auth().exchange_code(code, nonce=nonce)
         except Exception as exc:  # noqa: BLE001 - any provider failure is one error to the user
             logger.error("oidc_callback_failed", error=str(exc))
             return RedirectResponse(url=f"{LOGIN_PAGE}?error=auth", status_code=302)
@@ -471,6 +476,7 @@ def create_app(
         resp = RedirectResponse(url=HOME_PAGE, status_code=302)
         _set_session_cookie(resp, _auth().make_session_token(claims, role))
         resp.delete_cookie(OAUTH_STATE_COOKIE)
+        resp.delete_cookie(OAUTH_NONCE_COOKIE)
         logger.info("oidc_login_ok", user=upn, role=role)
         return resp
 
@@ -778,6 +784,88 @@ def create_app(
         logger.info("incident_rejected", incident_id=incident_id, reason=reason, by=user.get("username"))
         return {"status": "rejected", "incident_id": incident_id}
 
+    @app.post("/incidents/{incident_id}/resolve")
+    async def resolve_incident(incident_id: str, request: Request) -> dict:
+        """Move an incident to a terminal handled state -- ``contained`` or
+        ``resolved`` -- so a processed incident stops sitting in
+        ``in_progress`` indefinitely (nothing else advances it: the narrator
+        leaves every incident at ``in_progress`` and only ``/reject`` closed
+        it before this). Unlike ``/reject``, this records that a human judged
+        the response sufficient rather than dismissing the incident. Actions
+        are left exactly as they are; the transition is appended to the
+        ``execution_log`` for the detail timeline."""
+        user = await _authorize_incident_action(request)
+        redis_client = app.state.redis_client
+        incident = await redis_client.get_json(f"incident:{incident_id}")
+        if not incident:
+            raise HTTPException(status_code=404, detail="Incident not found")
+
+        body: dict = {}
+        if request.headers.get("content-type", "").startswith("application/json"):
+            try:
+                body = await request.json() or {}
+            except Exception:  # noqa: BLE001
+                body = {}
+        target = str((body or {}).get("status") or "").strip().lower()
+        if target not in {"contained", "resolved"}:
+            raise HTTPException(
+                status_code=400, detail="status must be 'contained' or 'resolved'"
+            )
+        note = str((body or {}).get("note") or "") if body else ""
+        verdict = str((body or {}).get("verdict") or "").strip().lower()
+        if verdict and verdict not in {"true_positive", "false_positive", "benign"}:
+            raise HTTPException(status_code=400, detail="verdict inválido")
+
+        now = datetime.now(UTC).isoformat()
+        previous = incident.get("status")
+        previous_verdict = incident.get("verdict")
+        incident["status"] = target
+        incident["updated_at"] = now
+        if note:
+            incident["closure_reason"] = note
+        if verdict:
+            incident["verdict"] = verdict
+        incident["execution_log"] = list(incident.get("execution_log") or []) + [{
+            "at": now,
+            "event": "incident_resolved",
+            "by": user.get("username", "operator"),
+            "from_status": previous,
+            "to_status": target,
+            "note": note,
+        }]
+        # ttl=TTL_INCIDENT -- same 30-day lifetime every other writer uses
+        # (see the note in approve_action, finding I4).
+        await redis_client.set_json(f"incident:{incident_id}", incident, ttl=TTL_INCIDENT)
+
+        # Verdict (TP/FP/benign) folds into the incident's entities so a future
+        # incident can show "esta IP se cerró como falso positivo antes". Only
+        # on a change, so re-resolving doesn't double-count. Fail-soft.
+        if verdict and verdict != previous_verdict:
+            try:
+                await record_incident_verdict(redis_client, incident, verdict, previous=previous_verdict)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("verdict_record_failed", incident_id=incident_id, error=str(exc))
+
+        # If this incident belongs to a Case, recompute the case's status: it
+        # auto-closes once all its incidents are terminal. Fail-soft.
+        case = None
+        try:
+            case = await refresh_case_status(redis_client, incident_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("case_status_refresh_failed", incident_id=incident_id, error=str(exc))
+
+        logger.info(
+            "incident_resolved",
+            incident_id=incident_id,
+            from_status=previous,
+            to_status=target,
+            by=user.get("username"),
+        )
+        result = {"status": target, "incident_id": incident_id}
+        if case:
+            result["case"] = {"id": case.get("id"), "status": case.get("status")}
+        return result
+
     return app
 
 
@@ -821,6 +909,26 @@ def _build_production_app() -> FastAPI:
                         stored_keys=sorted(app.state.auth_settings))
         except Exception as exc:  # noqa: BLE001 -- log, keep the env manager
             logger.error("auth_settings_load_failed", error=str(exc))
+        # One-time backfill of the entity store from existing incidents, so the
+        # "contexto histórico" has data from day one at a client. Guarded by a
+        # flag (runs once per deployment) and fail-soft -- a store error here
+        # never blocks the console from coming up.
+        try:
+            from api.incidents_store import fetch_all_incidents
+            from core.entities import backfill_entities
+            seeded = await backfill_entities(
+                app.state.redis_client, await fetch_all_incidents(app.state.redis_client)
+            )
+            if seeded:
+                logger.info("entities_backfilled", incidents=seeded)
+            from core.detections import backfill_detections
+            seeded_det = await backfill_detections(
+                app.state.redis_client, await fetch_all_incidents(app.state.redis_client)
+            )
+            if seeded_det:
+                logger.info("detections_backfilled", incidents=seeded_det)
+        except Exception as exc:  # noqa: BLE001 -- log, don't block startup
+            logger.error("entities_backfill_failed", error=str(exc))
         logger.info("api_startup_complete")
         try:
             yield

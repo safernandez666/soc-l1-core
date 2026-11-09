@@ -68,11 +68,15 @@ class RiskScorer:
         business_hours_end: int = 18,
         scoring_timezone: str = "UTC",
         sensitive_networks: Optional[List[str]] = None,
+        off_hours_bonus: Optional[int] = None,
     ) -> None:
         self.business_hours_start = business_hours_start
         self.business_hours_end = business_hours_end
         self.scoring_timezone = scoring_timezone
         self.sensitive_networks = list(sensitive_networks or [])
+        # Operator-tunable (``core.scoring_settings``); defaults to the class
+        # constant so direct constructions and tests keep the original weight.
+        self.off_hours_bonus = self.BONUS_OFF_HOURS if off_hours_bonus is None else int(off_hours_bonus)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -156,10 +160,10 @@ class RiskScorer:
 
         # Outside-business-hours bonus (evaluated in the local scoring timezone)
         off_hours = self.is_off_hours(alert)
-        if off_hours:
-            score += self.BONUS_OFF_HOURS
+        if off_hours and self.off_hours_bonus:
+            score += self.off_hours_bonus
             terms.append(
-                f"+{self.BONUS_OFF_HOURS} por ocurrir fuera del horario laboral "
+                f"+{self.off_hours_bonus} por ocurrir fuera del horario laboral "
                 f"({self.business_hours_start}:00-{self.business_hours_end}:00 "
                 f"{self.scoring_timezone})"
             )

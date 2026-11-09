@@ -58,3 +58,33 @@ async def test_triage_agent_drops_duplicate_alert(fake_broker, fake_cache):
     duplicate_payload = dict(alert_payload, id="ALERT-3")
     second = await agent.process(duplicate_payload)
     assert second is None
+
+
+@pytest.mark.asyncio
+async def test_triage_dedups_by_agent_when_alert_has_no_source_ip(fake_broker, fake_cache):
+    # Brute-force aggregates (e.g. Windows/SMB) can arrive without an attacker
+    # IP; they must still collapse into one incident via the agent_id fallback.
+    agent = TriageAgent(broker=fake_broker, cache=fake_cache)
+    base = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "agent_id": "DC01", "agent_name": "DC01",
+        "rule_id": "60204", "rule_description": "Multiple logon failures",
+        "rule_level": 10, "source_ip": None,
+    }
+    first = await agent.process(dict(base, id="NO-IP-1"))
+    assert first is not None
+    second = await agent.process(dict(base, id="NO-IP-2"))
+    assert second is None  # deduped on agent_id + rule_id
+
+
+@pytest.mark.asyncio
+async def test_triage_agent_fallback_does_not_collapse_different_agents(fake_broker, fake_cache):
+    agent = TriageAgent(broker=fake_broker, cache=fake_cache)
+    base = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "rule_id": "60204", "rule_description": "Multiple logon failures",
+        "rule_level": 10, "source_ip": None,
+    }
+    a = await agent.process(dict(base, id="A", agent_id="DC01", agent_name="DC01"))
+    b = await agent.process(dict(base, id="B", agent_id="DC02", agent_name="DC02"))
+    assert a is not None and b is not None  # different host -> distinct incidents

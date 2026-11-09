@@ -65,6 +65,131 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
   var THEME_KEY = "soc.theme";
 
+  // Íconos del menú, por página. El colapso deja solo estos íconos (riel),
+  // así que cada enlace de navegación necesita uno.
+  function _svg(paths) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+  }
+  var NAV_ICONS = {
+    "/static/dashboard.html": _svg('<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>'),
+    "/static/incidents.html": _svg('<path d="M10.3 3.6 1.8 18A1.5 1.5 0 0 0 3.1 20.3h17.8A1.5 1.5 0 0 0 22.2 18L13.7 3.6a1.5 1.5 0 0 0-2.6 0z"/><path d="M12 9v4M12 17h.01"/>'),
+    "/static/guardrails.html": _svg('<path d="M12 3l7 3v5c0 4.4-3 7.2-7 8-4-.8-7-3.6-7-8V6z"/><path d="M9 12l2 2 4-4"/>'),
+    "/static/mitre.html": _svg('<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'),
+    "/static/marketplace.html": _svg('<path d="M3 9l1-5h16l1 5"/><path d="M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M9 20v-6h6v6"/>'),
+    "/static/auth.html": _svg('<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+    "/static/config.html": _svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.81 1.17V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 7.5 19.4l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 5.6 13.4H5.5a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 7.5 7.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 13 5.6V5.5a2 2 0 0 1 4 0v.09A1.65 1.65 0 0 0 19.4 7.5l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.4 13H21a2 2 0 0 1 0 4h-.09"/>'),
+    "/static/ai.html": _svg('<path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M19.8 7.5l-2.6 1.5M6.8 15l-2.6 1.5"/><circle cx="12" cy="12" r="3"/>'),
+    "/static/quick-wins.html": _svg('<path d="M13 2 3 14h8l-1 8 11-13h-8z"/>'),
+    "/static/casos.html": _svg('<path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>'),
+    "/static/detecciones.html": _svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>'),
+    "/static/help.html": _svg('<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/>'),
+    _default: _svg('<circle cx="12" cy="12" r="9"/>'),
+  };
+
+  function _navIcon(href) {
+    if (NAV_ICONS[href]) return NAV_ICONS[href];
+    var path = String(href || "").split("#")[0].split("?")[0];
+    return NAV_ICONS[path] || NAV_ICONS._default;
+  }
+
+  // Convierte un enlace de texto en ícono + etiqueta (para que el colapso deje
+  // solo el ícono). Idempotente.
+  function enhanceNavLink(a) {
+    if (!a || a.querySelector(".nav-label")) return;
+    var txt = (a.textContent || "").trim();
+    a.textContent = "";
+    var ico = document.createElement("span");
+    ico.className = "nav-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.innerHTML = _navIcon(a.getAttribute("href") || "");
+    var label = document.createElement("span");
+    label.className = "nav-label";
+    label.textContent = txt;
+    a.appendChild(ico);
+    a.appendChild(label);
+    if (txt) a.title = txt; // tooltip cuando está colapsado
+  }
+
+  function enhanceNav(sidebar) {
+    sidebar.querySelectorAll(".side-nav a").forEach(enhanceNavLink);
+  }
+
+  // "Quick wins" en el menú, con su propia página.
+  function addQuickWinsNav() {
+    if (document.querySelector('.side-nav a[href="/static/quick-wins.html"]')) return;
+    var incidents = document.querySelector('.side-nav a[href="/static/incidents.html"]');
+    var anchor = incidents || document.querySelector('.side-nav a[href="/static/dashboard.html"]');
+    if (!anchor) return;
+    var link = document.createElement("a");
+    link.href = "/static/quick-wins.html";
+    link.textContent = "Quick wins";
+    if (window.location.pathname === "/static/quick-wins.html") {
+      var cur = document.querySelector('.side-nav a.active');
+      if (cur) { cur.classList.remove("active"); cur.removeAttribute("aria-current"); }
+      link.className = "active";
+      link.setAttribute("aria-current", "page");
+    }
+    anchor.parentNode.insertBefore(link, anchor.nextSibling);
+    enhanceNavLink(link);
+  }
+
+  // "Casos" en Operación, después de Incidentes (vista correlacionada).
+  function addCasesNav() {
+    if (document.querySelector('.side-nav a[href="/static/casos.html"]')) return;
+    var anchor = document.querySelector('.side-nav a[href="/static/incidents.html"]');
+    if (!anchor || !anchor.parentNode) return;
+    var link = document.createElement("a");
+    link.href = "/static/casos.html";
+    link.textContent = "Casos";
+    if (window.location.pathname === "/static/casos.html") {
+      var cur = document.querySelector('.side-nav a.active');
+      if (cur) { cur.classList.remove("active"); cur.removeAttribute("aria-current"); }
+      link.className = "active";
+      link.setAttribute("aria-current", "page");
+    }
+    anchor.parentNode.insertBefore(link, anchor.nextSibling);
+    enhanceNavLink(link);
+  }
+
+  // "Detecciones" en Protección, después de MITRE (catálogo de reglas).
+  function addDetectionsNav() {
+    if (document.querySelector('.side-nav a[href="/static/detecciones.html"]')) return;
+    var anchor = document.querySelector('.side-nav a[href="/static/mitre.html"]');
+    if (!anchor || !anchor.parentNode) return;
+    var link = document.createElement("a");
+    link.href = "/static/detecciones.html";
+    link.textContent = "Detecciones";
+    if (window.location.pathname === "/static/detecciones.html") {
+      var cur = document.querySelector('.side-nav a.active');
+      if (cur) { cur.classList.remove("active"); cur.removeAttribute("aria-current"); }
+      link.className = "active";
+      link.setAttribute("aria-current", "page");
+    }
+    anchor.parentNode.insertBefore(link, anchor.nextSibling);
+    enhanceNavLink(link);
+  }
+
+  // "Ayuda" al final del menú, con su propia página (manual de uso in-app).
+  function addHelpNav() {
+    if (document.querySelector('.side-nav a[href="/static/help.html"]')) return;
+    var nav = document.querySelector(".side-nav");
+    var anchor = document.querySelector('.side-nav a[href="/static/config.html"]');
+    if (!nav) return;
+    var link = document.createElement("a");
+    link.href = "/static/help.html";
+    link.textContent = "Ayuda";
+    if (window.location.pathname === "/static/help.html") {
+      var cur = document.querySelector('.side-nav a.active');
+      if (cur) { cur.classList.remove("active"); cur.removeAttribute("aria-current"); }
+      link.className = "active";
+      link.setAttribute("aria-current", "page");
+    }
+    // Después de "Configuración" si existe; si no, al final del menú.
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(link, anchor.nextSibling);
+    else nav.appendChild(link);
+    enhanceNavLink(link);
+  }
+
   function isDark() {
     return document.documentElement.getAttribute("data-theme") === "dark";
   }
@@ -94,6 +219,17 @@
   function init() {
     var sidebar = document.querySelector(".sidebar");
     if (!sidebar) return;
+
+    addCasesNav();
+    addDetectionsNav();
+    addQuickWinsNav();
+    addHelpNav();
+    enhanceNav(sidebar);
+    // El menú ya está armado (íconos + enlaces inyectados): revelarlo. Hasta
+    // acá estuvo oculto por CSS (.side-nav visibility:hidden) para que no se
+    // vea el estado "a medio armar" en cada recarga de página. Esto corre
+    // sincrónico, antes del primer pintado, así el menú aparece ya completo.
+    sidebar.classList.add("nav-ready");
 
     if (!sidebar.querySelector(".nav-collapse-btn")) {
       var collapseBtn = document.createElement("button");
@@ -244,6 +380,7 @@
       link.setAttribute("aria-current", "page");
     }
     configLink.parentNode.insertBefore(link, configLink.nextSibling);
+    enhanceNavLink(link);
   }
 
   function marcarPerfil() {
@@ -419,7 +556,11 @@
   }
 
   function statusTag(status) {
-    var cls = (status === "resolved" || status === "contained" || status === "closed") ? status : "";
+    // Emit the status itself as a class so every state gets its own colour
+    // (see .status-tag.* in incidents.html / dashboard.html) -- not just
+    // resolved/contained/closed. Values are the IncidentStatus enum, safe as
+    // class names (open, in_progress, contained, resolved, closed).
+    var cls = status ? String(status) : "";
     return '<span class="status-tag ' + cls + '">' + escapeHtml(STATUS_LABEL[status] || status || "—") + "</span>";
   }
 

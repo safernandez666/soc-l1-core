@@ -88,6 +88,8 @@ DEFAULT_PRIVILEGED_ACCOUNTS_RULE: dict = {
     "action_types": [ActionType.DISABLE_USER.value, ActionType.RESET_PASSWORD.value],
     "categories": [],
     "sam_account_names": list(DEFAULT_PRIVILEGED_ACCOUNTS),
+    "account_lists": [],
+    "ip_lists": [],
     "min_priority": None,
     "min_risk_score": None,
     "effect": EFFECT_BLOCK,
@@ -221,12 +223,20 @@ class GuardrailCreate(BaseModel):
     action_types: list[ActionType] = Field(default_factory=list)
     categories: list[IncidentCategory] = Field(default_factory=list)
     sam_account_names: list[str] = Field(default_factory=list)
+    # Ids of named entity lists (``core.entity_lists``) this rule protects:
+    # accounts in any ``account_lists`` list, or IPs in any ``ip_lists`` list.
+    # The matching (incl. normalization and CIDR membership) lives in
+    # ``agents/guardrails.py``, against the live list contents.
+    account_lists: list[str] = Field(default_factory=list)
+    ip_lists: list[str] = Field(default_factory=list)
     min_priority: Optional[Priority] = None
     min_risk_score: Optional[int] = None
     effect: str
 
     _validate_name = field_validator("name")(_non_blank_name)
     _validate_accounts = field_validator("sam_account_names")(_non_blank_str_list)
+    _validate_account_lists = field_validator("account_lists")(_non_blank_str_list)
+    _validate_ip_lists = field_validator("ip_lists")(_non_blank_str_list)
     _validate_effect = field_validator("effect")(_known_effect)
 
 
@@ -242,12 +252,16 @@ class GuardrailPatch(BaseModel):
     action_types: Optional[list[ActionType]] = None
     categories: Optional[list[IncidentCategory]] = None
     sam_account_names: Optional[list[str]] = None
+    account_lists: Optional[list[str]] = None
+    ip_lists: Optional[list[str]] = None
     min_priority: Optional[Priority] = None
     min_risk_score: Optional[int] = None
     effect: Optional[str] = None
 
     _validate_name = field_validator("name")(_non_blank_name)
     _validate_accounts = field_validator("sam_account_names")(_non_blank_str_list)
+    _validate_account_lists = field_validator("account_lists")(_non_blank_str_list)
+    _validate_ip_lists = field_validator("ip_lists")(_non_blank_str_list)
     _validate_effect = field_validator("effect")(_known_effect)
 
 
@@ -259,6 +273,8 @@ def _serialize(
     action_types: list,
     categories: list,
     sam_account_names: Optional[list],
+    account_lists: Optional[list],
+    ip_lists: Optional[list],
     min_priority,
     min_risk_score: Optional[int],
     effect: str,
@@ -273,6 +289,9 @@ def _serialize(
         # Free text, stored as the operator typed it -- the case-insensitive
         # comparison happens in ``agents/guardrails.py``, not here.
         "sam_account_names": [str(s) for s in (sam_account_names or [])],
+        # Ids referencing named entity lists (membership resolved live).
+        "account_lists": [str(s) for s in (account_lists or [])],
+        "ip_lists": [str(s) for s in (ip_lists or [])],
         "min_priority": (
             min_priority.value if isinstance(min_priority, Priority) else min_priority
         ),
@@ -315,6 +334,8 @@ async def create_guardrail(body: GuardrailCreate, request: Request) -> dict:
         action_types=body.action_types,
         categories=body.categories,
         sam_account_names=body.sam_account_names,
+        account_lists=body.account_lists,
+        ip_lists=body.ip_lists,
         min_priority=body.min_priority,
         min_risk_score=body.min_risk_score,
         effect=body.effect,

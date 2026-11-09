@@ -41,7 +41,9 @@ def test_evidence_crosses_observed_with_enabled_coverage(api_test_client, fake_c
     assert body["incidents_in_window"] == 4 and body["incidents_untagged"] == 1
     observed = {o["technique_id"]: o for o in body["observed"]}
     assert observed["T1098"]["count"] == 3 and observed["T1098"]["covered"] is False
-    assert observed["T1098"]["candidates"] == ["ad"] and observed["T1098"]["name"] == "Account Manipulation"
+    # Both directory plugins can respond to Account Manipulation, so both are
+    # candidates to cover it (ad on-prem, entra in the cloud).
+    assert observed["T1098"]["candidates"] == ["ad", "entra"] and observed["T1098"]["name"] == "Account Manipulation"
     assert observed["T1110"]["covered"] is True and observed["T1110"]["covered_by"] == ["wazuh"]
     assert [g["technique_id"] for g in body["gaps"]] == ["T1098"]
     assert "T1190" in {i["technique_id"] for i in body["idle_coverage"]}

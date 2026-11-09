@@ -172,10 +172,11 @@ Other dashboard endpoints (added alongside the above, same router)
 
 ``GET /dashboard/attacks-by-country?days=30&limit=10``
     Total (not daily) incident counts by ``Incident.source_geo.country``,
-    sorted descending and capped at ``limit``, for the "Ataques por país"
-    mini-widget. See "On source_geo" below -- as of this change, nothing in
-    this codebase writes ``source_geo``, so on a live system today this
-    reads back an empty list, not an error.
+    sorted descending and capped at ``limit``, each row carrying
+    ``country_code``/``lat``/``lon`` (plus a top-level ``total``), for the
+    "Ataques por país" map widget. See "On source_geo" below -- ``source_geo``
+    is populated by the reputation enrichers, so this reads back an empty
+    list only when no geo-capable enricher is enabled, never an error.
 
 ``GET /dashboard/incidents-by-agent?days=7&limit=10``
     Total (not daily) incident counts by ``Incident.agent_name`` (the
@@ -262,27 +263,25 @@ caveat above).
 On source_geo (``/dashboard/attacks-by-country``)
 ----------------------------------------------------
 ``Incident.source_geo`` (``core.models.GeoData``, nested under
-``Incident``) is a real, typed field -- but as of this change NOTHING in
-this codebase writes to it. Grepping every plugin under ``plugins/`` (the
-only place enrichment happens, via ``agents/enrichment_agent.py``) for
-``source_geo``/geo-IP/``GeoData`` turns up zero writers: neither
-``plugins/wazuh/enricher.py`` nor ``plugins/ad/enricher.py`` populate it,
-and no AbuseIPDB/MaxMind-style geo-IP plugin exists yet in this repo. This
-is a real, confirmed gap -- the same class of issue as ``audit_events``
-having zero writers (see above), just on the Redis/incidents side instead
-of Postgres.
+``Incident``) is a real, typed field, and it is now POPULATED by the
+reputation enrichers: ``agents/enrichment_agent.py``'s ``_apply_geo_result``
+reads the source-IP country a reputation source reports (AbuseIPDB /
+VirusTotal give an ISO-2 code, OTX a full name, under ``details.country``)
+and, via ``core.geo_countries.resolve``, writes ``source_geo`` with a
+normalized country name, ISO-2 ``country_code`` and a representative
+centroid ``lat``/``lon`` (a country-level marker, never a per-incident
+geolocation claim). So on a live system the widget lights up once a
+geo-capable reputation enricher is enabled in the marketplace AND real
+incidents carry a public source IP that resolves to a known country.
 
-Consequently, ``/dashboard/attacks-by-country`` degrades to an empty
-``countries: []`` on a live system TODAY, same as every other
-currently-unpopulated-source endpoint in this module: never a crash, never
-a fabricated country. The moment a future geo-IP enrichment plugin starts
-setting ``incident.source_geo.country`` (e.g. a future AbuseIPDB/MaxMind
-plugin registered against ``agents/enrichment_agent.py``), this widget
-lights up automatically with zero changes needed here -- the aggregation
-itself only reads ``source_geo.country`` off whatever is already on the
-incident dict. See ``tests/test_dashboard_api.py`` for coverage of the
-grouping/sorting/limit logic, seeded directly into ``fake_cache`` the same
-way every other Redis-incidents-sourced endpoint in this module is tested.
+With no such enricher enabled (or only private-IP incidents), the endpoint
+still degrades to an empty ``countries: []`` -- never a crash, never a
+fabricated country. The aggregation groups by ``source_geo.country`` and
+carries ``country_code``/``lat``/``lon`` (first non-null per country) plus a
+top-level ``total`` for the frontend map + flags. See
+``tests/test_dashboard_api.py`` for coverage of the grouping/sorting/limit
+logic, seeded directly into ``fake_cache`` the same way every other
+Redis-incidents-sourced endpoint in this module is tested.
 
 On agent_name vs. a connector/channel breakdown (``/dashboard/incidents-by-agent``)
 ----------------------------------------------------------------------------------------
@@ -444,9 +443,13 @@ def _snapshot_counts(incidents: list[dict]) -> tuple[int, int, dict[str, int]]:
             if priority in open_by_priority:
                 open_by_priority[priority] += 1
 
-        actions = incident.get("actions_executed") or []
-        if any(a.get("status") == "pending_approval" for a in actions):
-            pending_approval += 1
+        # A handled/closed incident's leftover pending action is moot -- don't
+        # count it (keeps the approval bell consistent with the queue, which
+        # stopped showing "Pendiente" on resolved/contained rows).
+        if incident.get("status") not in ("resolved", "contained", "closed"):
+            actions = incident.get("actions_executed") or []
+            if any(a.get("status") == "pending_approval" for a in actions):
+                pending_approval += 1
 
     return incidents_open, pending_approval, open_by_priority
 
@@ -561,6 +564,175 @@ async def dashboard_kpis(request: Request, period: str | None = None) -> dict:
             ),
         },
     }
+
+
+@router.get("/dashboard/operational-kpis")
+async def dashboard_operational_kpis(request: Request, days: int = 30) -> dict:
+    """Operational indicators the top KPI strip does not cover, over the last
+    ``days`` days: how much the AI actually analyzed and how sure it was, what
+    happened to the response actions (executed vs simulated vs failed), and how
+    often the configurable guardrails fired. All derived from the incidents in
+    Redis -- ``confidence`` (``agents/narrator_agent``), ``actions_executed``
+    statuses, and ``security_controls`` (``core.models.AppliedControl``).
+    Percentages are ``None`` (not ``0``) when there is nothing in the window,
+    so the UI shows an honest em dash rather than a fake 0%."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+
+    incidents = await fetch_all_incidents(redis_client)
+    in_window = [incident for incident, _created in _incidents_since(incidents, since_date)]
+    total = len(in_window)
+
+    confidences = [
+        incident["confidence"]
+        for incident in in_window
+        if isinstance(incident.get("confidence"), (int, float))
+    ]
+    analyzed = len(confidences)
+
+    outcomes = {"executed": 0, "simulated": 0, "failed": 0, "approved": 0, "pending_approval": 0, "rejected": 0}
+    for incident in in_window:
+        for action in incident.get("actions_executed") or []:
+            status = action.get("status")
+            if status in outcomes:
+                outcomes[status] += 1
+
+    incidents_with_control = sum(1 for incident in in_window if incident.get("security_controls"))
+    rules_fired = sum(len(incident.get("security_controls") or []) for incident in in_window)
+
+    # Time to first action (minutes) and the human approve/reject split, both
+    # from the execution_log: "action_executed" carries the dispatch time, and
+    # "actions_decided" records the approved/rejected lists at approval time.
+    time_to_action: list[float] = []
+    approved_n = rejected_n = 0
+    for incident in in_window:
+        created = _parse_iso(incident.get("created_at"))
+        logs = incident.get("execution_log") or []
+        for entry in logs:
+            if entry.get("event") == "actions_decided":
+                approved_n += len(entry.get("approved") or [])
+                rejected_n += len(entry.get("rejected") or [])
+        if created:
+            acted = [t for t in (_parse_iso(e.get("at")) for e in logs if e.get("event") == "action_executed") if t]
+            if acted:
+                delta_min = (min(acted) - created).total_seconds() / 60.0
+                if delta_min >= 0:
+                    time_to_action.append(delta_min)
+
+    def _pct(part: int) -> float | None:
+        return round(part / total * 100, 1) if total else None
+
+    def _median(values: list[float]) -> float | None:
+        if not values:
+            return None
+        ordered = sorted(values)
+        mid = len(ordered) // 2
+        value = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+        return round(value, 1)
+
+    decided = approved_n + rejected_n
+    return {
+        "days": days,
+        "incidents": total,
+        "ai": {
+            "analyzed": analyzed,
+            "coverage_pct": _pct(analyzed),
+            "avg_confidence": round(sum(confidences) / analyzed, 1) if analyzed else None,
+        },
+        "actions": {"total": sum(outcomes.values()), **outcomes},
+        "controls": {
+            "incidents_with_control": incidents_with_control,
+            "rules_fired": rules_fired,
+            "pct": _pct(incidents_with_control),
+        },
+        "response": {"time_to_action_min": _median(time_to_action), "samples": len(time_to_action)},
+        "rejection_rate_pct": round(rejected_n / decided * 100, 1) if decided else None,
+    }
+
+
+@router.get("/dashboard/open-incident-aging")
+async def dashboard_open_incident_aging(request: Request) -> dict:
+    """How long the currently OPEN incidents (status ``open``/``in_progress``)
+    have been waiting, bucketed by age since ``created_at`` -- the "¿se nos
+    acumula el trabajo?" widget. Not windowed: it looks at the open backlog as
+    it stands right now, whatever its age. ``oldest_days`` is the age of the
+    oldest open incident, so a growing backlog is obvious at a glance."""
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    incidents = await fetch_all_incidents(redis_client)
+
+    labels = ["< 1 día", "1-3 días", "3-7 días", "> 7 días"]
+    counts = {label: 0 for label in labels}
+    total = 0
+    oldest_days = 0.0
+    for incident in incidents:
+        if incident.get("status") not in ("open", "in_progress"):
+            continue
+        created = _parse_iso(incident.get("created_at"))
+        if created is None:
+            continue
+        total += 1
+        days = (now - created).total_seconds() / 86400.0
+        oldest_days = max(oldest_days, days)
+        if days < 1:
+            counts["< 1 día"] += 1
+        elif days < 3:
+            counts["1-3 días"] += 1
+        elif days < 7:
+            counts["3-7 días"] += 1
+        else:
+            counts["> 7 días"] += 1
+
+    return {
+        "total": total,
+        "oldest_days": round(oldest_days, 1),
+        "buckets": [{"label": label, "count": counts[label]} for label in labels],
+    }
+
+
+@router.get("/dashboard/incidents-by-source-ip")
+async def dashboard_incidents_by_source_ip(request: Request, days: int = 30, limit: int = 8) -> dict:
+    """Incident counts by ``Incident.source_ip`` over the last ``days`` days --
+    the IPs that originated the most incidents, for the "Top IPs de origen"
+    widget. Empty/``unknown`` source IPs are skipped, same convention as
+    ``/dashboard/incidents-by-agent``."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    limit = max(1, min(limit, _MAX_ACTIVITY_LIMIT))
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+    incidents = await fetch_all_incidents(request.app.state.redis_client)
+
+    counts: dict[str, int] = {}
+    for incident, _created in _incidents_since(incidents, since_date):
+        ip = incident.get("source_ip")
+        if not ip or str(ip).lower() == "unknown":
+            continue
+        counts[ip] = counts.get(ip, 0) + 1
+
+    return {"days": days, "sources": [{"source_ip": ip, "count": c} for ip, c in _ranked_counts(counts, limit)]}
+
+
+@router.get("/dashboard/incidents-by-actor")
+async def dashboard_incidents_by_actor(request: Request, days: int = 30, limit: int = 8) -> dict:
+    """Incident counts by the involved user (``Incident.user``) over the last
+    ``days`` days -- the accounts in the most incidents, for the "Top usuarios
+    afectados" widget. Empty/``unknown`` users are skipped."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    limit = max(1, min(limit, _MAX_ACTIVITY_LIMIT))
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+    incidents = await fetch_all_incidents(request.app.state.redis_client)
+
+    counts: dict[str, int] = {}
+    for incident, _created in _incidents_since(incidents, since_date):
+        user = incident.get("user")
+        if not user or str(user).lower() == "unknown":
+            continue
+        counts[user] = counts.get(user, 0) + 1
+
+    return {"days": days, "actors": [{"actor": user, "count": c} for user, c in _ranked_counts(counts, limit)]}
 
 
 # ---------------------------------------------------------------------------
@@ -1019,17 +1191,41 @@ async def dashboard_attacks_by_country(request: Request, days: int = 30, limit: 
     incidents = await fetch_all_incidents(redis_client)
 
     counts: dict[str, int] = {}
+    # Per country, the first non-null code/lat/lon seen -- so the map can
+    # colour the region and drop a marker. The grouping key stays the display
+    # ``country`` name (what this widget has always grouped by); the extra
+    # geo fields ride alongside for the frontend.
+    meta: dict[str, dict] = {}
     for incident, _created_at in _incidents_since(incidents, since_date):
         geo = incident.get("source_geo") or {}
-        country = geo.get("country") if isinstance(geo, dict) else None
+        if not isinstance(geo, dict):
+            continue
+        country = geo.get("country")
         if not country:
             continue
         counts[country] = counts.get(country, 0) + 1
+        slot = meta.setdefault(country, {"country_code": None, "lat": None, "lon": None})
+        if slot["country_code"] is None and geo.get("country_code"):
+            slot["country_code"] = geo.get("country_code")
+        if slot["lat"] is None and geo.get("lat") is not None:
+            slot["lat"] = geo.get("lat")
+            slot["lon"] = geo.get("lon")
 
     ranked = _ranked_counts(counts, limit)
+    total = sum(counts.values())
     return {
         "days": days,
-        "countries": [{"country": country, "count": count} for country, count in ranked],
+        "total": total,
+        "countries": [
+            {
+                "country": country,
+                "count": count,
+                "country_code": meta.get(country, {}).get("country_code"),
+                "lat": meta.get(country, {}).get("lat"),
+                "lon": meta.get(country, {}).get("lon"),
+            }
+            for country, count in ranked
+        ],
     }
 
 
@@ -1067,6 +1263,48 @@ async def dashboard_incidents_by_agent(request: Request, days: int = 7, limit: i
         "days": days,
         "agents": [{"agent_name": agent_name, "count": count} for agent_name, count in ranked],
     }
+
+
+@router.get("/dashboard/incidents-by-agent-daily")
+async def dashboard_incidents_by_agent_daily(request: Request, days: int = 14, limit: int = 8) -> dict:
+    """Daily incident counts per reporting host (``agent_name``) for the
+    "Incidentes por equipo" HEATMAP: the top ``limit`` hosts by total over
+    the window, each with a per-day ``counts`` series aligned to ``dates``
+    (oldest -> newest). Same ``agent_name`` handling as
+    ``/dashboard/incidents-by-agent`` (empty / ``"unknown"`` skipped) --
+    this is that widget's daily-matrix form, not a replacement of its
+    totals. ``max`` is the single busiest cell, so the frontend can scale
+    colour intensity without a second pass."""
+    days = max(1, min(days, _MAX_TIMESERIES_DAYS))
+    limit = max(1, min(limit, _MAX_ACTIVITY_LIMIT))
+    redis_client = request.app.state.redis_client
+    now = datetime.now(UTC)
+    since_date = (now - timedelta(days=days - 1)).date()
+    dates = [(now - timedelta(days=offset)).date().isoformat() for offset in range(days - 1, -1, -1)]
+
+    incidents = await fetch_all_incidents(redis_client)
+
+    totals: dict[str, int] = {}
+    per_day: dict[str, dict[str, int]] = {}
+    for incident, created_at in _incidents_since(incidents, since_date):
+        agent_name = incident.get("agent_name")
+        if not agent_name or agent_name.lower() == "unknown":
+            continue
+        totals[agent_name] = totals.get(agent_name, 0) + 1
+        bucket = per_day.setdefault(agent_name, {})
+        key = created_at.date().isoformat()
+        bucket[key] = bucket.get(key, 0) + 1
+
+    ranked = _ranked_counts(totals, limit)
+    agents = []
+    max_cell = 0
+    for agent_name, total in ranked:
+        counts = [per_day.get(agent_name, {}).get(d, 0) for d in dates]
+        if counts:
+            max_cell = max(max_cell, max(counts))
+        agents.append({"agent_name": agent_name, "total": total, "counts": counts})
+
+    return {"days": days, "dates": dates, "agents": agents, "max": max_cell}
 
 
 # ---------------------------------------------------------------------------

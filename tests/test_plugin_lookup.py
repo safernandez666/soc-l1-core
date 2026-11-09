@@ -26,7 +26,12 @@ def test_map_is_built_from_the_real_plugin_manifests(fake_registry_with_wazuh_an
     assert build_action_provider_map(
         fake_registry_with_wazuh_and_ad, enabled_ids={"wazuh", "ad"}
     )[ActionType.BLOCK_IP.value] == "wazuh"
-    assert mapping[ActionType.ISOLATE_HOST.value] == "wazuh"
+    # isolate_host is declared by both edr and wazuh: lowest id (edr) wins with
+    # no preference; restricted to the enabled plugins without edr it goes to wazuh.
+    assert mapping[ActionType.ISOLATE_HOST.value] == "edr"
+    assert build_action_provider_map(
+        fake_registry_with_wazuh_and_ad, enabled_ids={"wazuh", "ad"}
+    )[ActionType.ISOLATE_HOST.value] == "wazuh"
     assert mapping[ActionType.DISABLE_USER.value] == "ad"
     assert mapping[ActionType.RESET_PASSWORD.value] == "ad"
     # notify/escalate are now backed by the notifications plugin.

@@ -93,6 +93,22 @@
 [data-theme="dark"] .gr-review-label{color:var(--color-gray-300)}
 .gr-review-value{font-size:13px;font-weight:600;color:var(--color-gray-800);text-align:right}
 [data-theme="dark"] .gr-review-value{color:var(--color-white)}
+
+/* Listas de protección + ajustes de riesgo: mismas tarjetas (.gr-card) que
+   las reglas, con un par de etiquetas propias para tipo/origen de lista y
+   para el delta +/- de un ajuste. */
+.gr-kind-tag,.gr-src-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .gr-kind-tag,[data-theme="dark"] .gr-src-tag{background:#ffffff12;color:var(--color-gray-300)}
+.gr-src-tag.dynamic{background:var(--color-brand-50,#ece8fd);color:var(--color-brand-600,#4f38c9)}
+[data-theme="dark"] .gr-src-tag.dynamic{background:#6246ea22;color:var(--color-brand-400,#8b73ff)}
+.gr-delta-tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.gr-delta-tag.up{background:var(--color-error-50);color:var(--color-error-700)}
+[data-theme="dark"] .gr-delta-tag.up{background:var(--color-error-50);color:var(--color-error-300)}
+.gr-delta-tag.down{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .gr-delta-tag.down{background:var(--color-success-50);color:var(--color-success-300)}
+.gr-sync-err{color:var(--color-error-600,#d92d20);font-size:12px;margin-top:6px}
+.gr-list-meta{font-size:12px;color:var(--color-gray-400);margin-top:6px}
+.gr-empty-lists{font-size:12.5px;color:var(--color-gray-400)}
 </style>
 </head>
 <body>
@@ -114,6 +130,7 @@
     <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
     <div class="side-nav-h">Plataforma</div>
     <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
     <a href="/static/config.html">Configuración</a>
   </nav>
   <div class="sidebar-spacer"></div>
@@ -140,6 +157,83 @@
     </p>
     <div id="grMsg"></div>
     <div id="guardrailList"><div class="loading">Cargando...</div></div>
+  </div>
+
+  <div class="section">
+    <div class="gr-head">
+      <h2>Listas de protección</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="loadLists()">Actualizar</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openListModal()">+ Nueva lista</button>
+      </div>
+    </div>
+    <p>
+      Grupos de cuentas o de IPs/CIDR que una regla de guardrail puede
+      referenciar para proteger (“no tocar”). Una lista
+      <b>estática</b> la cargás a mano; una <b>dinámica</b> se sincroniza
+      desde un grupo del directorio (Active Directory, y a futuro Entra ID /
+      Okta) vía un plugin del Marketplace. Las listas también alimentan los
+      ajustes de riesgo de acá abajo (<code>GET /lists</code>).
+    </p>
+    <div id="listMsg"></div>
+    <div id="listList"><div class="loading">Cargando...</div></div>
+  </div>
+
+  <div class="section">
+    <div class="gr-head">
+      <h2>Ajustes de riesgo</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="loadAdjustments()">Actualizar</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openAdjustModal()">+ Nuevo ajuste</button>
+      </div>
+    </div>
+    <p>
+      Reglas que suben o bajan el <b>risk score</b> del incidente según su
+      contexto, antes de evaluar prioridad y guardrails. Sirven para que lo
+      esperado puntúe más bajo (un administrador en VPN fuera de hora es
+      normal) y lo anómalo más alto (una IP en una lista de atacantes
+      conocidos). Se aplican en caliente al próximo incidente
+      (<code>GET /risk-adjustments</code>).
+    </p>
+    <div id="adjustMsg"></div>
+    <div id="adjustList"><div class="loading">Cargando...</div></div>
+  </div>
+
+  <div class="section">
+    <div class="gr-head">
+      <h2>Horario laboral y scoring</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="loadScoringSettings()">Actualizar</button>
+    </div>
+    <p>
+      Define qué cuenta como <b>fuera de horario</b> y cuánto suma al risk score.
+      Un incidente fuera de la ventana laboral es más sospechoso, por eso recarga
+      el puntaje: la misma fuerza bruta a las 15 h puede ser <b>alta</b> y a las
+      22 h pasar a <b>crítica</b>. Fijá la <b>zona horaria</b> del cliente o la
+      ventana se evaluaría contra otra hora. Se aplica en caliente al próximo
+      incidente (<code>PUT /scoring-settings</code>).
+    </p>
+    <div id="scoringMsg"></div>
+    <form id="scoringForm" onsubmit="saveScoringSettings(event)">
+      <div class="form-row">
+        <div style="flex:1;min-width:190px;">
+          <label for="scHoursStart">Inicio del horario laboral (hora)</label>
+          <input type="number" id="scHoursStart" min="0" max="24" required>
+        </div>
+        <div style="flex:1;min-width:190px;">
+          <label for="scHoursEnd">Fin del horario laboral (hora)</label>
+          <input type="number" id="scHoursEnd" min="0" max="24" required>
+        </div>
+        <div style="flex:1;min-width:260px;">
+          <label for="scTimezone">Zona horaria (IANA, ej. America/Argentina/Cordoba)</label>
+          <input type="text" id="scTimezone" placeholder="UTC" required>
+        </div>
+        <div style="flex:1;min-width:190px;">
+          <label for="scBonus">Recargo fuera de horario (puntos, 0-50)</label>
+          <input type="number" id="scBonus" min="0" max="50" required>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+    </form>
   </div>
 
 </div><!-- /container -->
@@ -219,6 +313,28 @@
           </div>
         </div>
         <div class="form-row" style="margin-top:14px;">
+          <div style="flex:1;min-width:260px;">
+            <label>Listas de cuentas protegidas (vacío = ninguna)</label>
+            <div class="gr-check-grid" id="grAccountLists"></div>
+            <p class="gr-step-sub" style="margin-top:6px;">
+              La regla coincide si la cuenta de la acción pertenece a alguna
+              de estas listas. A diferencia de “cuentas protegidas” de arriba,
+              acá la membresía se resuelve en vivo (una lista dinámica sigue
+              al grupo del directorio).
+            </p>
+          </div>
+        </div>
+        <div class="form-row" style="margin-top:14px;">
+          <div style="flex:1;min-width:260px;">
+            <label>Listas de IPs protegidas (vacío = ninguna)</label>
+            <div class="gr-check-grid" id="grIpLists"></div>
+            <p class="gr-step-sub" style="margin-top:6px;">
+              La regla coincide si la IP de la acción (por ejemplo bloquear
+              IP) está en alguna de estas listas, exacta o dentro de un CIDR.
+            </p>
+          </div>
+        </div>
+        <div class="form-row" style="margin-top:14px;">
           <div>
             <label for="grMinPriority">Prioridad mínima</label>
             <select id="grMinPriority">
@@ -247,6 +363,143 @@
       <span class="gr-modal-step-count" id="grStepCount"></span>
       <button type="button" class="btn btn-primary" id="grNextBtn" onclick="wizardNext()">Siguiente</button>
       <button type="submit" class="btn btn-primary" id="grSubmitBtn" hidden>Crear regla</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal: Nueva/editar lista de protección -->
+<div class="gr-modal-overlay" id="listModalOverlay" onclick="closeListModal()"></div>
+<div class="gr-modal" id="listModal" role="dialog" aria-modal="true" aria-labelledby="listModalTitle">
+  <div class="gr-modal-head">
+    <div>
+      <h2 id="listModalTitle">Nueva lista</h2>
+      <p class="gr-modal-hint" id="listModalHint">Un grupo de cuentas o de IPs que las reglas y los ajustes pueden referenciar.</p>
+    </div>
+    <button type="button" class="gr-modal-close" onclick="closeListModal()" aria-label="Cerrar">&times;</button>
+  </div>
+  <form id="listForm" onsubmit="submitListForm(event)">
+    <div class="gr-modal-body">
+      <div class="form-row">
+        <div style="flex:1;min-width:260px;">
+          <label for="listName">Nombre</label>
+          <input type="text" id="listName" placeholder="Administradores del dominio" required>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:14px;">
+        <div>
+          <label for="listKind">Tipo</label>
+          <select id="listKind">
+            <option value="accounts">Cuentas</option>
+            <option value="ips">IPs / CIDR</option>
+          </select>
+        </div>
+        <div>
+          <label for="listSource">Origen</label>
+          <select id="listSource" onchange="onListSourceChange()">
+            <option value="static">Estática (carga manual)</option>
+            <option value="dynamic">Dinámica (desde el directorio)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="listStaticWrap" class="form-row" style="margin-top:14px;">
+        <div style="flex:1;min-width:260px;">
+          <label for="listEntries">Entradas (una por línea o separadas por comas)</label>
+          <textarea id="listEntries" rows="6" placeholder="administrator&#10;svc_backup&#10;10.20.0.0/16"></textarea>
+        </div>
+      </div>
+
+      <div id="listDynamicWrap" hidden>
+        <div class="form-row" style="margin-top:14px;">
+          <div>
+            <label for="listPlugin">Plugin del directorio</label>
+            <select id="listPlugin"></select>
+          </div>
+          <div style="flex:1;min-width:200px;">
+            <label for="listGroup">Grupo</label>
+            <input type="text" id="listGroup" placeholder="Domain Admins">
+          </div>
+        </div>
+        <p class="gr-step-sub" style="margin-top:6px;">
+          Al guardar se sincroniza una vez; después se puede re-sincronizar
+          desde la tarjeta de la lista. Si el plugin no soporta grupos, el
+          error queda a la vista en la tarjeta.
+        </p>
+      </div>
+    </div>
+    <div class="gr-modal-foot">
+      <span class="gr-modal-step-count"></span>
+      <button type="button" class="btn btn-secondary" onclick="closeListModal()">Cancelar</button>
+      <button type="submit" class="btn btn-primary" id="listSubmitBtn">Crear lista</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal: Nuevo/editar ajuste de riesgo -->
+<div class="gr-modal-overlay" id="adjustModalOverlay" onclick="closeAdjustModal()"></div>
+<div class="gr-modal" id="adjustModal" role="dialog" aria-modal="true" aria-labelledby="adjustModalTitle">
+  <div class="gr-modal-head">
+    <div>
+      <h2 id="adjustModalTitle">Nuevo ajuste</h2>
+      <p class="gr-modal-hint">Sube o baja el risk score cuando se cumplen todas las condiciones que cargues.</p>
+    </div>
+    <button type="button" class="gr-modal-close" onclick="closeAdjustModal()" aria-label="Cerrar">&times;</button>
+  </div>
+  <form id="adjustForm" onsubmit="submitAdjustForm(event)">
+    <div class="gr-modal-body">
+      <div class="form-row">
+        <div style="flex:1;min-width:260px;">
+          <label for="adjName">Nombre</label>
+          <input type="text" id="adjName" placeholder="VPN de admin fuera de hora" required>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:14px;">
+        <div>
+          <label for="adjDelta">Ajuste al score (+/-)</label>
+          <input type="number" id="adjDelta" min="-100" max="100" placeholder="-15" required>
+          <p class="gr-step-sub" style="margin-top:6px;">Negativo baja el score (contexto esperado), positivo lo sube (contexto sospechoso). No puede ser 0.</p>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:4px;">
+        <div style="flex:1;min-width:260px;">
+          <label>Categorías (vacío = cualquiera)</label>
+          <div class="gr-check-grid" id="adjCategories"></div>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:14px;">
+        <div>
+          <label for="adjOffHours">Fuera de horario laboral</label>
+          <select id="adjOffHours">
+            <option value="">No importa</option>
+            <option value="true">Sólo fuera de hora</option>
+            <option value="false">Sólo en hora</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:14px;">
+        <div style="flex:1;min-width:260px;">
+          <label>El actor pertenece a alguna de estas listas de cuentas</label>
+          <div class="gr-check-grid" id="adjActorLists"></div>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:14px;">
+        <div style="flex:1;min-width:260px;">
+          <label>La IP de origen está en alguna de estas listas de IPs</label>
+          <div class="gr-check-grid" id="adjIpLists"></div>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:14px;">
+        <div style="flex:1;min-width:260px;">
+          <label for="adjReason">Motivo (opcional)</label>
+          <input type="text" id="adjReason" placeholder="Acceso de administración esperado">
+        </div>
+      </div>
+      <p class="gr-step-sub" style="margin-top:4px;">Debe tener al menos una condición (categoría, horario o lista); si no, nunca se aplicaría.</p>
+    </div>
+    <div class="gr-modal-foot">
+      <span class="gr-modal-step-count"></span>
+      <button type="button" class="btn btn-secondary" onclick="closeAdjustModal()">Cancelar</button>
+      <button type="submit" class="btn btn-primary" id="adjSubmitBtn">Crear ajuste</button>
     </div>
   </form>
 </div>
@@ -315,6 +568,10 @@ function summarize(rule) {
   parts.push(cats.length ? `Categorías: ${cats.join(', ')}` : 'Categorías: cualquiera');
   const accounts = rule.sam_account_names || [];
   if (accounts.length) parts.push(`Cuentas: ${accounts.join(', ')}`);
+  const acctLists = (rule.account_lists || []).map(id => _listName(id));
+  if (acctLists.length) parts.push(`Listas de cuentas: ${acctLists.join(', ')}`);
+  const ipLists = (rule.ip_lists || []).map(id => _listName(id));
+  if (ipLists.length) parts.push(`Listas de IPs: ${ipLists.join(', ')}`);
   if (rule.min_priority) {
     const label = rule.effect === 'escalate_priority' ? 'Escala a' : 'Prioridad mínima';
     parts.push(`${label}: ${PRIORITY_LABEL[rule.min_priority] || rule.min_priority}`);
@@ -500,6 +757,10 @@ function renderReview() {
   rows.push(['Categorías', cats.length ? cats.join(', ') : 'Cualquiera']);
   const accounts = document.getElementById('grSamAccountNames').value.split(',').map(s => s.trim()).filter(Boolean);
   rows.push(['Cuentas protegidas', accounts.length ? accounts.join(', ') : 'Cualquiera']);
+  const acctLists = checkedValues('grAccountLists').map(id => _listName(id));
+  rows.push(['Listas de cuentas', acctLists.length ? acctLists.join(', ') : 'Ninguna']);
+  const ipLists = checkedValues('grIpLists').map(id => _listName(id));
+  rows.push(['Listas de IPs', ipLists.length ? ipLists.join(', ') : 'Ninguna']);
   if (effect !== 'escalate_priority') {
     const minPriority = document.getElementById('grMinPriority').value;
     rows.push(['Prioridad mínima', minPriority ? PRIORITY_LABEL[minPriority] : 'Cualquiera']);
@@ -540,6 +801,8 @@ function startEdit(ruleId) {
   document.getElementById('grName').value = rule.name || '';
   setCheckedValues('grActionTypes', rule.action_types);
   setCheckedValues('grCategories', rule.categories);
+  setCheckedValues('grAccountLists', rule.account_lists);
+  setCheckedValues('grIpLists', rule.ip_lists);
   document.getElementById('grSamAccountNames').value = (rule.sam_account_names || []).join(', ');
   document.getElementById('grMinRiskScore').value = rule.min_risk_score ?? '';
   document.getElementById('grEffect').value = rule.effect;
@@ -591,6 +854,8 @@ async function submitGuardrailForm(evt) {
     action_types: checkedValues('grActionTypes'),
     categories: checkedValues('grCategories'),
     sam_account_names: samAccountNames,
+    account_lists: checkedValues('grAccountLists'),
+    ip_lists: checkedValues('grIpLists'),
     effect,
     min_priority: effect === 'escalate_priority'
       ? document.getElementById('grEscalateTarget').value
@@ -623,9 +888,421 @@ async function submitGuardrailForm(evt) {
   }
 }
 
+// ===========================================================================
+// Listas de protección  (/lists)
+// ===========================================================================
+
+const LIST_KIND_LABEL = { accounts: 'Cuentas', ips: 'IPs / CIDR' };
+let _lists = [];
+let _editingListId = null;
+
+function _listName(id) {
+  const l = _lists.find(x => x.id === id);
+  return l ? l.name : id;
+}
+
+// {id: name} de las listas de un tipo dado -- para los check-grids de reglas
+// y ajustes (value = id de lista, label = nombre legible).
+function listOptions(kind) {
+  const out = {};
+  _lists.filter(l => l.kind === kind).forEach(l => { out[l.id] = l.name; });
+  return out;
+}
+
+function sectionMsg(elId, text, isError) {
+  const el = document.getElementById(elId);
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+// Repuebla todos los check-grids que dependen de las listas (reglas +
+// ajustes), preservando lo ya tildado -- se llama cada vez que cambian.
+function refreshListCheckGrids() {
+  const keep = {
+    grAccountLists: checkedValues('grAccountLists'),
+    grIpLists: checkedValues('grIpLists'),
+    adjActorLists: checkedValues('adjActorLists'),
+    adjIpLists: checkedValues('adjIpLists'),
+  };
+  initCheckGrid('grAccountLists', listOptions('accounts'), 'account_lists');
+  initCheckGrid('grIpLists', listOptions('ips'), 'ip_lists');
+  initCheckGrid('adjActorLists', listOptions('accounts'), 'actor_lists');
+  initCheckGrid('adjIpLists', listOptions('ips'), 'source_ip_lists');
+  Object.entries(keep).forEach(([id, vals]) => setCheckedValues(id, vals));
+  ['grAccountLists', 'grIpLists'].forEach(id => {
+    if (!Object.keys(listOptions(id === 'grAccountLists' ? 'accounts' : 'ips')).length) {
+      document.getElementById(id).innerHTML = '<span class="gr-empty-lists">No hay listas de este tipo todavía.</span>';
+    }
+  });
+  ['adjActorLists', 'adjIpLists'].forEach(id => {
+    if (!Object.keys(listOptions(id === 'adjActorLists' ? 'accounts' : 'ips')).length) {
+      document.getElementById(id).innerHTML = '<span class="gr-empty-lists">No hay listas de este tipo todavía.</span>';
+    }
+  });
+}
+
+async function loadLists() {
+  const wrap = document.getElementById('listList');
+  try {
+    const r = await fetch('/lists');
+    if (!r.ok) { wrap.innerHTML = `<div class="error">Error cargando /lists (HTTP ${r.status})</div>`; return; }
+    _lists = await r.json();
+    if (!_lists.length) {
+      wrap.innerHTML = '<div class="empty">No hay listas de protección. Creá una para poder referenciarla en una regla o en un ajuste de riesgo.</div>';
+    } else {
+      wrap.innerHTML = _lists.map(l => {
+        const isDyn = l.source === 'dynamic';
+        const dyn = l.dynamic || {};
+        const meta = isDyn
+          ? `Desde <code>${escapeHtml(dyn.plugin || '?')}</code> · grupo <code>${escapeHtml(dyn.group || '?')}</code>${l.synced_at ? ` · sincronizada ${new Date(l.synced_at).toLocaleString()}` : ''}`
+          : 'Carga manual';
+        return `
+        <div class="gr-card" id="list-${escapeHtml(l.id)}">
+          <div class="gr-card-head">
+            <div class="gr-card-title">
+              <strong>${escapeHtml(l.name)}</strong>
+              <span class="gr-kind-tag">${escapeHtml(LIST_KIND_LABEL[l.kind] || l.kind)}</span>
+              <span class="gr-src-tag ${isDyn ? 'dynamic' : ''}">${isDyn ? 'Dinámica' : 'Estática'}</span>
+              <span class="gr-kind-tag">${l.count} entradas</span>
+            </div>
+            <div class="gr-card-actions">
+              ${isDyn ? `<button type="button" class="btn btn-secondary btn-sm" onclick="syncList('${escapeHtml(l.id)}', this)">Sincronizar</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" onclick="startEditList('${escapeHtml(l.id)}')">Editar</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="deleteList('${escapeHtml(l.id)}')">Eliminar</button>
+            </div>
+          </div>
+          <div class="gr-list-meta">${meta}</div>
+          ${l.sync_error ? `<div class="gr-sync-err">⚠ ${escapeHtml(l.sync_error)}</div>` : ''}
+        </div>`;
+      }).join('');
+    }
+    refreshListCheckGrids();
+  } catch (e) {
+    wrap.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function onListSourceChange() {
+  const dyn = document.getElementById('listSource').value === 'dynamic';
+  document.getElementById('listDynamicWrap').hidden = !dyn;
+  document.getElementById('listStaticWrap').hidden = dyn;
+}
+
+// Pueblo el selector de plugin con los enrichers habilitados; el que no
+// soporte grupos devuelve un sync_error honesto (no lo podemos saber acá).
+async function populateListPlugins() {
+  const sel = document.getElementById('listPlugin');
+  try {
+    const r = await fetch('/plugins');
+    const plugins = r.ok ? await r.json() : [];
+    const dir = plugins.filter(p => (p.type || []).includes('enricher'));
+    sel.innerHTML = dir.length
+      ? dir.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label || p.id)}${p.enabled ? '' : ' (deshabilitado)'}</option>`).join('')
+      : '<option value="">No hay plugins de directorio</option>';
+  } catch (e) {
+    sel.innerHTML = '<option value="">No se pudieron cargar los plugins</option>';
+  }
+}
+
+function openListModal() {
+  _editingListId = null;
+  document.getElementById('listForm').reset();
+  document.getElementById('listModalTitle').textContent = 'Nueva lista';
+  document.getElementById('listSubmitBtn').textContent = 'Crear lista';
+  document.getElementById('listKind').disabled = false;
+  document.getElementById('listSource').disabled = false;
+  onListSourceChange();
+  populateListPlugins();
+  document.getElementById('listModalOverlay').classList.add('open');
+  document.getElementById('listModal').classList.add('open');
+  document.getElementById('listName').focus();
+}
+
+function closeListModal() {
+  document.getElementById('listModalOverlay').classList.remove('open');
+  document.getElementById('listModal').classList.remove('open');
+}
+
+async function startEditList(id) {
+  const l = _lists.find(x => x.id === id);
+  if (!l) return;
+  // El detalle (con las entradas) viene del GET individual.
+  let full = l;
+  try { const r = await fetch(`/lists/${encodeURIComponent(id)}`); if (r.ok) full = await r.json(); } catch (e) {}
+  _editingListId = id;
+  await populateListPlugins();
+  document.getElementById('listName').value = full.name || '';
+  document.getElementById('listKind').value = full.kind || 'accounts';
+  document.getElementById('listSource').value = full.source || 'static';
+  // Tipo y origen no se cambian en una edición (cambiarían la validación y,
+  // en dinámicas, el grupo sincronizado) -- se edita el contenido/grupo.
+  document.getElementById('listKind').disabled = true;
+  document.getElementById('listSource').disabled = true;
+  onListSourceChange();
+  document.getElementById('listEntries').value = (full.entries || []).join('\n');
+  const dyn = full.dynamic || {};
+  if (dyn.plugin) document.getElementById('listPlugin').value = dyn.plugin;
+  document.getElementById('listGroup').value = dyn.group || '';
+  document.getElementById('listModalTitle').textContent = `Editando: ${full.name}`;
+  document.getElementById('listSubmitBtn').textContent = 'Guardar cambios';
+  document.getElementById('listModalOverlay').classList.add('open');
+  document.getElementById('listModal').classList.add('open');
+}
+
+async function submitListForm(evt) {
+  evt.preventDefault();
+  const name = document.getElementById('listName').value.trim();
+  if (!name) { sectionMsg('listMsg', 'El nombre no puede estar vacío', true); return; }
+  const source = document.getElementById('listSource').value;
+  const payload = {
+    name,
+    kind: document.getElementById('listKind').value,
+    source,
+  };
+  if (_editingListId) payload.id = _editingListId;
+  if (source === 'dynamic') {
+    payload.dynamic = {
+      plugin: document.getElementById('listPlugin').value,
+      group: document.getElementById('listGroup').value.trim(),
+    };
+  } else {
+    // Entradas: una por línea O separadas por comas, sin vacíos.
+    payload.entries = document.getElementById('listEntries').value
+      .split(/[\n,]/).map(s => s.trim()).filter(Boolean);
+  }
+  try {
+    const r = await fetch('/lists', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      let msg = `Lista "${data.name}" ${_editingListId ? 'actualizada' : 'creada'}`;
+      if (data.sync_error) msg += ` (sincronización: ${data.sync_error})`;
+      sectionMsg('listMsg', msg, !!data.sync_error);
+      closeListModal();
+      loadLists();
+    } else {
+      sectionMsg('listMsg', data.detail || `Error guardando la lista (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    sectionMsg('listMsg', `Error de conexión: ${e.message}`, true);
+  }
+}
+
+async function syncList(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Sincronizando...'; }
+  try {
+    const r = await fetch(`/lists/${encodeURIComponent(id)}/sync`, {method: 'POST'});
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      sectionMsg('listMsg', data.sync_error ? `Sincronización con error: ${data.sync_error}` : `Lista "${data.name}" sincronizada (${data.count} entradas)`, !!data.sync_error);
+    } else {
+      sectionMsg('listMsg', data.detail || `Error sincronizando (HTTP ${r.status})`, true);
+    }
+    loadLists();
+  } catch (e) {
+    sectionMsg('listMsg', `Error de conexión: ${e.message}`, true);
+    if (btn) { btn.disabled = false; btn.textContent = 'Sincronizar'; }
+  }
+}
+
+async function deleteList(id) {
+  const l = _lists.find(x => x.id === id);
+  if (!confirm(`¿Eliminar la lista "${l ? l.name : id}"? Las reglas o ajustes que la referencien dejarán de coincidir por esa lista.`)) return;
+  try {
+    const r = await fetch(`/lists/${encodeURIComponent(id)}`, {method: 'DELETE'});
+    if (r.ok) { sectionMsg('listMsg', 'Lista eliminada', false); loadLists(); }
+    else { const d = await r.json().catch(() => ({})); sectionMsg('listMsg', d.detail || `Error eliminando (HTTP ${r.status})`, true); }
+  } catch (e) { sectionMsg('listMsg', `Error de conexión: ${e.message}`, true); }
+}
+
+// ===========================================================================
+// Ajustes de riesgo  (/risk-adjustments)
+// ===========================================================================
+
+let _adjustments = [];
+let _editingAdjId = null;
+
+function summarizeAdjust(a) {
+  const parts = [];
+  const cats = (a.categories || []).map(c => CATEGORIES[c] || c);
+  parts.push(cats.length ? `Categorías: ${cats.join(', ')}` : 'Categorías: cualquiera');
+  if (a.off_hours === true) parts.push('Sólo fuera de hora');
+  else if (a.off_hours === false) parts.push('Sólo en hora');
+  const al = (a.actor_in_lists || []).map(id => _listName(id));
+  if (al.length) parts.push(`Actor en: ${al.join(', ')}`);
+  const il = (a.source_ip_in_lists || []).map(id => _listName(id));
+  if (il.length) parts.push(`IP en: ${il.join(', ')}`);
+  if (a.reason) parts.push(`Motivo: ${a.reason}`);
+  return parts.join(' · ');
+}
+
+async function loadAdjustments() {
+  const wrap = document.getElementById('adjustList');
+  try {
+    const r = await fetch('/risk-adjustments');
+    if (!r.ok) { wrap.innerHTML = `<div class="error">Error cargando /risk-adjustments (HTTP ${r.status})</div>`; return; }
+    _adjustments = await r.json();
+    if (!_adjustments.length) {
+      wrap.innerHTML = '<div class="empty">No hay ajustes de riesgo. Creá uno para subir o bajar el score según el contexto.</div>';
+    } else {
+      wrap.innerHTML = _adjustments.map(a => {
+        const delta = Number(a.adjust) || 0;
+        const cls = delta >= 0 ? 'up' : 'down';
+        const sign = delta > 0 ? `+${delta}` : `${delta}`;
+        return `
+        <div class="gr-card ${a.enabled === false ? 'disabled' : ''}" id="adj-${escapeHtml(a.id)}">
+          <div class="gr-card-head">
+            <div class="gr-card-title">
+              <strong>${escapeHtml(a.name)}</strong>
+              <span class="gr-delta-tag ${cls}">${escapeHtml(sign)} pts</span>
+            </div>
+            <div class="gr-card-actions">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="startEditAdjust('${escapeHtml(a.id)}')">Editar</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="deleteAdjust('${escapeHtml(a.id)}')">Eliminar</button>
+            </div>
+          </div>
+          <div class="gr-summary">${escapeHtml(summarizeAdjust(a))}</div>
+        </div>`;
+      }).join('');
+    }
+  } catch (e) {
+    wrap.innerHTML = `<div class="error">Error de conexión: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function openAdjustModal() {
+  _editingAdjId = null;
+  document.getElementById('adjustForm').reset();
+  refreshListCheckGrids();
+  document.getElementById('adjustModalTitle').textContent = 'Nuevo ajuste';
+  document.getElementById('adjSubmitBtn').textContent = 'Crear ajuste';
+  document.getElementById('adjustModalOverlay').classList.add('open');
+  document.getElementById('adjustModal').classList.add('open');
+  document.getElementById('adjName').focus();
+}
+
+function closeAdjustModal() {
+  document.getElementById('adjustModalOverlay').classList.remove('open');
+  document.getElementById('adjustModal').classList.remove('open');
+}
+
+function startEditAdjust(id) {
+  const a = _adjustments.find(x => x.id === id);
+  if (!a) return;
+  _editingAdjId = id;
+  refreshListCheckGrids();
+  document.getElementById('adjName').value = a.name || '';
+  document.getElementById('adjDelta').value = a.adjust ?? '';
+  setCheckedValues('adjCategories', a.categories);
+  document.getElementById('adjOffHours').value = a.off_hours === true ? 'true' : (a.off_hours === false ? 'false' : '');
+  setCheckedValues('adjActorLists', a.actor_in_lists);
+  setCheckedValues('adjIpLists', a.source_ip_in_lists);
+  document.getElementById('adjReason').value = a.reason || '';
+  document.getElementById('adjustModalTitle').textContent = `Editando: ${a.name}`;
+  document.getElementById('adjSubmitBtn').textContent = 'Guardar cambios';
+  document.getElementById('adjustModalOverlay').classList.add('open');
+  document.getElementById('adjustModal').classList.add('open');
+}
+
+async function submitAdjustForm(evt) {
+  evt.preventDefault();
+  const name = document.getElementById('adjName').value.trim();
+  const deltaRaw = document.getElementById('adjDelta').value;
+  if (!name) { sectionMsg('adjustMsg', 'El nombre no puede estar vacío', true); return; }
+  if (deltaRaw === '' || parseInt(deltaRaw, 10) === 0) { sectionMsg('adjustMsg', 'El ajuste no puede ser 0', true); return; }
+  const offHours = document.getElementById('adjOffHours').value;
+  const payload = {
+    name,
+    adjust: parseInt(deltaRaw, 10),
+    categories: checkedValues('adjCategories'),
+    off_hours: offHours === '' ? null : (offHours === 'true'),
+    actor_in_lists: checkedValues('adjActorLists'),
+    source_ip_in_lists: checkedValues('adjIpLists'),
+    reason: document.getElementById('adjReason').value.trim(),
+  };
+  if (_editingAdjId) payload.id = _editingAdjId;
+  try {
+    const r = await fetch('/risk-adjustments', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) {
+      sectionMsg('adjustMsg', `Ajuste "${data.name}" ${_editingAdjId ? 'actualizado' : 'creado'}`, false);
+      closeAdjustModal();
+      loadAdjustments();
+    } else {
+      sectionMsg('adjustMsg', data.detail || `Error guardando el ajuste (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    sectionMsg('adjustMsg', `Error de conexión: ${e.message}`, true);
+  }
+}
+
+async function deleteAdjust(id) {
+  const a = _adjustments.find(x => x.id === id);
+  if (!confirm(`¿Eliminar el ajuste "${a ? a.name : id}"?`)) return;
+  try {
+    const r = await fetch(`/risk-adjustments/${encodeURIComponent(id)}`, {method: 'DELETE'});
+    if (r.ok) { sectionMsg('adjustMsg', 'Ajuste eliminado', false); loadAdjustments(); }
+    else { const d = await r.json().catch(() => ({})); sectionMsg('adjustMsg', d.detail || `Error eliminando (HTTP ${r.status})`, true); }
+  } catch (e) { sectionMsg('adjustMsg', `Error de conexión: ${e.message}`, true); }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('listModal').classList.contains('open')) closeListModal();
+  if (document.getElementById('adjustModal').classList.contains('open')) closeAdjustModal();
+});
+
+async function loadScoringSettings() {
+  try {
+    const r = await fetch('/scoring-settings');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    document.getElementById('scHoursStart').value = d.business_hours_start;
+    document.getElementById('scHoursEnd').value = d.business_hours_end;
+    document.getElementById('scTimezone').value = d.timezone;
+    document.getElementById('scBonus').value = d.off_hours_bonus;
+  } catch (e) {
+    sectionMsg('scoringMsg', `No se pudo cargar la configuración de scoring: ${e.message}`, true);
+  }
+}
+
+async function saveScoringSettings(event) {
+  event.preventDefault();
+  const payload = {
+    business_hours_start: parseInt(document.getElementById('scHoursStart').value, 10),
+    business_hours_end: parseInt(document.getElementById('scHoursEnd').value, 10),
+    timezone: document.getElementById('scTimezone').value.trim(),
+    off_hours_bonus: parseInt(document.getElementById('scBonus').value, 10),
+  };
+  try {
+    const r = await fetch('/scoring-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      sectionMsg('scoringMsg', 'Configuración de scoring guardada. Se aplica al próximo incidente.', false);
+    } else {
+      sectionMsg('scoringMsg', d.detail || `Error guardando (HTTP ${r.status})`, true);
+    }
+  } catch (e) {
+    sectionMsg('scoringMsg', `Error de conexión: ${e.message}`, true);
+  }
+}
+
 initCheckGrid('grActionTypes', ACTION_TYPES, 'action_types');
 initCheckGrid('grCategories', CATEGORIES, 'categories');
+initCheckGrid('adjCategories', CATEGORIES, 'adj_categories');
 loadGuardrails();
+loadLists();
+loadAdjustments();
+loadScoringSettings();
 </script>
 </body>
 </html>

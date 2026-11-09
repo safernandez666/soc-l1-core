@@ -1,3 +1,26 @@
+/* Anti-parpadeo del menú. El panel es multipágina: cada click recarga la
+   página entera. El menú arranca como enlaces de texto plano y sidebar.js lo
+   "arma" (convierte cada enlace a ícono+etiqueta e inyecta Quick wins/Ayuda).
+   Ese armado ocurría a la vista → los íconos "aparecían y desaparecían" en
+   cada navegación, como si pasara por dos páginas. Solución: ocultar el menú
+   hasta que sidebar.js lo marca `nav-ready` (lo corre sincrónico, antes del
+   primer pintado), así se revela ya con sus íconos en un solo frame — sin
+   salto. `visibility` (no `display`) conserva el espacio, sin reflow. */
+.sidebar .side-nav { visibility: hidden; }
+.sidebar.nav-ready .side-nav { visibility: visible; }
+
+/* Entrada suave del contenido en cada navegación. El panel es multipágina:
+   sin esto cada click es un corte seco ("transiciones bruscas"). El sidebar
+   queda fijo (ya estable por nav-ready) y sólo el área de contenido se funde
+   al entrar. Barato, sin tocar cada página, y respeta prefers-reduced-motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .app-main { animation: soc-content-in .22s ease-out both; }
+  @keyframes soc-content-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+  }
+}
+
 /* Colapso del sidebar — permite "estirar" el contenido a todo el ancho.
    El estado se guarda en localStorage (soc.navCollapsed) y se restaura en el
    <head> de cada página (clase nav-collapsed sobre <html>) para evitar parpadeo.
@@ -41,8 +64,8 @@
 }
 
 /* Botón flotante para volver a mostrar — oculto salvo cuando está colapsado. */
+/* Botón flotante "mostrar" — sólo en pantallas angostas (ver @media abajo). */
 .nav-reopen { display: none; }
-html.nav-collapsed .sidebar { display: none; }
 html.nav-collapsed .nav-reopen {
   display: inline-flex;
   align-items: center;
@@ -73,13 +96,28 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
   color: var(--color-gray-300);
 }
 
-/* El botón flotante de "mostrar" queda fijo arriba a la izquierda cuando el
-   sidebar está colapsado; sin este espacio, tapa el inicio de la topbar
-   (buscador) y del header de las páginas sin topbar. */
-html.nav-collapsed .app-topbar,
-html.nav-collapsed .app-main > .header {
-  padding-left: 64px;
+/* Enlaces de navegación: ícono + etiqueta. */
+.side-nav a { display: flex; align-items: center; gap: 11px; }
+.side-nav .nav-ico { flex: 0 0 20px; display: inline-flex; align-items: center; justify-content: center; }
+.side-nav .nav-ico svg { width: 18px; height: 18px; }
+.side-nav .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Colapsado SÓLO en escritorio: riel de íconos. No se oculta el sidebar ni se
+   usa el botón flotante (eso queda para pantallas angostas). */
+@media (min-width: 901px) {
+  html.nav-collapsed .sidebar { width: 74px; padding-left: 12px; padding-right: 12px; overflow: visible; }
+  html.nav-collapsed .nav-label,
+  html.nav-collapsed .side-nav-h,
+  html.nav-collapsed .brand-platform,
+  html.nav-collapsed .brand-version { display: none; }
+  html.nav-collapsed .side-nav a { justify-content: center; gap: 0; padding-left: 8px; padding-right: 8px; }
+  html.nav-collapsed .brand-block { justify-content: center; padding-right: 0; gap: 0; }
+  html.nav-collapsed .nav-reopen { display: none; }
 }
+
+/* En escritorio el riel colapsado ocupa su lugar en el flujo, así que el
+   contenido NO necesita margen extra (el padding del botón flotante vive en
+   el @media de pantallas angostas, donde el botón sí aparece). */
 
 /* Fondo oscuro detrás del menú abierto en pantallas chicas. Sin él, tocar
    "afuera" para cerrar no tiene dónde apoyarse. */

@@ -282,6 +282,53 @@ def test_reject_missing_incident_404(api_test_client):
 
 
 # ---------------------------------------------------------------------------
+# /incidents/{id}/resolve  -- move a handled incident out of in_progress
+# ---------------------------------------------------------------------------
+
+
+def test_resolve_moves_incident_to_a_handled_state(api_test_client, fake_cache):
+    inc = _pending_incident("INC-R1")
+    inc["status"] = "in_progress"
+    asyncio.run(fake_cache.set_json("incident:INC-R1", inc))
+
+    resp = api_test_client.post("/incidents/INC-R1/resolve", json={"status": "resolved"})
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "resolved", "incident_id": "INC-R1"}
+
+    stored = asyncio.run(fake_cache.get_json("incident:INC-R1"))
+    assert stored["status"] == "resolved"
+    # Actions are left exactly as they were (unlike /reject).
+    by_type = {a["action"]["action_type"]: a["status"] for a in stored["actions_executed"]}
+    assert "rejected" not in by_type.values()
+    # The transition is on the timeline.
+    assert stored["execution_log"][-1]["event"] == "incident_resolved"
+    assert stored["execution_log"][-1]["to_status"] == "resolved"
+
+
+def test_resolve_rejects_an_invalid_target_status(api_test_client, fake_cache):
+    asyncio.run(fake_cache.set_json("incident:INC-R2", _pending_incident("INC-R2")))
+    resp = api_test_client.post("/incidents/INC-R2/resolve", json={"status": "closed"})
+    assert resp.status_code == 400
+
+
+def test_resolve_missing_incident_404(api_test_client):
+    resp = api_test_client.post("/incidents/nope/resolve", json={"status": "resolved"})
+    assert resp.status_code == 404
+
+
+def test_handled_incident_is_not_flagged_pending(api_test_client, fake_cache):
+    # Regression: a resolved/contained incident with a leftover pending action
+    # used to still show "Pendiente" in the queue and inflate the bell.
+    for status in ("resolved", "contained"):
+        inc = _pending_incident(f"INC-H-{status}")
+        inc["status"] = status
+        asyncio.run(fake_cache.set_json(f"incident:INC-H-{status}", inc))
+        assert api_test_client.get(f"/incidents/INC-H-{status}").json()["has_pending_approval"] is False
+        row = next(r for r in api_test_client.get("/incidents").json() if r["id"] == f"INC-H-{status}")
+        assert row["has_pending_approval"] is False
+
+
+# ---------------------------------------------------------------------------
 # I4: approve/reject must persist with the incident TTL, not the 1-hour default
 # ---------------------------------------------------------------------------
 

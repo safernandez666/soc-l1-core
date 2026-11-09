@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Reporte de caso</title>
+<link rel="stylesheet" href="/static/tailwind.css">
+<style>
+/* El reporte se lee y se imprime en claro (documento), sin importar el tema. */
+body{background:#f4f5f7;color:#1a1a1a;margin:0;font-size:14px;line-height:1.55}
+.rp-toolbar{position:sticky;top:0;display:flex;gap:10px;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid #e3e5e9;z-index:5}
+.rp-toolbar .sp{flex:1}
+.rp-doc{max-width:860px;margin:24px auto;background:#fff;padding:40px 48px;border:1px solid #e3e5e9;border-radius:8px}
+.rp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:2px solid #6246ea;padding-bottom:16px;margin-bottom:22px}
+.rp-brand{display:flex;align-items:center;gap:10px}
+.rp-brand img{width:34px;height:34px}
+.rp-brand b{font-size:18px;color:#2b2c34}
+.rp-brand span{display:block;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em}
+.rp-head-meta{text-align:right;font-size:12px;color:#6b7280}
+.rp-title{font-size:22px;font-weight:700;color:#2b2c34;margin:0 0 4px}
+.rp-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.rp-chip{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:#eef0ff;color:#6246ea}
+.rp-chip.crit{background:#fde7e7;color:#c0392b}.rp-chip.high{background:#fdeede;color:#b9770e}
+.rp-chip.closed{background:#eef0f2;color:#6b7280}
+h2.rp-sec{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#6246ea;border-bottom:1px solid #e9eaee;padding-bottom:6px;margin:26px 0 12px}
+.rp-summary{font-size:14.5px;line-height:1.65;color:#2b2c34}
+.rp-ia{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#eef0ff;color:#6246ea;vertical-align:middle;margin-right:6px}
+.rp-ent,.rp-mitre{display:flex;flex-wrap:wrap;gap:8px}
+.rp-tag{font-size:12px;padding:3px 9px;border-radius:6px;background:#f1f2f4;color:#374151}
+.rp-tag b{color:#6246ea}
+.rp-inc{border:1px solid #e9eaee;border-radius:8px;padding:14px 16px;margin-bottom:12px}
+.rp-inc-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.rp-inc-id{font-weight:700;color:#2b2c34}
+.rp-inc-meta{font-size:12px;color:#6b7280;margin:2px 0 8px}
+.rp-narr{font-size:13px;color:#333;white-space:pre-wrap}
+.rp-mini-h{font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;margin:10px 0 4px}
+.rp-list{margin:0;padding-left:18px;font-size:12.5px;color:#374151}
+table.rp-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.rp-tbl th,.rp-tbl td{text-align:left;padding:6px 8px;border-bottom:1px solid #eef0f2}
+.rp-tbl th{color:#6b7280;font-weight:600;text-transform:uppercase;font-size:10.5px;letter-spacing:.03em}
+.rp-tl{list-style:none;margin:0;padding:0;position:relative}
+.rp-tl-item{display:flex;gap:12px;padding:0 0 14px;position:relative}
+.rp-tl-item:not(:last-child)::before{content:"";position:absolute;left:12px;top:26px;bottom:0;width:2px;background:#e9eaee}
+.rp-tl-ico{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#eef0ff;color:#6246ea;z-index:1}
+.rp-tl-ico svg{width:14px;height:14px}
+.rp-tl-ico.dec{background:#fdeede;color:#b9770e}
+.rp-tl-ico.done{background:#e6f6ec;color:#1b8a4b}
+.rp-tl-ico.new{background:#eef0f2;color:#6b7280}
+.rp-tl-body{padding-top:2px;min-width:0}
+.rp-tl-body time{display:block;font-size:11px;color:#9aa0ab;font-variant-numeric:tabular-nums}
+.rp-tl-text{font-size:12.5px;color:#374151}
+.rp-tl-ref{color:#9aa0ab;font-size:11px}
+.rp-foot{margin-top:28px;padding-top:12px;border-top:1px solid #e9eaee;font-size:11px;color:#9aa0ab;text-align:center}
+.btn{font:inherit;cursor:pointer;border:1px solid #d0d3d9;background:#fff;color:#2b2c34;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600}
+.btn.primary{background:#6246ea;border-color:#6246ea;color:#fff}
+.btn:hover{filter:brightness(.97)}
+@media print{
+  .rp-toolbar{display:none}
+  body{background:#fff}
+  .rp-doc{max-width:none;margin:0;border:0;border-radius:0;padding:0}
+  .rp-inc{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="rp-toolbar">
+  <button class="btn primary" onclick="window.print()">Imprimir / Guardar PDF</button>
+  <button class="btn" onclick="copyMarkdown()" id="mdBtn">Copiar Markdown</button>
+  <span class="sp"></span>
+  <a class="btn" id="backLink" href="/static/casos.html">Volver a Casos</a>
+</div>
+<div class="rp-doc" id="doc"><p style="color:#6b7280">Cargando reporte…</p></div>
+
+<script>
+let REPORT = null;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fdate(iso){ if(!iso) return '—'; const d=new Date(iso); return isNaN(d)?'—':d.toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'}); }
+const PRIO={critical:'Crítica',high:'Alta',medium:'Media',low:'Baja'};
+const ENT={ip:'IP',user:'Usuario',host:'Host'};
+// Timeline con íconos por tipo de evento (como "Plan de respuesta y acciones").
+const TL_ICON={
+  incident_created:'<path d="M4 21V3M4 4h12l-2.5 4L16 12H4"/>',
+  action_executed:'<path d="M13 2 3 14h8l-1 8 11-13h-8z"/>',
+  actions_decided:'<path d="M9 11l3 3L22 4"/><path d="M21 12v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/>',
+  incident_resolved:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>'
+};
+const TL_KIND={actions_decided:'dec',incident_resolved:'done'};
+function tlSvg(ev){const p=TL_ICON[ev]||'<circle cx="12" cy="12" r="4"/>';return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;}
+function tlItem(e){
+  const kind=TL_KIND[e.event]||(e.event==='incident_created'?'new':'');
+  return `<li class="rp-tl-item"><span class="rp-tl-ico ${kind}">${tlSvg(e.event)}</span><div class="rp-tl-body"><time>${fdate(e.at)}</time><div class="rp-tl-text">${esc(e.text)}${e.incident_id?` <span class="rp-tl-ref">${esc(e.incident_id)}</span>`:''}</div></div></li>`;
+}
+function prioChip(p){const c=p==='critical'?'crit':(p==='high'?'high':'');return `<span class="rp-chip ${c}">${esc(PRIO[p]||p||'—')}</span>`;}
+
+async function load(){
+  const id = new URLSearchParams(location.search).get('case');
+  const doc = document.getElementById('doc');
+  if(!id){ doc.innerHTML='<p>Falta el parámetro ?case=</p>'; return; }
+  document.getElementById('backLink').href = '/static/casos.html?id='+encodeURIComponent(id);
+  try{
+    const r = await fetch(`/cases/${encodeURIComponent(id)}/report`, {cache:'no-store'});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+    REPORT = d;
+    render(d);
+  }catch(e){ doc.innerHTML = `<p style="color:#c0392b">No se pudo generar el reporte: ${esc(e.message)}</p>`; }
+}
+
+function render(d){
+  const c = d.case;
+  const statusChip = c.status==='closed' ? '<span class="rp-chip closed">Cerrado</span>' : '<span class="rp-chip">Abierto</span>';
+  const ents = (d.entities||[]).map(e=>`<span class="rp-tag"><b>${esc(ENT[e.type]||e.type)}</b> ${esc(e.display||e.value)}${e.count?` · visto ${e.count}×`:''}</span>`).join('') || '—';
+  const mitre = (d.mitre||[]).map(t=>`<span class="rp-tag">${esc(t)}</span>`).join('') || '<span class="rp-tag">Sin técnicas etiquetadas</span>';
+  const incs = (d.incidents||[]).map(renderInc).join('');
+  const tl = (d.timeline||[]).map(tlItem).join('') || '<li class="rp-tl-item"><div class="rp-tl-body"><div class="rp-tl-text">Sin eventos registrados.</div></div></li>';
+  const actions = (d.actions||[]).map(a=>`<tr><td>${esc(a.incident_id)}</td><td>${esc(a.action_type||'—')}</td><td>${esc(a.status||'—')}</td><td>${esc(a.result||'—')}</td></tr>`).join('');
+  document.getElementById('doc').innerHTML = `
+    <div class="rp-head">
+      <div class="rp-brand"><img src="/static/assets/soar-shield.svg" alt=""><div><b>SOC L1</b><span>Reporte de caso</span></div></div>
+      <div class="rp-head-meta">Generado: ${fdate(d.generated_at)}<br>${esc(c.id)}</div>
+    </div>
+    <h1 class="rp-title">${esc(c.title||'Caso correlacionado')}</h1>
+    <div class="rp-chips">${statusChip} ${prioChip(c.priority)} <span class="rp-chip">${c.incident_count} incidente${c.incident_count===1?'':'s'}</span></div>
+
+    <h2 class="rp-sec">Resumen ejecutivo</h2>
+    <p class="rp-summary">${d.summary && d.summary.mode==='llm' ? '<span class="rp-ia">IA</span>' : ''}${esc(d.summary ? d.summary.text : '')}</p>
+
+    <h2 class="rp-sec">Entidades involucradas</h2>
+    <div class="rp-ent">${ents}</div>
+
+    <h2 class="rp-sec">Técnicas MITRE ATT&CK</h2>
+    <div class="rp-mitre">${mitre}</div>
+
+    <h2 class="rp-sec">Incidentes (${(d.incidents||[]).length})</h2>
+    ${incs}
+
+    <h2 class="rp-sec">Línea de tiempo</h2>
+    <ul class="rp-tl">${tl}</ul>
+
+    ${actions ? `<h2 class="rp-sec">Acciones de respuesta</h2>
+    <table class="rp-tbl"><thead><tr><th>Incidente</th><th>Acción</th><th>Estado</th><th>Resultado</th></tr></thead><tbody>${actions}</tbody></table>` : ''}
+
+    <div class="rp-foot">SOC L1 Core · Documento generado automáticamente a partir de los datos del caso.</div>`;
+}
+
+function renderInc(i){
+  const controls = (i.security_controls||[]).map(c=>`<li>${esc(c.name||c.rule_id)} — ${esc(c.effect||'')}</li>`).join('');
+  const acts = (i.actions||[]).map(a=>`<li>${esc(a.action_type||'—')} · ${esc(a.status||'—')}</li>`).join('');
+  const mitre = (i.mitre_techniques||[]).join(', ');
+  return `<div class="rp-inc">
+    <div class="rp-inc-h"><span class="rp-inc-id">${esc(i.id)}</span>${prioChip(i.priority)}<span class="rp-tag">${esc(i.status||'')}</span>${i.risk_score!=null?`<span class="rp-tag">Riesgo ${esc(i.risk_score)}</span>`:''}</div>
+    <div class="rp-inc-meta">${esc(i.title||'')} · ${fdate(i.created_at)} · ${esc(i.agent_name||'—')}${i.source_ip?` · ${esc(i.source_ip)}`:''}${i.user?` · ${esc(i.user)}`:''}${mitre?` · MITRE ${esc(mitre)}`:''}</div>
+    ${i.narrative?`<div class="rp-narr">${esc(i.narrative)}</div>`:''}
+    ${controls?`<div class="rp-mini-h">Controles aplicados</div><ul class="rp-list">${controls}</ul>`:''}
+    ${acts?`<div class="rp-mini-h">Acciones</div><ul class="rp-list">${acts}</ul>`:''}
+  </div>`;
+}
+
+function toMarkdown(d){
+  const c=d.case; const L=[];
+  L.push(`# Reporte de caso — ${c.id}`,'');
+  L.push(`**${c.title||'Caso correlacionado'}**`,'');
+  L.push(`- Estado: ${c.status==='closed'?'Cerrado':'Abierto'}`);
+  L.push(`- Prioridad: ${PRIO[c.priority]||c.priority||'—'}`);
+  L.push(`- Incidentes: ${c.incident_count}`);
+  L.push(`- Generado: ${fdate(d.generated_at)}`,'');
+  L.push(`## Resumen ejecutivo`, d.summary?d.summary.text:'', '');
+  L.push(`## Entidades`, ...(d.entities||[]).map(e=>`- ${ENT[e.type]||e.type}: ${e.display||e.value}${e.count?` (visto ${e.count}×)`:''}`), '');
+  L.push(`## MITRE ATT&CK`, (d.mitre||[]).join(', ')||'—', '');
+  L.push(`## Incidentes`);
+  (d.incidents||[]).forEach(i=>{
+    L.push(`### ${i.id} — ${i.title||''}`);
+    L.push(`- Prioridad ${PRIO[i.priority]||i.priority} · Estado ${i.status} · Riesgo ${i.risk_score}`);
+    if((i.mitre_techniques||[]).length) L.push(`- MITRE: ${i.mitre_techniques.join(', ')}`);
+    if(i.narrative) L.push('', i.narrative);
+    (i.actions||[]).forEach(a=>L.push(`- Acción: ${a.action_type} (${a.status})`));
+    L.push('');
+  });
+  L.push(`## Línea de tiempo`, ...(d.timeline||[]).map(e=>`- ${fdate(e.at)} — ${e.text}`), '');
+  return L.join('\n');
+}
+
+async function copyMarkdown(){
+  if(!REPORT) return;
+  const btn=document.getElementById('mdBtn');
+  try{ await navigator.clipboard.writeText(toMarkdown(REPORT)); btn.textContent='✓ Copiado'; }
+  catch(e){ btn.textContent='No se pudo copiar'; }
+  setTimeout(()=>{btn.textContent='Copiar Markdown';}, 2500);
+}
+
+load();
+</script>
+</body>
+</html>

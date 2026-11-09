@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Detecciones</title>
+<meta name="theme-color" content="#0D0D0D">
+<script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0D0D0D':'#EFF0F3';})()</script>
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<style>
+.dt-head{margin-bottom:18px}
+.dt-head h1{font-size:24px;color:var(--color-soc-text)}
+.dt-head p{max-width:80ch;margin:8px 0 0;color:var(--color-gray-500);line-height:1.55}
+.dt-cov{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:18px 20px;border:1px solid var(--color-gray-200);border-radius:14px;background:var(--color-gray-dark);margin-bottom:18px}
+[data-theme="dark"] .dt-cov{border-color:var(--color-gray-800)}
+.dt-cov-num{font-size:34px;font-weight:700;color:var(--color-soc-link);line-height:1;font-variant-numeric:tabular-nums}
+.dt-cov-txt{font-size:13.5px;color:var(--color-gray-500)}
+.dt-cov-txt b{color:var(--color-soc-text)}
+.dt-bar{flex:1;min-width:160px;height:10px;border-radius:999px;background:var(--color-gray-200);overflow:hidden}
+[data-theme="dark"] .dt-bar{background:var(--color-gray-800)}
+.dt-bar>span{display:block;height:100%;background:var(--color-brand-400)}
+.dt-sec-h{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--color-gray-400);margin:22px 0 10px}
+.dt-tech{display:flex;flex-wrap:wrap;gap:8px}
+.dt-tech-chip{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--color-brand-50);color:var(--color-soc-link)}
+.dt-tech-chip b{font-weight:700}
+.dt-tech-chip span{opacity:.7;margin-left:4px}
+table.dt-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.dt-tbl th,.dt-tbl td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--color-gray-200)}
+[data-theme="dark"] .dt-tbl th,[data-theme="dark"] .dt-tbl td{border-bottom-color:var(--color-gray-800)}
+.dt-tbl th{color:var(--color-gray-400);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.dt-tbl td.rid{font-weight:600;color:var(--color-soc-text);font-variant-numeric:tabular-nums}
+.dt-lvl{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .dt-lvl{background:var(--color-gray-800);color:var(--color-gray-300)}
+.dt-lvl.hi{background:var(--color-error-50);color:var(--color-error-700)}
+.dt-mitre{font-size:11.5px;color:var(--color-soc-link)}
+.dt-empty{padding:28px;text-align:center;color:var(--color-gray-500);border:1px dashed var(--color-gray-200);border-radius:14px}
+[data-theme="dark"] .dt-empty{border-color:var(--color-gray-800)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div><span class="brand-platform">SOC <b>L1</b></span><span class="brand-version">v0.1.0</span></div>
+  </div>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
+    <a href="/static/config.html">Configuración</a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+  <header class="dt-head">
+    <h1>Detecciones y cobertura</h1>
+    <p>Las reglas de Wazuh que están detectando en tu entorno, mapeadas a MITRE ATT&amp;CK, y cuánto del ATT&amp;CK cubren. A diferencia de la página MITRE (qué se vio), esto es el inventario a nivel regla: qué sos capaz de detectar y qué técnicas quedan sin ninguna regla.</p>
+  </header>
+  <div id="dtBody"><div class="loading">Cargando catálogo de detección…</div></div>
+</div>
+</div>
+</div>
+
+<script src="/static/sidebar.js"></script>
+<script>
+function fdate(iso){ if(!iso) return '—'; const d=new Date(iso); return isNaN(d)?'—':d.toLocaleDateString('es-AR',{day:'2-digit',month:'short'}); }
+
+async function load(){
+  const body = document.getElementById('dtBody');
+  try{
+    const r = await fetch('/detections', {cache:'no-store'});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+    const cov = d.coverage || {covered_count:0,total:0,pct:0,techniques:[]};
+    const gaps = Math.max(0, (cov.total||0) - (cov.covered_count||0));
+    const rules = d.rules || [];
+    const techChips = (cov.techniques||[]).map(t=>`<span class="dt-tech-chip"><b>${escapeHtml(t.id)}</b>${t.name?` ${escapeHtml(t.name)}`:''}<span>×${t.rule_count}</span></span>`).join('') || '<span class="dt-tech-chip">Sin técnicas cubiertas todavía</span>';
+    const rows = rules.map(x=>`
+      <tr>
+        <td class="rid">${escapeHtml(x.rule_id)}</td>
+        <td><span class="dt-lvl ${(x.level||0)>=10?'hi':''}">${escapeHtml(String(x.level??'—'))}</span></td>
+        <td>${escapeHtml(x.description||'—')}</td>
+        <td class="dt-mitre">${(x.mitre||[]).map(escapeHtml).join(', ')||'—'}</td>
+        <td>${x.count||0}</td>
+        <td>${fdate(x.last_seen)}</td>
+      </tr>`).join('');
+    body.innerHTML = `
+      <div class="dt-cov">
+        <div><div class="dt-cov-num">${cov.pct||0}%</div></div>
+        <div style="flex:1;min-width:200px">
+          <div class="dt-cov-txt"><b>${cov.covered_count||0}</b> de <b>${cov.total||0}</b> técnicas MITRE cubiertas por al menos una regla · <b>${gaps}</b> sin cubrir</div>
+          <div class="dt-bar" style="margin-top:8px"><span style="width:${Math.min(100,cov.pct||0)}%"></span></div>
+          <div class="dt-cov-txt" style="margin-top:6px">${rules.length} regla${rules.length===1?'':'s'} de detección en uso.</div>
+        </div>
+      </div>
+      <div class="dt-sec-h">Técnicas cubiertas</div>
+      <div class="dt-tech">${techChips}</div>
+      <div class="dt-sec-h">Reglas de detección en uso</div>
+      ${rules.length ? `<div class="table-wrap"><table class="dt-tbl"><thead><tr><th>Regla</th><th>Nivel</th><th>Descripción</th><th>MITRE</th><th>Veces</th><th>Última</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : '<div class="dt-empty">Todavía no entró ninguna alerta. El catálogo se llena a medida que las reglas de Wazuh disparan.</div>'}`;
+  }catch(e){
+    body.innerHTML = `<div class="error">No se pudo cargar el catálogo: ${escapeHtml(e.message)}</div>`;
+  }
+}
+load();
+</script>
+</body>
+</html>

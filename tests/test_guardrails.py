@@ -421,6 +421,29 @@ async def test_require_approval_rule_gates_a_non_destructive_automated_action(
 
 
 @pytest.mark.asyncio
+async def test_a_fired_rule_is_recorded_on_the_incident_for_the_detail_view(
+    fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service
+):
+    """A guardrail that fires is recorded in ``incident.security_controls``
+    (name + effect + the action types it touched), so the detail view can
+    explain deterministically why the action is gated -- not the LLM's word.
+    A wired-but-empty config leaves it empty."""
+    await store_rules(
+        fake_config_service,
+        rule(id="r-notify", name="Notificaciones con revisión", action_types=["notify"],
+             effect=EFFECT_REQUIRE_APPROVAL),
+    )
+    result = await narrate(
+        fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service
+    )
+    controls = result["security_controls"]
+    assert len(controls) == 1
+    assert controls[0]["name"] == "Notificaciones con revisión"
+    assert controls[0]["effect"] == EFFECT_REQUIRE_APPROVAL
+    assert "notify" in controls[0]["action_types"]
+
+
+@pytest.mark.asyncio
 async def test_require_approval_rule_that_does_not_match_leaves_the_action_approved(
     fake_broker, fake_cache, fake_registry_with_wazuh_and_ad, fake_config_service
 ):

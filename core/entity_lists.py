@@ -169,6 +169,25 @@ async def load_lists(config_service: Any) -> dict:
     return dict(stored) if isinstance(stored, dict) else {}
 
 
+async def load_lists_or_raise(config_service: Any) -> dict:
+    """Like :func:`load_lists` but fail-CLOSED: a read error or a corrupt
+    (non-dict) stored value RAISES instead of degrading to ``{}``.
+
+    The block-effect guardrail path (``evaluate_guardrails_or_raise``) uses this
+    so a transient store outage OR a single corrupted ``entity_lists`` row is
+    treated as "cannot verify the protection lists" -> the executor refuses to
+    dispatch, rather than silently letting a list-based block rule stop matching
+    and an already-approved destructive action slip through."""
+    if config_service is None:
+        return {}
+    stored = await config_service.get(LISTS_KEY, default={})  # may raise -> fail closed
+    if stored is None:
+        return {}
+    if not isinstance(stored, dict):
+        raise ValueError("entity_lists corrupto: se esperaba un dict de listas")
+    return dict(stored)
+
+
 async def save_lists(config_service: Any, lists_by_id: dict, updated_by: str = "system") -> None:
     await config_service.set(LISTS_KEY, dict(lists_by_id), updated_by=updated_by)
 

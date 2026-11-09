@@ -27,10 +27,12 @@ const GLYPH_MALWARE = 2;       // tercer glifo del atlas: en qué se convierte e
 const QUIET_RX = 3.4;
 const QUIET_RY = 1.9;
 
-const C_DIGIT = new THREE.Color('#c7c9cb');   // --color-gray-400 (oscuro)
-const C_ANOMALY = new THREE.Color('#ff8e3c'); // --color-brand-500
-const C_RIM = '#d8d9db';                      // --color-gray-300 (oscuro)
-const C_HANDLE = '#8f9296';
+// Paleta Happy Hues 6: lupa violeta (marca) sobre dígitos grises, que
+// encuentra una anomalía coral (terciario). Los tres colores de la paleta.
+const C_DIGIT = new THREE.Color('#c7c9cb');   // --color-gray-400 (los binarios)
+const C_ANOMALY = new THREE.Color('#e45858'); // --color-soc-tertiary (coral: la amenaza)
+const C_RIM = '#8b73ff';                      // --color-brand (violeta claro): el vidrio de la lupa
+const C_HANDLE = '#6246ea';                   // --color-brand-500 (violeta): el mango
 
 // Fases del ciclo, en segundos. scan: la lupa orbita el copy. lock: elige
 // el hallazgo y va hacia él; su columna se detiene (la evidencia se

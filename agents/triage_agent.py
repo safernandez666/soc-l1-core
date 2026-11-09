@@ -23,8 +23,10 @@ from core.message_broker import BrokerClient
 from core.models import Alert, Incident, IncidentStatus
 
 from core.base_agent import BaseAgent
+from core.detections import record_detection
 from core.entity_lists import load_lists
 from core.risk_adjustments import load_adjustments
+from core.scoring_settings import load_scoring_settings
 from agents.triage_scorer import RiskScorer
 
 
@@ -60,7 +62,18 @@ class TriageAgent(BaseAgent):
             business_hours_end=self.config.get("business_hours_end", 18),
             scoring_timezone=self.config.get("scoring_timezone", "UTC"),
             sensitive_networks=self.config.get("sensitive_networks_list", []),
+            off_hours_bonus=self.config.get("off_hours_bonus", RiskScorer.BONUS_OFF_HOURS),
         )
+        # Env values are the FALLBACK; the operator's live scoring settings
+        # (``core.scoring_settings``, read per alert) override them so the
+        # business-hours window / timezone / off-hours weight retune without a
+        # restart. Captured once here, applied onto the scorer in ``process``.
+        self._scoring_base = {
+            "business_hours_start": self.scorer.business_hours_start,
+            "business_hours_end": self.scorer.business_hours_end,
+            "timezone": self.scorer.scoring_timezone,
+            "off_hours_bonus": self.scorer.off_hours_bonus,
+        }
         self.dedup_window_minutes = self.config.get("dedup_window_minutes", 30)
 
     # ------------------------------------------------------------------
@@ -70,6 +83,13 @@ class TriageAgent(BaseAgent):
     async def process(self, payload: dict) -> Optional[dict]:
         """Process a single alert payload."""
         alert = Alert(**payload)
+
+        # Detection catalog: record the rule behind this alert (even if it's
+        # about to be deduplicated -- the rule still fired). Fail-soft.
+        try:
+            await record_detection(self.cache, alert)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("detection_record_failed", rule_id=alert.rule_id, error=str(exc))
 
         # 1. Duplicate check
         if await self._check_duplicate(alert):
@@ -86,6 +106,13 @@ class TriageAgent(BaseAgent):
         category = self.scorer.classify_category(alert)
 
         # 3. Risk scoring, with the operator's live context adjustments.
+        #    The business-hours window / timezone / off-hours weight are also
+        #    live: apply them onto the scorer before scoring this alert.
+        scoring = await load_scoring_settings(self.config_service, base=self._scoring_base)
+        self.scorer.business_hours_start = scoring["business_hours_start"]
+        self.scorer.business_hours_end = scoring["business_hours_end"]
+        self.scorer.scoring_timezone = scoring["timezone"]
+        self.scorer.off_hours_bonus = scoring["off_hours_bonus"]
         lists_by_id = await load_lists(self.config_service)
         adjustments = await load_adjustments(self.config_service)
         score, score_basis = self.scorer.score_breakdown(
@@ -154,13 +181,27 @@ class TriageAgent(BaseAgent):
     async def _check_duplicate(self, alert: Alert) -> bool:
         """Return ``True`` when this alert is a known duplicate.
 
-        A duplicate is defined as the same *source_ip* + *rule_id* pair seen
-        within the configured deduplication window.
+        A duplicate is the same *scope* + *rule_id* seen within the configured
+        window. The scope is the *source_ip* when present (the usual case:
+        collapse a burst from one attacker IP into one incident). Some alerts
+        carry no attacker IP -- e.g. a Windows/SMB brute-force aggregate that
+        only names the targeted host -- and those used to skip dedup entirely,
+        so each burst made a fresh incident. For them we fall back to the
+        *agent_id* (the reporting host + rule), namespaced so it can't collide
+        with an IP-scoped key. Without either, there's nothing stable to key
+        on, so we don't dedup (a new incident is the safe choice).
         """
-        if not alert.source_ip or not alert.rule_id:
+        if not alert.rule_id:
             return False
 
-        dup_key = f"dedup:{alert.source_ip}:{alert.rule_id}"
+        if alert.source_ip:
+            scope = alert.source_ip
+        elif alert.agent_id:
+            scope = f"agent:{alert.agent_id}"
+        else:
+            return False
+
+        dup_key = f"dedup:{scope}:{alert.rule_id}"
         existing = await self.cache.get(dup_key)
         if existing:
             return True

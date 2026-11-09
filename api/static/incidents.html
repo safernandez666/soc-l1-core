@@ -185,14 +185,39 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 [data-theme="dark"] .status-tag{background:#ffffff12;color:var(--color-gray-300)}
 .inc-cat-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600);text-transform:capitalize}
 [data-theme="dark"] .inc-cat-tag{background:#ffffff12;color:var(--color-gray-300)}
+/* "Controles de seguridad aplicados": guardrails que dispararon + ajustes de
+   riesgo, determinístico (no lo escribe el LLM). */
+.inc-control-row{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--color-gray-100)}
+[data-theme="dark"] .inc-control-row{border-bottom-color:var(--color-gray-800)}
+.inc-control-row:last-child{border-bottom:none}
+.inc-control-main{flex:1;min-width:0}
+.inc-control-name{font-size:13px;font-weight:600;color:var(--color-gray-800)}
+[data-theme="dark"] .inc-control-name{color:var(--color-white)}
+.inc-control-sub{font-size:12px;color:var(--color-gray-500);margin-top:2px}
+[data-theme="dark"] .inc-control-sub{color:var(--color-gray-400)}
+.inc-effect-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .inc-effect-tag{background:#ffffff12;color:var(--color-gray-300)}
+.inc-effect-tag.block{background:var(--color-error-50);color:var(--color-error-700)}
+[data-theme="dark"] .inc-effect-tag.block{background:var(--color-error-50);color:var(--color-error-300)}
+.inc-effect-tag.require_approval{background:var(--color-warning-50);color:var(--color-warning-700)}
+[data-theme="dark"] .inc-effect-tag.require_approval{background:var(--color-warning-50);color:var(--color-warning-400)}
+.inc-effect-tag.escalate_priority{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .inc-effect-tag.escalate_priority{background:var(--color-success-50);color:var(--color-success-300)}
+.inc-control-sub-h{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--color-gray-400);margin:12px 0 2px}
 .status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-700)}
 [data-theme="dark"] .status-tag.resolved,[data-theme="dark"] .status-tag.contained{background:var(--color-success-50);color:var(--color-success-300)}
+/* Estados activos, con color propio para distinguirlos de un vistazo:
+   abierto = azul (recién entrado), en progreso = ámbar (se está trabajando). */
+.status-tag.open{background:color-mix(in srgb,var(--color-soc-link) 14%,transparent);color:var(--color-soc-link)}
+.status-tag.in_progress{background:var(--color-warning-50);color:var(--color-warning-700)}
+[data-theme="dark"] .status-tag.in_progress{background:var(--color-warning-50);color:var(--color-warning-400)}
 .status-tag.closed{background:transparent;color:var(--color-gray-400)}
 
 /* Pending-approval indicator -- reuses the same warning palette as the
    "high" priority tag above. */
 .pending-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--color-warning-50);color:var(--color-warning-700)}
 [data-theme="dark"] .pending-badge{background:var(--color-warning-50);color:var(--color-warning-400)}
+.pending-none{color:var(--color-gray-400);font-weight:600}
 
 /* Detail slide-over. Visual/structural pattern (overlay + card + head +
    close button + scrollable body) follows the read-only reference at
@@ -225,9 +250,60 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 [data-theme="dark"] .inc-kv b{color:var(--color-white)}
 .inc-basis-list,.inc-manual-list{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--color-gray-500)}
 [data-theme="dark"] .inc-basis-list,[data-theme="dark"] .inc-manual-list{color:var(--color-gray-400)}
+/* Cabecera-resumen del detalle: el risk score como punto focal (número
+   grande, coloreado por severidad) y, al lado, prioridad/estado/confianza. */
+.inc-hero{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.inc-hero-risk{flex-shrink:0;width:76px;height:76px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--color-gray-100)}
+[data-theme="dark"] .inc-hero-risk{background:#ffffff0d}
+.inc-hero-risk.high{background:var(--color-error-50)}
+.inc-hero-risk.mid{background:var(--color-warning-50)}
+.inc-hero-risk.low{background:var(--color-success-50)}
+.inc-hero-num{font-size:30px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:var(--color-gray-700)}
+[data-theme="dark"] .inc-hero-num{color:var(--color-white)}
+.inc-hero-risk.high .inc-hero-num{color:var(--color-error-600)}
+.inc-hero-risk.mid .inc-hero-num{color:var(--color-warning-700)}
+.inc-hero-risk.low .inc-hero-num{color:var(--color-success-700)}
+[data-theme="dark"] .inc-hero-risk.high .inc-hero-num{color:var(--color-error-300)}
+[data-theme="dark"] .inc-hero-risk.mid .inc-hero-num{color:var(--color-warning-400)}
+[data-theme="dark"] .inc-hero-risk.low .inc-hero-num{color:var(--color-success-300)}
+.inc-hero-cap{margin-top:4px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--color-gray-400)}
+.inc-hero-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.inc-hero-tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inc-hero-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.inc-conf-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-gray-100);color:var(--color-gray-600)}
+[data-theme="dark"] .inc-conf-chip{background:#ffffff12;color:var(--color-gray-300)}
+.inc-basis-label{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--color-gray-400)}
 .inc-narrative{white-space:pre-wrap;font-size:13.5px;line-height:1.6;color:var(--color-gray-700);
   background:var(--color-gray-50);border-radius:var(--radius-xl,12px);padding:14px}
 [data-theme="dark"] .inc-narrative{background:#ffffff0d;color:var(--color-gray-300)}
+/* Chip de Caso correlacionado (en el hero del detalle) */
+.inc-case-chip{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--color-brand-50);color:var(--color-soc-link);text-decoration:none;white-space:nowrap}
+.inc-case-chip:hover{text-decoration:underline}
+/* Chip de veredicto */
+.inc-verdict-chip{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.inc-verdict-chip.true_positive{background:var(--color-error-50);color:var(--color-error-700)}
+.inc-verdict-chip.false_positive{background:var(--color-gray-100);color:var(--color-gray-600)}
+.inc-verdict-chip.benign{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .inc-verdict-chip.false_positive{background:var(--color-gray-800);color:var(--color-gray-300)}
+.inc-verdict-pick{margin:12px 0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.inc-verdict-lbl{font-size:12px;color:var(--color-gray-500);font-weight:600}
+.inc-verdict-pick label{display:flex;align-items:center;gap:7px;cursor:pointer}
+/* Entidades (contexto histórico) */
+.inc-ent-list{display:flex;flex-direction:column;gap:8px}
+.inc-ent-row{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--color-gray-200);border-radius:10px}
+.inc-ent-main{flex:1;min-width:0}
+.inc-ent-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.inc-ent-verd{margin-top:6px;font-size:12px;color:var(--color-gray-500)}
+.inc-ent-fp{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;color:var(--color-warning-700);background:var(--color-warning-100);padding:1px 7px;border-radius:999px}
+[data-theme="dark"] .inc-ent-fp{color:var(--color-warning-400);background:color-mix(in srgb, var(--color-warning-500) 16%, transparent)}
+[data-theme="dark"] .inc-ent-row{border-color:var(--color-gray-800)}
+.inc-ent-row.recurring{border-color:var(--color-warning-300);background:var(--color-warning-50)}
+[data-theme="dark"] .inc-ent-row.recurring{border-color:var(--color-warning-700);background:color-mix(in srgb, var(--color-warning-500) 10%, transparent)}
+.inc-ent-type{flex:0 0 auto;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--color-soc-link);background:var(--color-brand-50);padding:2px 8px;border-radius:999px}
+.inc-ent-val{font-size:13.5px;font-weight:600;color:var(--color-soc-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.inc-ent-hist{flex:1;min-width:140px;font-size:12.5px;color:var(--color-gray-500)}
+.inc-ent-badge{flex:0 0 auto;font-size:10.5px;font-weight:700;color:var(--color-warning-700);background:var(--color-warning-100);padding:2px 8px;border-radius:999px}
+[data-theme="dark"] .inc-ent-badge{color:var(--color-warning-400);background:color-mix(in srgb, var(--color-warning-500) 16%, transparent)}
 .inc-action-result{margin-top:8px;font-size:12.5px;color:var(--color-gray-500)}
 [data-theme="dark"] .inc-action-result{color:var(--color-gray-400)}
 .inc-action-result.err{color:var(--color-error-700)}
@@ -280,7 +356,8 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 .inc-timeline-time{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
 .inc-timeline-meta{font-size:12px;color:var(--color-gray-500);margin-top:4px}
 [data-theme="dark"] .inc-timeline-meta{color:var(--color-gray-400)}
-.inc-danger-zone{margin-top:24px;padding-top:16px;border-top:1px solid var(--color-gray-200)}
+.inc-resolve-zone{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.inc-danger-zone{margin-top:16px;padding-top:16px;border-top:1px solid var(--color-gray-200)}
 [data-theme="dark"] .inc-danger-zone{border-top-color:var(--color-gray-800)}
 .mitre-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;font-family:var(--font-mono);background:var(--color-gray-100);color:var(--color-gray-600);margin:2px}
 [data-theme="dark"] .mitre-tag{background:#ffffff12;color:var(--color-gray-400)}
@@ -305,6 +382,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
     <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
     <div class="side-nav-h">Plataforma</div>
     <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
     <a href="/static/config.html">Configuración</a>
   </nav>
   <div class="sidebar-spacer"></div>
@@ -372,7 +450,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
             <th>Estado</th>
             <th class="inc-sortable" onclick="toggleSort('risk_score')">Risk score<span class="inc-sort-arrow" id="incSortArrow-risk_score"></span></th>
             <th class="inc-sortable" onclick="toggleSort('created_at')">Hace<span class="inc-sort-arrow" id="incSortArrow-created_at"></span></th>
-            <th></th>
+            <th>Aprobación</th>
           </tr>
         </thead>
         <tbody id="incTableBody" class="divide-y divide-gray-200 dark:divide-gray-800"><tr><td colspan="8" class="loading">Cargando...</td></tr></tbody>
@@ -595,7 +673,7 @@ function renderIncidentRow(inc) {
       <td><span class="inc-cell-label">Estado</span>${statusTag(inc.status)}</td>
       <td><span class="inc-cell-label">Risk score</span>${riskTag(inc.risk_score)}</td>
       <td><span class="inc-cell-label">Hace</span>${escapeHtml(relativeTime(inc.created_at))}</td>
-      <td>${inc.has_pending_approval ? `<span class="inc-cell-label">Aprobación</span><span class="pending-badge">Pendiente</span>` : ''}</td>
+      <td>${inc.has_pending_approval ? `<span class="inc-cell-label">Aprobación</span><span class="pending-badge">Pendiente</span>` : `<span class="inc-cell-label">Aprobación</span><span class="pending-none" title="Sin acciones pendientes de aprobación">—</span>`}</td>
     </tr>
   `;
 }
@@ -1141,6 +1219,27 @@ function renderDetailReview(incident) {
   if (!_detailReview) return '';
   const review = _detailReview;
   const incidentLine = `<div class="inc-kv">Incidente: <b>${escapeHtml(incident.title || incident.id)}</b><br><code>${escapeHtml(incident.id)}</code></div>`;
+  if (review.kind === 'resolve') {
+    const human = review.status === 'resolved' ? 'Resuelto' : 'Contenido';
+    const verb = review.status === 'resolved' ? 'Resolver' : 'Contener';
+    const pend = pendingActions(incident).length;
+    return `<section class="inc-review" aria-labelledby="incDetailReviewTitle">
+      <h3 id="incDetailReviewTitle" tabindex="-1">${verb} incidente</h3>
+      ${incidentLine}
+      <p>El incidente pasará a <b>${human}</b> y saldrá de "En progreso". Las acciones ya decididas no se tocan.${pend ? ` Quedan ${pend} ${pend === 1 ? 'acción pendiente' : 'acciones pendientes'} de aprobación: conviene resolverlas antes.` : ''}</p>
+      <div class="inc-verdict-pick" role="radiogroup" aria-label="Veredicto">
+        <span class="inc-verdict-lbl">Veredicto (opcional, el SOC lo recuerda por entidad):</span>
+        <label><input type="radio" name="incVerdict" value="true_positive" ${incident.verdict === 'true_positive' ? 'checked' : ''}> Verdadero positivo</label>
+        <label><input type="radio" name="incVerdict" value="false_positive" ${incident.verdict === 'false_positive' ? 'checked' : ''}> Falso positivo</label>
+        <label><input type="radio" name="incVerdict" value="benign" ${incident.verdict === 'benign' ? 'checked' : ''}> Benigno</label>
+      </div>
+      <div class="inc-review-actions">
+        <button type="button" class="btn btn-success btn-sm" id="incDetailConfirm" onclick="confirmDetailReview()">Confirmar</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="cancelDetailReview()">Cancelar</button>
+      </div>
+    </section>`;
+  }
+
   if (review.kind === 'reject') {
     const count = pendingActions(incident).length;
     return `<section class="inc-review" aria-labelledby="incDetailReviewTitle">
@@ -1171,6 +1270,126 @@ function renderDetailReview(incident) {
   </section>`;
 }
 
+// Efectos de guardrail, en castellano, para el bloque de controles.
+const CONTROL_EFFECT_LABEL = {
+  block: 'Bloquea la acción',
+  require_approval: 'Exige aprobación',
+  escalate_priority: 'Escala la prioridad',
+};
+const CONTROL_ACTION_LABEL = {
+  isolate_host: 'aislar host', block_ip: 'bloquear IP', disable_user: 'deshabilitar usuario',
+  reset_password: 'resetear contraseña', notify: 'notificar', quarantine_file: 'cuarentena de archivo',
+  create_ticket: 'crear ticket', escalate: 'escalar',
+};
+
+// Los términos del risk_score_basis que vienen de un AJUSTE de riesgo
+// (core/risk_adjustments.py) y no de los puntos base/MITRE/horario/red
+// sensible. Un término negativo sólo puede ser un ajuste; uno positivo es un
+// ajuste salvo que sea uno de los tres bonus de formato fijo. Ambos formatos
+// los produce nuestro propio código, así que el criterio es estable.
+function isAdjustmentTerm(t) {
+  if (!/^[+\-]\d/.test(t)) return false;
+  return !/t[eé]cnica MITRE|fuera del horario|red sensible/.test(t);
+}
+
+// Bloque determinístico "Controles de seguridad aplicados": qué guardrail
+// disparó (y su efecto) y qué ajustes de riesgo movieron el score. Devuelve
+// '' cuando no hubo ninguno, para no mostrar una sección vacía.
+function renderSecurityControls(incident) {
+  const controls = incident.security_controls || [];
+  const adjustments = (incident.risk_score_basis || []).filter(isAdjustmentTerm);
+  if (!controls.length && !adjustments.length) return '';
+
+  let inner = '';
+  if (controls.length) {
+    inner += controls.map(c => {
+      const types = (c.action_types || []).map(t => CONTROL_ACTION_LABEL[t] || t);
+      const sub = types.length ? `Sobre: ${escapeHtml(types.join(', '))}` : '';
+      return `
+        <div class="inc-control-row">
+          <div class="inc-control-main">
+            <div class="inc-control-name">${escapeHtml(c.name || c.rule_id || 'Regla')}</div>
+            ${sub ? `<div class="inc-control-sub">${sub}</div>` : ''}
+          </div>
+          <span class="inc-effect-tag ${escapeHtml(c.effect || '')}">${escapeHtml(CONTROL_EFFECT_LABEL[c.effect] || c.effect || '—')}</span>
+        </div>`;
+    }).join('');
+  }
+  if (adjustments.length) {
+    inner += `<div class="inc-control-sub-h">Ajustes de riesgo aplicados</div>`;
+    inner += adjustments.map(a => `<div class="inc-control-row"><div class="inc-control-main"><div class="inc-control-sub">${escapeHtml(a)}</div></div></div>`).join('');
+  }
+
+  return `
+    <div class="inc-block">
+      <h3>Controles de seguridad aplicados</h3>
+      ${inner}
+    </div>`;
+}
+
+// Contexto que el enricher del EDR trajo sobre el host del incidente.
+function renderEdrContext(incident) {
+  const e = incident.enrichment && incident.enrichment.edr && incident.enrichment.edr.edr_host;
+  if (!e) return '';
+  if (e.error) return `<div class="inc-kv">Contexto EDR (${escapeHtml(e.vendor || 'EDR')}): <span class="muted">no disponible — ${escapeHtml(e.error)}</span></div>`;
+  const bits = [];
+  if (e.status != null) bits.push(`estado ${escapeHtml(String(e.status))}`);
+  if (e.risk != null) bits.push(`riesgo ${escapeHtml(String(e.risk))}`);
+  if (e.detections != null) bits.push(`${escapeHtml(String(e.detections))} detecciones`);
+  if (e.os != null) bits.push(`SO ${escapeHtml(String(e.os))}`);
+  if (e.last_seen != null) bits.push(`visto ${escapeHtml(String(e.last_seen))}`);
+  const detail = bits.length ? bits.join(' · ') : 'sin campos reconocidos';
+  return `<div class="inc-kv">Contexto EDR (${escapeHtml(e.vendor || 'EDR')}) · host <b>${escapeHtml(e.host || '')}</b>: ${detail}</div>`;
+}
+
+const ENTITY_TYPE_LABEL = { ip: 'IP', user: 'Usuario', host: 'Host' };
+const VERDICT_LABEL = { true_positive: 'Verdadero positivo', false_positive: 'Falso positivo', benign: 'Benigno' };
+const VERDICT_SHORT = { true_positive: 'verdaderos positivos', false_positive: 'falsos positivos', benign: 'benignos' };
+
+// "El SOC aprende": resumen de cómo se cerró históricamente una entidad.
+function verdictSummary(verdicts) {
+  if (!verdicts) return '';
+  const parts = Object.keys(verdicts).filter(k => verdicts[k] > 0)
+    .map(k => `${verdicts[k]} ${verdicts[k] === 1 ? VERDICT_SHORT[k].replace(/s$/, '') : VERDICT_SHORT[k]}`);
+  if (!parts.length) return '';
+  // Marca "probable FP" cuando los falsos positivos dominan la historia.
+  const fp = verdicts.false_positive || 0;
+  const max = Math.max(...Object.values(verdicts));
+  const hint = fp > 0 && fp === max ? ' <span class="inc-ent-fp">probable falso positivo</span>' : '';
+  return `<div class="inc-ent-verd">Cerrada antes como: ${parts.join(' · ')}${hint}</div>`;
+}
+
+// "Contexto histórico": entidades (IP/usuario/host) de este incidente con
+// cuántas veces las vimos antes. Fase 1: solo informativo, no mueve el score.
+function renderEntities(incident) {
+  const entities = incident.entities || [];
+  if (!entities.length) return '';
+  const rows = entities.map(e => {
+    const recurring = e.seen_before === true;
+    const country = e.reputation && e.reputation.country ? ` · ${escapeHtml(e.reputation.country)}` : '';
+    const hist = recurring
+      ? `vista ${e.count} veces${e.first_seen ? ` · primera vez ${relativeTime(e.first_seen)}` : ''}${country}`
+      : `primera vez que la vemos${country}`;
+    return `
+      <div class="inc-ent-row${recurring ? ' recurring' : ''}">
+        <div class="inc-ent-main">
+          <div class="inc-ent-line">
+            <span class="inc-ent-type">${escapeHtml(ENTITY_TYPE_LABEL[e.type] || e.type)}</span>
+            <span class="inc-ent-val" title="${escapeHtml(e.display || e.value)}">${escapeHtml(e.display || e.value)}</span>
+            <span class="inc-ent-hist">${hist}</span>
+          </div>
+          ${verdictSummary(e.verdicts)}
+        </div>
+        ${recurring ? '<span class="inc-ent-badge">Reincidente</span>' : ''}
+      </div>`;
+  }).join('');
+  return `
+    <div class="inc-block">
+      <h3>Entidades</h3>
+      <div class="inc-ent-list">${rows}</div>
+    </div>`;
+}
+
 function renderDetail(incident) {
   document.getElementById('incDetailTitle').textContent = cleanTitle(incident);
   document.getElementById('incDetailId').textContent = incident.id;
@@ -1180,32 +1399,60 @@ function renderDetail(incident) {
   const sources = (incident.enrichment_sources || []).map(s => `<span class="mitre-tag">${escapeHtml(s)}</span>`).join('') || '<span class="muted">Sin fuentes de enriquecimiento</span>';
   const mitre = (incident.mitre_techniques || []).map(t => `<span class="mitre-tag">${escapeHtml(t)}</span>`).join('');
   const disabled = _detailReview || _detailBusy ? 'disabled' : '';
+  const rs = incident.risk_score;
+  const riskLevel = (rs ?? -1) >= 70 ? 'high' : ((rs ?? -1) >= 40 ? 'mid' : ((rs ?? -1) >= 0 ? 'low' : ''));
+  const hasConf = incident.confidence !== null && incident.confidence !== undefined;
 
   const body = `
     ${renderDetailReview(incident)}
-    <div class="inc-block">
-      <div class="inc-kv">${prioTag(incident.priority)} ${statusTag(incident.status)}${incident.category ? ` <span class="inc-cat-tag">${escapeHtml(incident.category)}</span>` : ''}</div>
-      <div class="inc-kv">Risk score: <b>${incident.risk_score ?? '—'}</b></div>
-      ${basis ? `<ul class="inc-basis-list">${basis}</ul>` : ''}
-      ${mitre ? `<div style="margin-top:6px;">${mitre}</div>` : ''}
+    <div class="inc-hero">
+      <div class="inc-hero-risk ${riskLevel}" ${incident.confidence_reason ? `title="${escapeHtml(incident.confidence_reason)}"` : ''}>
+        <span class="inc-hero-num">${rs ?? '—'}</span>
+        <span class="inc-hero-cap">Riesgo</span>
+      </div>
+      <div class="inc-hero-body">
+        <div class="inc-hero-tags">
+          ${prioTag(incident.priority)} ${statusTag(incident.status)}
+          ${incident.case_id ? `<a class="inc-case-chip" href="/static/casos.html?id=${encodeURIComponent(incident.case_id)}" title="Ver el caso correlacionado">Caso ${escapeHtml(incident.case_id)}</a>` : ''}
+          ${incident.verdict ? `<span class="inc-verdict-chip ${escapeHtml(incident.verdict)}">${escapeHtml(VERDICT_LABEL[incident.verdict] || incident.verdict)}</span>` : ''}
+          ${hasConf ? `<span class="inc-conf-chip" ${incident.confidence_reason ? `title="${escapeHtml(incident.confidence_reason)}"` : ''}>Confianza IA ${escapeHtml(String(incident.confidence))}%</span>` : ''}
+        </div>
+        ${(incident.category || mitre) ? `<div class="inc-hero-sub">${incident.category ? `<span class="inc-cat-tag">${escapeHtml(incident.category)}</span>` : ''}${mitre}</div>` : ''}
+      </div>
     </div>
+    ${basis ? `<div class="inc-block"><div class="inc-basis-label">Cómo se calculó el riesgo</div><ul class="inc-basis-list">${basis}</ul></div>` : ''}
 
     <div class="inc-block">
       <h3>Enriquecimiento</h3>
       <div class="inc-kv">Fuentes: ${sources}</div>
       <div class="inc-kv">Resolución de cuenta: ${escapeHtml(ACCOUNT_RESOLUTION_LABEL[incident.account_resolution] || incident.account_resolution || '—')}</div>
       ${renderUserContext(incident.user_context)}
+      ${renderEdrContext(incident)}
     </div>
+
+    ${renderEntities(incident)}
 
     <div class="inc-block">
       <h3>Narrativa</h3>
       <div class="inc-narrative">${incident.narrative ? mdBold(incident.narrative) : 'Sin narrativa todavía.'}</div>
     </div>
 
+    ${renderSecurityControls(incident)}
+
     <div class="inc-block">
       <h3>Plan de respuesta y acciones</h3>
       ${renderActions(incident)}
     </div>
+
+    ${(() => {
+      const showContain = ['open', 'in_progress'].includes(incident.status);
+      const showResolve = ['open', 'in_progress', 'contained'].includes(incident.status);
+      if (!showContain && !showResolve) return '';
+      return `<div class="inc-resolve-zone">
+        ${showContain ? `<button type="button" class="btn btn-secondary btn-sm" id="incContainIncident" onclick="requestResolveReview('contained')" ${disabled}>Contener</button>` : ''}
+        ${showResolve ? `<button type="button" class="btn btn-success btn-sm" id="incResolveIncident" onclick="requestResolveReview('resolved')" ${disabled}>Resolver</button>` : ''}
+      </div>`;
+    })()}
 
     <div class="inc-danger-zone">
       <button type="button" class="btn btn-danger btn-sm" id="incRejectIncident" onclick="requestRejectReview()" ${disabled}>Rechazar incidente</button>
@@ -1314,6 +1561,15 @@ function requestRejectReview() {
   document.getElementById('incDetailReviewTitle').focus();
 }
 
+function requestResolveReview(status) {
+  if (!_incidentDetail || _detailBusy) return;
+  const triggerId = status === 'resolved' ? 'incResolveIncident' : 'incContainIncident';
+  _detailReview = { kind: 'resolve', status, triggerId };
+  showDetailMsg('', false);
+  renderDetail(_incidentDetail);
+  document.getElementById('incDetailReviewTitle').focus();
+}
+
 function cancelDetailReview() {
   if (!_incidentDetail || _detailBusy || !_detailReview) return;
   const triggerId = _detailReview.triggerId;
@@ -1335,21 +1591,34 @@ async function confirmDetailReview() {
   const operationToken = _detailLoadToken;
   setDetailBusy(true);
   showDetailMsg('Procesando la decisión revisada…', false);
-  const url = review.kind === 'approve'
-    ? `/incidents/${encodeURIComponent(id)}/approve${review.actionIndex === null ? '' : `?action_index=${review.actionIndex}`}`
-    : `/incidents/${encodeURIComponent(id)}/reject`;
-  const options = review.kind === 'approve'
-    ? { method: 'POST' }
-    : {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'Rechazado manualmente desde la cola de incidentes' }),
-      };
+  let url, options;
+  if (review.kind === 'approve') {
+    url = `/incidents/${encodeURIComponent(id)}/approve${review.actionIndex === null ? '' : `?action_index=${review.actionIndex}`}`;
+    options = { method: 'POST' };
+  } else if (review.kind === 'resolve') {
+    url = `/incidents/${encodeURIComponent(id)}/resolve`;
+    const vSel = document.querySelector('input[name="incVerdict"]:checked');
+    const payload = { status: review.status };
+    if (vSel) payload.verdict = vSel.value;
+    options = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    };
+  } else {
+    url = `/incidents/${encodeURIComponent(id)}/reject`;
+    options = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Rechazado manualmente desde la cola de incidentes' }),
+    };
+  }
 
   try {
     const response = await fetch(url, options);
     if (!response.ok) {
-      const message = await responseError(response, review.kind === 'approve' ? 'No se pudo aprobar' : 'No se pudo rechazar');
+      const failVerb = review.kind === 'approve' ? 'No se pudo aprobar' : (review.kind === 'resolve' ? 'No se pudo cambiar el estado' : 'No se pudo rechazar');
+      const message = await responseError(response, failVerb);
       if (operationToken === _detailLoadToken && _openIncidentId === id) {
         setDetailBusy(false);
         showDetailMsg(message, true);
@@ -1359,9 +1628,14 @@ async function confirmDetailReview() {
       return;
     }
     const data = await response.json().catch(() => ({}));
-    const message = review.kind === 'approve'
-      ? `${data.count ?? 0} ${data.count === 1 ? 'acción' : 'acciones'} aprobada${data.count === 1 ? '' : 's'} y en cola; todavía no ejecutada${data.count === 1 ? '' : 's'}.`
-      : 'Incidente rechazado y cerrado; sus acciones pendientes quedaron rechazadas.';
+    let message;
+    if (review.kind === 'approve') {
+      message = `${data.count ?? 0} ${data.count === 1 ? 'acción' : 'acciones'} aprobada${data.count === 1 ? '' : 's'} y en cola; todavía no ejecutada${data.count === 1 ? '' : 's'}.`;
+    } else if (review.kind === 'resolve') {
+      message = review.status === 'resolved' ? 'Incidente marcado como resuelto.' : 'Incidente marcado como contenido.';
+    } else {
+      message = 'Incidente rechazado y cerrado; sus acciones pendientes quedaron rechazadas.';
+    }
     if (operationToken === _detailLoadToken && _openIncidentId === id) {
       _detailReview = null;
       setDetailBusy(false);

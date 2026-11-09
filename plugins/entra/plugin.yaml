@@ -1,0 +1,70 @@
+# Microsoft Entra ID plugin manifest -- cloud analogue of the `ad` plugin.
+#
+# `type: [enricher, action]`: it resolves the incident's user (exists, groups,
+# enabled) against Entra ID via Microsoft Graph, backs dynamic entity lists
+# from Entra groups (plugins/entra/enricher.py's `list_members`), AND responds
+# by disabling the account or revoking its sessions (plugins/entra/action.py).
+#
+# `action_types` declares which core.models.ActionType VALUES this plugin's
+# `action` can execute (the runtime source for ActionType -> provider_id in
+# agents/plugin_lookup.py): `disable_user` -> accountEnabled=false,
+# `reset_password` -> revokeSignInSessions. MITRE mirrors the AD plugin, since
+# these are the same account-response effects: T1098 (Account Manipulation),
+# T1531 (Account Access Removal).
+#
+# `config_schema` mirrors graph_client.EntraConfig. `client_secret` is marked
+# `secret: true` so the marketplace API never echoes it back. `env` pre-fills
+# each field from the matching ENTRA_* variable when no operator override is
+# stored (see api/plugin_state.py).
+id: entra
+type:
+  - enricher
+  - action
+label: "Microsoft Entra ID"
+description: "Resuelve el usuario del incidente (existe, grupos, estado) contra Microsoft Entra ID vía Graph y responde deshabilitando la cuenta o revocando sus sesiones. Equivalente cloud de Active Directory; también alimenta las listas dinámicas con grupos de Entra."
+category: directory
+icon: /static/assets/plugins/entra.svg
+action_types:
+  - disable_user
+  - reset_password
+mitre_techniques:
+  - T1098  # Account Manipulation
+  - T1531  # Account Access Removal
+config_schema:
+  type: object
+  required:
+    - tenant_id
+    - client_id
+    - client_secret
+  properties:
+    tenant_id:
+      env: ENTRA_TENANT_ID
+      type: string
+      title: "Tenant ID"
+      description: "Directory (tenant) ID del Entra ID."
+      default: ""
+    client_id:
+      env: ENTRA_CLIENT_ID
+      type: string
+      title: "Client ID"
+      description: "Application (client) ID de la app registrada (con permisos de aplicación User.Read.All / Group.Read.All consentidos)."
+      default: ""
+    client_secret:
+      env: ENTRA_CLIENT_SECRET
+      type: string
+      title: "Client secret"
+      description: "Client secret de la app registrada."
+      secret: true
+      default: ""
+    graph_base:
+      env: ENTRA_GRAPH_BASE
+      type: string
+      title: "Base de Microsoft Graph"
+      description: "Endpoint base de Graph (cambialo sólo para nubes soberanas: US Gov, China)."
+      default: "https://graph.microsoft.com/v1.0"
+    timeout:
+      env: ENTRA_TIMEOUT
+      type: integer
+      title: "Timeout (s)"
+      description: "Timeout de las llamadas a Graph, en segundos."
+      default: 10

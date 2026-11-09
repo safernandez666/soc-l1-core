@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cbd4e957-af1f-42b9-a937-d3731886c494",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/santiago/Proyects/soc-l1-core/.archify/architecture-soc-l1-core-20261108-1500/candidate.json",
+  "output": "/Users/santiago/Proyects/soc-l1-core/.archify/architecture-soc-l1-core-20261108-1500/soc-l1-core.html",
+  "specification": {
+    "sha256": "d8b7989df0df1325b161b74297d2743dfd190a52103c1dbaa0c8b95bb9802251",
+    "bytes": 6178
+  },
+  "artifact": {
+    "sha256": "0e2bbf229c26ca4cb735d51e5fbdf82a034b5e3ab8a77da8528e238f0f9cbf70",
+    "bytes": 781472
+  }
+}

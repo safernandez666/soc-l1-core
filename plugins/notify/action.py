@@ -136,41 +136,100 @@ def choose_event(action_type: str, incident: dict | None) -> str:
 # ---------------------------------------------------------------------------
 
 
+#: Severity -> (top-bar colour, pill background, pill text). Critical shouts in
+#: red; the SOC L1 brand purple is the default/fallback.
+_SEVERITY_STYLE = {
+    "critical": ("#d92d20", "#fdecec", "#d92d20"),
+    "high": ("#e8730c", "#ffedd5", "#9a3412"),
+    "medium": ("#e0a800", "#fff6e0", "#8a6300"),
+    "low": ("#1f9d57", "#e6f6ec", "#1f7a42"),
+}
+
+
 def email_html(subject: str, body: str, values: dict) -> str:
-    """Table-based, inline-styled HTML (mail clients strip <style>). Neutral
-    SOC L1 identity: slate text, cyan accent, priority colour on the badge."""
+    """Branded, table-based, inline-styled HTML (mail clients strip <style>).
+    SOC L1 identity: brand purple #6246ea, a severity-coloured top bar that reads
+    before a word is, and a detail "ficha". The client logo/name sits beside the
+    SOC L1 mark when ``brand_logo_url``/``org_name`` are configured."""
     e = html.escape
     priority = str(values.get("priority", "")).lower()
-    badge = {
-        "critical": ("#fee2e2", "#991b1b"),
-        "high": ("#ffedd5", "#9a3412"),
-        "medium": ("#fef3c7", "#92400e"),
-        "low": ("#dcfce7", "#166534"),
-    }.get(priority, ("#e2e8f0", "#334155"))
+    bar, pill_bg, pill_fg = _SEVERITY_STYLE.get(priority, ("#6246ea", "#eceaf6", "#6246ea"))
+
+    # Client brand (right of the header): image if a URL is set, else the name.
+    logo_url = str(values.get("brand_logo_url") or "")
+    org = str(values.get("org_name") or "")
+    if logo_url.startswith("http"):
+        client = f'<img src="{e(logo_url)}" alt="{e(org) or "Cliente"}" height="28" style="display:block;max-height:32px;border:0;">'
+    elif org:
+        client = f'<span style="font-size:13px;font-weight:600;color:#4a4b57;">{e(org)}</span>'
+    else:
+        client = ""
+
     paragraphs = "".join(
-        f'<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:#1e293b;">{e(p).replace(chr(10), "<br>")}</p>'
+        f'<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#4a4b57;">{e(p).replace(chr(10), "<br>")}</p>'
         for p in body.strip().split("\n\n")
     )
-    link = values.get("incident_url", "")
+
+    def _has(v) -> bool:
+        return v not in (None, "", "—")
+
+    def _row(label: str, value, strong: bool = False, color: str = "#2b2c34") -> str:
+        weight = "font-weight:600;" if strong else ""
+        return (f'<tr><td style="padding:6px 0;border-bottom:1px solid #f1f0f7;width:40%;color:#8a8aa0;font-size:13px;">{e(label)}</td>'
+                f'<td style="padding:6px 0;border-bottom:1px solid #f1f0f7;color:{color};font-size:13px;{weight}">{e(str(value))}</td></tr>')
+
+    rows = ""
+    if _has(values.get("incident_id")):
+        rows += _row("Incidente", values["incident_id"], strong=True)
+    if _has(values.get("source_ip")):
+        rows += _row("Origen", values["source_ip"])
+    if _has(values.get("agent_name")):
+        rows += _row("Host / agente", values["agent_name"])
+    if _has(values.get("rule_id")):
+        rows += _row("Regla Wazuh", values["rule_id"])
+    if _has(values.get("mitre")):
+        rows += _row("MITRE ATT&CK", values["mitre"])
+    if _has(values.get("risk_score")):
+        rows += _row("Riesgo", f'{values["risk_score"]} / 100', strong=True,
+                     color=(pill_fg if priority in ("critical", "high") else "#2b2c34"))
+    detail = (f'<tr><td style="padding:4px 24px 0;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;'
+              f'color:#8a8aa0;font-weight:700;margin-bottom:4px;">Detalle del incidente</div>'
+              f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0">{rows}</table></td></tr>') if rows else ""
+
+    link = str(values.get("incident_url", ""))
     button = (
-        f'<a href="{e(link)}" style="display:inline-block;padding:11px 20px;border-radius:8px;'
-        f'background:#06b6d4;color:#020617;font-weight:600;text-decoration:none;font-size:14px;">Ver incidente</a>'
+        f'<a href="{e(link)}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
+        f'background:#6246ea;color:#fffffe;font-weight:700;text-decoration:none;font-size:14px;">Ver incidente en el panel</a>'
         if link.startswith("http") else ""
     )
-    return f"""<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Inter,Segoe UI,Arial,sans-serif;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
-<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;border:1px solid #e2e8f0;">
-<tr><td style="padding:20px 24px;border-bottom:1px solid #e2e8f0;">
-  <span style="font-size:13px;font-weight:700;letter-spacing:.04em;color:#64748b;">SOC L1</span>
-  <span style="float:right;padding:3px 10px;border-radius:999px;background:{badge[0]};color:{badge[1]};font-size:12px;font-weight:700;">{e(str(values.get("priority_label", "")))}</span>
+
+    return f"""<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f1f0f7;font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f0f7;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:640px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e8e7f2;">
+<tr><td style="height:6px;background:{bar};font-size:0;line-height:0;">&nbsp;</td></tr>
+<tr><td style="padding:16px 24px;border-bottom:1px solid #f1f0f7;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+    <td align="left" valign="middle">
+      <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+        <td align="center" valign="middle" width="30" height="30" style="width:30px;height:30px;background:#6246ea;border-radius:8px;color:#ffffff;font-size:15px;font-weight:700;">◆</td>
+        <td valign="middle" style="padding-left:9px;">
+          <span style="display:block;font-size:15px;font-weight:700;color:#2b2c34;line-height:1.1;">SOC L1</span>
+          <span style="display:block;font-size:11px;color:#6246ea;font-weight:600;">Centro de Operaciones</span>
+        </td>
+      </tr></table>
+    </td>
+    <td align="right" valign="middle">{client}</td>
+  </tr></table>
 </td></tr>
-<tr><td style="padding:24px;">
-  <h1 style="margin:0 0 16px;font-size:18px;line-height:1.3;color:#0f172a;">{e(subject)}</h1>
-  {paragraphs}
-  <div style="margin-top:20px;">{button}</div>
+<tr><td style="padding:24px 24px 4px;">
+  <span style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;background:{pill_bg};color:{pill_fg};">● {e(str(values.get("priority_label", "") or "Aviso"))}</span>
+  <h1 style="margin:14px 0 6px;font-size:21px;line-height:1.25;color:#2b2c34;">{e(subject)}</h1>
 </td></tr>
-<tr><td style="padding:14px 24px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;">
-  Incidente {e(str(values.get("incident_id", "")))} · generado automáticamente por SOC L1 Core
+<tr><td style="padding:8px 24px 0;">{paragraphs}</td></tr>
+{detail}
+<tr><td style="padding:20px 24px 8px;">{button}</td></tr>
+<tr><td style="padding:18px 24px;background:#f6f5fc;border-top:1px solid #f1f0f7;font-size:12px;line-height:1.6;color:#a7a7bd;">
+  SOC L1 Core · Centro de Operaciones de Seguridad · Aviso automático, generado a partir de los datos del incidente. Si no esperabas este mensaje, avisanos.
 </td></tr>
 </table></td></tr></table></body></html>"""
 
@@ -233,6 +292,8 @@ class NotifyActionPlugin:
         env = os.environ.get
         base = {
             "panel_url": env("API_PUBLIC_URL", ""),
+            "org_name": env("NOTIFY_ORG_NAME", ""),
+            "brand_logo_url": env("NOTIFY_BRAND_LOGO_URL", ""),
             "smtp_host": env("SMTP_HOST", ""),
             "smtp_port": int(env("SMTP_PORT", "587") or 587),
             "smtp_security": env("SMTP_SECURITY", "starttls"),
@@ -304,7 +365,8 @@ class NotifyActionPlugin:
     async def _send_email(self, cfg: dict, event: str, subject: str, body: str, values: dict) -> str:
         to = _split_recipients(cfg.get("email_escalation_to", "")) if event == "escalation" else []
         to = to or _split_recipients(cfg.get("email_to", ""))
-        await asyncio.to_thread(self._send_email_sync, cfg, to, subject, body, email_html(subject, body, values))
+        branded = {**values, "org_name": cfg.get("org_name", ""), "brand_logo_url": cfg.get("brand_logo_url", "")}
+        await asyncio.to_thread(self._send_email_sync, cfg, to, subject, body, email_html(subject, body, branded))
         return f"email ({len(to)} destinatario{'s' if len(to) != 1 else ''})"
 
     async def _post(self, url: str, payload: dict) -> httpx.Response:

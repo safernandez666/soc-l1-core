@@ -198,6 +198,10 @@ class FakeCache:
         self.counters[key] = self.counters.get(key, 0) + 1
         return self.counters[key]
 
+    async def delete(self, key: str) -> None:
+        self.store.pop(key, None)
+        self.ttls.pop(key, None)
+
     async def close(self) -> None:
         return None
 

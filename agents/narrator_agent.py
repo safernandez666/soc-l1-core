@@ -73,6 +73,7 @@ from core.mitre_ids import (
 from core.models import (
     DESTRUCTIVE_ACTIONS,
     ActionType,
+    AppliedControl,
     ExecutedAction,
     Incident,
     IncidentStatus,
@@ -305,6 +306,11 @@ class NarratorAgent(BaseAgent):
         if response_plan is not None:
             entries: list[ExecutedAction] = []
             escalate_rules: list[dict] = []
+            # Which guardrail rules actually fired, deduplicated by rule id
+            # across every planned action, so the incident detail can state
+            # deterministically why an action is gated / the priority rose
+            # (incident.security_controls -- see core.models.AppliedControl).
+            controls: dict[str, dict] = {}
             for action in response_plan.actions:
                 matched = await evaluate_guardrails(
                     self.config_service,
@@ -320,12 +326,32 @@ class NarratorAgent(BaseAgent):
                     # that module's docstring, an action with no
                     # ``sam_account_name`` simply does not match such a rule.
                     sam_account_name=(action.parameters or {}).get("sam_account_name"),
+                    # Likewise the IP-scoped list filter (guardrails'
+                    # ``ip_lists``): a block/require_approval rule referencing
+                    # a protected-IP/CIDR list fires on the action's target IP
+                    # (``params["ip"]`` -- what plugins/*/action.py read).
+                    ip_target=(action.parameters or {}).get("ip"),
                 )
                 entries.append(
                     ExecutedAction(action=action, status=_initial_status(action, matched))
                 )
                 escalate_rules.extend(matched)
+                action_type_value = getattr(action.action_type, "value", action.action_type)
+                for rule in matched:
+                    rid = str(rule.get("id") or rule.get("name") or "")
+                    slot = controls.setdefault(
+                        rid,
+                        {
+                            "rule_id": rid,
+                            "name": str(rule.get("name") or rid),
+                            "effect": str(rule.get("effect") or ""),
+                            "action_types": [],
+                        },
+                    )
+                    if action_type_value and action_type_value not in slot["action_types"]:
+                        slot["action_types"].append(str(action_type_value))
             incident.actions_executed = entries
+            incident.security_controls = [AppliedControl(**c) for c in controls.values()]
 
             # "escalate_priority" is an INCIDENT-level effect, so it is
             # applied once here from every matching rule across all of the

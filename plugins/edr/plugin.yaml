@@ -1,0 +1,81 @@
+# Generic EDR plugin manifest -- host isolation via a configurable REST API.
+#
+# `type: [action]` only: it contains a machine by calling the client's EDR
+# (CrowdStrike / SentinelOne / Microsoft Defender / etc.) or a broker in front
+# of it. It is a SECOND provider for `isolate_host` alongside the Wazuh
+# active-response path (plugins/wazuh/action.py); the action-provider
+# preference decides which runs when both are enabled, the same way AD and
+# Entra share `disable_user`.
+#
+# No MITRE coverage: isolation is a containment response, not a detection
+# (same rationale as Fortinet's block_ip -- see plugins/fortinet).
+#
+# The request shape is deliberately configurable so it is tuned per client at
+# deploy time: `isolate_url` (with an optional `{host}` placeholder), the auth
+# header/prefix, and the JSON field the host id travels in. `api_key` is
+# `secret: true` so the marketplace never echoes it back.
+id: edr
+type:
+  - enricher
+  - action
+label: "EDR (contexto de host + aislamiento)"
+description: "Habla con el EDR del cliente (CrowdStrike, SentinelOne, Microsoft Defender, etc.) o un broker: trae el contexto del host de un incidente (estado, riesgo, detecciones recientes) como enriquecimiento, y puede aislar un equipo comprometido. Endpoints, autenticación y payload configurables; se afina en el despliegue. Cada capacidad corre con su URL: query_url para el contexto, isolate_url para el aislamiento."
+category: endpoint
+icon: /static/assets/plugins/edr.svg
+action_types:
+  - isolate_host
+mitre_techniques: []
+config_schema:
+  type: object
+  required:
+    - api_key
+  properties:
+    vendor:
+      env: EDR_VENDOR
+      type: string
+      title: "Proveedor"
+      description: "Nombre del EDR, sólo para mostrar (CrowdStrike, SentinelOne, Defender…)."
+      default: "EDR"
+    isolate_url:
+      env: EDR_ISOLATE_URL
+      type: string
+      title: "URL de aislamiento"
+      description: "Endpoint REST que aísla el host (acción). Podés incluir {host} para insertar el identificador en la URL; si no, viaja en el cuerpo JSON. Dejalo vacío si solo querés el contexto del EDR, sin aislar."
+      default: ""
+    query_url:
+      env: EDR_QUERY_URL
+      type: string
+      title: "URL de consulta de host"
+      description: "Endpoint REST (GET) que devuelve el contexto de un host en JSON (estado, riesgo, detecciones). Podés incluir {host}; si no, el identificador viaja como query string con el nombre de 'Campo del host'. Dejalo vacío si no querés enriquecer con el EDR."
+      default: ""
+    api_key:
+      env: EDR_API_KEY
+      type: string
+      title: "API key / token"
+      description: "Credencial del EDR."
+      secret: true
+      default: ""
+    auth_header:
+      env: EDR_AUTH_HEADER
+      type: string
+      title: "Header de autenticación"
+      description: "Nombre del header donde va la credencial."
+      default: "Authorization"
+    auth_prefix:
+      env: EDR_AUTH_PREFIX
+      type: string
+      title: "Prefijo del header"
+      description: "Prefijo antes del token (por ejemplo 'Bearer ')."
+      default: "Bearer "
+    host_param:
+      env: EDR_HOST_PARAM
+      type: string
+      title: "Campo del host"
+      description: "Nombre del campo JSON que lleva el identificador del host (si la URL no usa {host})."
+      default: "host"
+    timeout:
+      env: EDR_TIMEOUT
+      type: integer
+      title: "Timeout (s)"
+      description: "Timeout de la llamada al EDR, en segundos."
+      default: 15

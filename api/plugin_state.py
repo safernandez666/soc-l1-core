@@ -27,6 +27,8 @@ from agents.guardrails import GUARDRAILS_KEY
 from core.llm_settings import LLM_SETTINGS_KEY as _LLM_SETTINGS_KEY
 from core.entity_lists import LISTS_KEY as _LISTS_KEY
 from core.risk_adjustments import RISK_ADJUSTMENTS_KEY as _RISK_ADJUSTMENTS_KEY
+from core.scoring_settings import SCORING_SETTINGS_KEY as _SCORING_SETTINGS_KEY
+from core.correlation_settings import CORRELATION_SETTINGS_KEY as _CORRELATION_SETTINGS_KEY
 
 
 class ConfigServiceLike(Protocol):
@@ -81,10 +83,12 @@ AUTH_SETTINGS_KEY = "auth_settings"
 LLM_SETTINGS_KEY = _LLM_SETTINGS_KEY   # narrator LLM settings (core.llm_settings)
 LISTS_KEY = _LISTS_KEY                 # named entity lists (core.entity_lists)
 RISK_ADJUSTMENTS_KEY = _RISK_ADJUSTMENTS_KEY  # risk-score adjustments (core.risk_adjustments)
+SCORING_SETTINGS_KEY = _SCORING_SETTINGS_KEY  # business-hours/tz/off-hours weight (core.scoring_settings)
+CORRELATION_SETTINGS_KEY = _CORRELATION_SETTINGS_KEY  # case correlation window (core.correlation_settings)
 
 RESERVED_KEY_PREFIXES = (
     ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY, ACTION_PROVIDERS_KEY, AUTH_SETTINGS_KEY,
-    LLM_SETTINGS_KEY, LISTS_KEY, RISK_ADJUSTMENTS_KEY,
+    LLM_SETTINGS_KEY, LISTS_KEY, RISK_ADJUSTMENTS_KEY, SCORING_SETTINGS_KEY, CORRELATION_SETTINGS_KEY,
 )
 
 

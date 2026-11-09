@@ -54,6 +54,7 @@ from typing import Any, Optional
 from urllib.parse import urlencode
 
 import httpx
+import jwt
 import structlog
 from fastapi import HTTPException, Request, status
 from fastapi.security import HTTPBasic
@@ -84,6 +85,7 @@ def basic_challenge(request: Request) -> dict[str, str]:
 
 SESSION_COOKIE = "soc_session"
 OAUTH_STATE_COOKIE = "soc_oauth_state"
+OAUTH_NONCE_COOKIE = "soc_oauth_nonce"
 
 MODE_BASIC = "basic"
 MODE_OIDC = "oidc"
@@ -258,6 +260,8 @@ AUTH_SETTINGS_SCHEMA: list[dict] = [
      "description": "Endpoint authorize (vacío = se resuelve por discovery al probar)."},
     {"key": "oidc_token_url", "env": "OIDC_TOKEN_URL", "default": "", "group": "oidc",
      "description": "Endpoint token (vacío = se resuelve por discovery al probar)."},
+    {"key": "oidc_jwks_uri", "env": "OIDC_JWKS_URI", "default": "", "group": "oidc",
+     "description": "URL del JWKS para validar la firma del id_token (vacío = se resuelve por discovery del issuer). Requerido si configurás los endpoints a mano sin issuer."},
     {"key": "oidc_redirect_uri", "env": "OIDC_REDIRECT_URI", "default": "", "group": "oidc",
      "description": "Redirect URI registrado (vacío = <api_public_url>/auth/callback)."},
     {"key": "oidc_scopes", "env": "OIDC_SCOPES", "default": "", "group": "oidc", "description": "Scopes (vacío = los del preset)."},
@@ -319,8 +323,18 @@ def merge_config(base: dict, override: dict | None) -> dict:
     merged = dict(base)
     for spec in AUTH_SETTINGS_SCHEMA:
         key = spec["key"]
-        if override and key in override and override[key] not in (None, ""):
-            merged[key] = _coerce(override[key], spec.get("type"))
+        if not (override and key in override):
+            continue
+        raw = override[key]
+        if raw in (None, ""):
+            continue
+        # A secret field left at the redaction mask means "keep the stored
+        # value", not "set the secret literally to ********" -- which would
+        # collapse session_secret/client_secret/ldap_bind_password/ui_auth_
+        # password to a known constant and make the session cookie forgeable.
+        if key in SECRET_SETTINGS and isinstance(raw, str) and raw.strip() == "********":
+            continue
+        merged[key] = _coerce(raw, spec.get("type"))
     if override and override.get("oidc_group_readonly") and not override.get("oidc_group_auditors"):
         merged["oidc_group_auditors"] = override["oidc_group_readonly"]
     return merged
@@ -352,6 +366,7 @@ async def discover_oidc(issuer: str, timeout: float = 10.0) -> dict:
     return {
         "authorize_url": authorize,
         "token_url": token,
+        "jwks_uri": doc.get("jwks_uri"),
         "issuer": doc.get("issuer", base),
         "scopes_supported": doc.get("scopes_supported", []),
         "claims_supported": doc.get("claims_supported", []),
@@ -507,6 +522,13 @@ class AuthManager:
         self.client_secret = cfg.get("oidc_client_secret", "") or ""
         self.authorize_url = self._expand(cfg.get("oidc_authorize_url", "") or "")
         self.token_url = self._expand(cfg.get("oidc_token_url", "") or "")
+        self.jwks_uri = self._expand(cfg.get("oidc_jwks_uri", "") or "")
+        # OIDC discovery + JWKS caches (1h), so the id_token signature check in
+        # exchange_code doesn't refetch on every login.
+        self._disc_cache: dict | None = None
+        self._disc_at: float = 0.0
+        self._jwks_cache: dict | None = None
+        self._jwks_at: float = 0.0
         self.scopes = cfg.get("oidc_scopes") or DEFAULT_SCOPES
         self.groups_claim = cfg.get("oidc_groups_claim") or DEFAULT_GROUPS_CLAIM
         self.groups_admin = _normalize_groups(cfg.get("oidc_group_admins", ""))
@@ -735,18 +757,20 @@ class AuthManager:
 
     # ---- OIDC -------------------------------------------------------------------
 
-    def build_authorize_url(self, state: str) -> str:
-        query = urlencode({
+    def build_authorize_url(self, state: str, nonce: str = "") -> str:
+        params = {
             "client_id": self.client_id,
             "response_type": "code",
             "redirect_uri": self.redirect_uri,
             "response_mode": "query",
             "scope": self.scopes,
             "state": state,
-        })
-        return f"{self.authorize_url}?{query}"
+        }
+        if nonce:
+            params["nonce"] = nonce
+        return f"{self.authorize_url}?{urlencode(params)}"
 
-    async def exchange_code(self, code: str) -> dict:
+    async def exchange_code(self, code: str, nonce: str | None = None) -> dict:
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.post(self.token_url, data={
                 "client_id": self.client_id,
@@ -761,14 +785,80 @@ class AuthManager:
         id_token = tokens.get("id_token")
         if not id_token:
             raise ValueError("token response missing id_token")
-        return self._decode_id_token(id_token)
+        return await self._validate_id_token(id_token, nonce)
+
+    # ---- id_token validation (JWKS signature + iss/aud/exp/nonce) -----------
+
+    _OIDC_CACHE_TTL = 3600
+
+    async def _discovery(self) -> dict:
+        """Cached (1h) OIDC discovery document. ``{}`` without an issuer."""
+        if not self.issuer:
+            return {}
+        now = time.time()
+        if self._disc_cache is not None and (now - self._disc_at) < self._OIDC_CACHE_TTL:
+            return self._disc_cache
+        self._disc_cache = await discover_oidc(self.issuer)
+        self._disc_at = now
+        return self._disc_cache
+
+    async def _jwks_source(self) -> str:
+        if self.jwks_uri:
+            return self.jwks_uri
+        uri = (await self._discovery()).get("jwks_uri")
+        if not uri:
+            raise ValueError("no hay jwks_uri para validar el id_token (configurá el issuer para discovery o oidc_jwks_uri)")
+        return uri
+
+    async def _expected_issuer(self) -> str:
+        return (await self._discovery()).get("issuer") or self.issuer
+
+    async def _get_jwks(self, force: bool = False) -> dict:
+        now = time.time()
+        if not force and self._jwks_cache is not None and (now - self._jwks_at) < self._OIDC_CACHE_TTL:
+            return self._jwks_cache
+        uri = await self._jwks_source()
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(uri)
+            resp.raise_for_status()
+            self._jwks_cache = resp.json()
+            self._jwks_at = now
+        return self._jwks_cache
+
+    async def _validate_id_token(self, id_token: str, nonce: str | None) -> dict:
+        """Fully validate the id_token: RS256 signature against the provider's
+        JWKS, exact ``iss``, ``aud == client_id``, ``exp``, and the ``nonce``.
+
+        This is the real authorization input (the group claim decides the role),
+        so it must not be trusted unverified. Any failure raises -> the callback
+        denies the login. Refuses when there is no JWKS source rather than
+        falling back to an unverified decode."""
+        header = jwt.get_unverified_header(id_token)
+        kid = header.get("kid")
+        jwks = await self._get_jwks()
+        jwk = next((k for k in (jwks.get("keys") or []) if k.get("kid") == kid), None)
+        if jwk is None:  # key rotation -> refresh once
+            jwks = await self._get_jwks(force=True)
+            jwk = next((k for k in (jwks.get("keys") or []) if k.get("kid") == kid), None)
+        if jwk is None:
+            raise ValueError("ninguna clave del JWKS coincide con el kid del id_token")
+        claims = jwt.decode(
+            id_token,
+            jwt.PyJWK(jwk).key,
+            algorithms=["RS256"],
+            audience=self.client_id,
+            issuer=await self._expected_issuer(),
+            options={"require": ["exp", "iat", "aud", "iss"]},
+        )
+        if nonce is not None and claims.get("nonce") != nonce:
+            raise ValueError("el nonce del id_token no coincide")
+        return claims
 
     @staticmethod
     def _decode_id_token(id_token: str) -> dict:
-        """Decode JWT claims WITHOUT signature verification -- acceptable only
-        because the id_token arrives over TLS straight from the token endpoint
-        in the confidential-client exchange, never from the browser. Full JWKS
-        validation remains a documented hardening item."""
+        """UNVERIFIED claim decode -- debug/inspection only, NEVER the auth path
+        (which uses ``_validate_id_token``). Kept for tooling that needs to read
+        a token's claims without a key."""
         parts = id_token.split(".")
         if len(parts) < 2:
             raise ValueError("malformed id_token")

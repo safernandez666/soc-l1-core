@@ -152,12 +152,19 @@ class ResponsePlanner:
             approval_required=False,
         )
 
-    def _ticket_action(self, target: str) -> ResponseAction:
-        """A ticket in the *target* system -- same registry routing as above."""
+    def _ticket_action(self, target: str) -> Optional[ResponseAction]:
+        """A ticket in the *target* system, ONLY when a ticketing plugin is
+        enabled to execute it. Creating a ticket is OPTIONAL: many clients have
+        no ticketer, so with no provider the planner does not emit a dead
+        ``create_ticket`` action (it would just fail at dispatch with "no
+        plugin registered"). Same registry routing as the other builders."""
+        provider = self._provider_for(ActionType.CREATE_TICKET)
+        if not provider:
+            return None
         return ResponseAction(
             action_type=ActionType.CREATE_TICKET,
             target=target,
-            provider_id=self._provider_for(ActionType.CREATE_TICKET),
+            provider_id=provider,
             parameters={"target": target},
             automated=True,
             approval_required=False,
@@ -394,6 +401,11 @@ class ResponsePlanner:
             manual_steps.append(_NO_ENDPOINT_STEP)
         if skipped_ip_block and not _source_ip(incident):
             manual_steps.append(_NO_SOURCE_IP_STEP)
+
+        # Creating a ticket is optional: ``_ticket_action`` returns None when no
+        # ticketing plugin is enabled, and the notify/ticket branches append it
+        # directly (not through ``add``), so drop any None before the plan.
+        actions = [action for action in actions if action is not None]
 
         # Build narrative summary
         summary = self._build_summary(incident, actions)

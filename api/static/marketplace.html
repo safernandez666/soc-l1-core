@@ -84,6 +84,7 @@ body.modal-open{overflow:hidden}
     <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
     <div class="side-nav-h">Plataforma</div>
     <a href="/static/marketplace.html" class="active" aria-current="page">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
     <a href="/static/config.html">Configuración</a>
   </nav>
   <div class="sidebar-spacer"></div>
@@ -142,10 +143,13 @@ function integrationLogos(p) {
   const meta = PLUGIN_PRESENTATION[p.id] || {};
   const source = meta.logo ? `/static/assets/integrations/${meta.logo}` : (p.icon || '/static/assets/soar-shield.svg');
   const classes = `plugin-logo${meta.wide ? ' plugin-logo-wide' : ''}`;
+  // `source` may be the plugin manifest's free-form `icon` (untrusted) -- escape
+  // it into the src attribute so a crafted `icon` can't break out into an
+  // onerror handler (stored XSS for an admin viewing the marketplace).
   if (meta.darkLogo) {
-    return `<div class="plugin-logos"><img class="${classes} plugin-logo-theme-light" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"><img class="${classes} plugin-logo-theme-dark" src="/static/assets/integrations/${meta.darkLogo}" alt="" aria-hidden="true"></div>`;
+    return `<div class="plugin-logos"><img class="${classes} plugin-logo-theme-light" src="${escapeHtml(source)}" alt="Logo de ${escapeHtml(p.label || p.id)}"><img class="${classes} plugin-logo-theme-dark" src="/static/assets/integrations/${meta.darkLogo}" alt="" aria-hidden="true"></div>`;
   }
-  return `<div class="plugin-logos"><img class="${classes}" src="${source}" alt="Logo de ${escapeHtml(p.label || p.id)}"></div>`;
+  return `<div class="plugin-logos"><img class="${classes}" src="${escapeHtml(source)}" alt="Logo de ${escapeHtml(p.label || p.id)}"></div>`;
 }
 
 async function loadPlugins() {

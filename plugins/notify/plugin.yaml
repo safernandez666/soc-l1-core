@@ -37,6 +37,18 @@ config_schema:
       type: string
       description: "Dirección pública del panel, para los enlaces al incidente (ej. https://soc.empresa.com)."
       default: ""
+    org_name:
+      env: NOTIFY_ORG_NAME
+      type: string
+      title: "Nombre del cliente"
+      description: "Nombre del cliente/organización que se muestra en el encabezado del aviso (junto al logo). Vacío = no se muestra."
+      default: ""
+    brand_logo_url:
+      env: NOTIFY_BRAND_LOGO_URL
+      type: string
+      title: "Logo del cliente (URL)"
+      description: "URL pública de una imagen PNG del logo del cliente para el encabezado del email. Vacío = solo el nombre. (En email conviene un PNG hosteado; los clientes bloquean SVG e imágenes embebidas.)"
+      default: ""
     smtp_host:
       env: SMTP_HOST
       type: string

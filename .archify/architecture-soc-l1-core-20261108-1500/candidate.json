@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SOC L1 Core — Arquitectura",
+    "subtitle": "SOAR vendor-agnóstico: alerta de Wazuh → pipeline con IA → respuesta, configurado 100% por UI",
+    "output": ".archify/architecture-soc-l1-core-20261108-1500/soc-l1-core.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "operator", "type": "external", "label": "Analista SOC", "sublabel": "navegador", "icon": "person", "pos": [40, 300], "size": [160, 64] },
+    { "id": "api", "type": "backend", "label": "API + Panel", "sublabel": "FastAPI :8100", "pos": [40, 470], "size": [160, 64] },
+    { "id": "auth", "type": "security", "label": "Auth", "sublabel": "SSO/OIDC · LDAP · 3 roles", "pos": [40, 640], "size": [160, 60] },
+    { "id": "idp", "type": "external", "label": "IdP", "sublabel": "Entra / Okta (OIDC)", "pos": [250, 640], "size": [170, 60] },
+
+    { "id": "wazuh_mgr", "type": "external", "label": "Wazuh Manager", "sublabel": "SIEM del cliente", "pos": [250, 120], "size": [160, 60] },
+    { "id": "connector", "type": "backend", "label": "Conector Wazuh", "sublabel": ":8101 · webhook HMAC", "pos": [250, 300], "size": [160, 64] },
+    { "id": "bus", "type": "messagebus", "label": "RabbitMQ", "sublabel": "pipeline (4 colas)", "pos": [470, 300], "size": [150, 64] },
+    { "id": "triage", "type": "backend", "label": "Triage", "sublabel": "score · listas · ajustes", "pos": [690, 300], "size": [160, 64] },
+    { "id": "enrichment", "type": "backend", "label": "Enriquecimiento", "sublabel": "plugins enricher", "pos": [920, 300], "size": [175, 64] },
+    { "id": "narrator", "type": "backend", "label": "Narrador", "sublabel": "IA · plan · guardrails", "pos": [1165, 300], "size": [160, 64] },
+    { "id": "executor", "type": "backend", "label": "Ejecutor", "sublabel": "acciones · DRY_RUN", "pos": [1395, 300], "size": [165, 64] },
+
+    { "id": "dir", "type": "external", "label": "AD / Entra ID", "sublabel": "directorio (Graph/LDAP)", "pos": [935, 120], "size": [160, 58] },
+    { "id": "llm", "type": "external", "label": "LLM", "sublabel": "OpenAI / gateway", "pos": [1165, 120], "size": [160, 58] },
+
+    { "id": "postgres", "type": "database", "label": "Postgres", "sublabel": "runtime_config", "pos": [470, 490], "size": [150, 60] },
+    { "id": "redis", "type": "database", "label": "Redis", "sublabel": "incidentes · alertas · cache", "pos": [690, 490], "size": [160, 60] },
+    { "id": "ti", "type": "external", "label": "Threat Intel", "sublabel": "AbuseIPDB · VT · GreyNoise · OTX", "pos": [920, 490], "size": [175, 60] },
+    { "id": "targets", "type": "external", "label": "Firewall / EDR", "sublabel": "Fortinet · Wazuh AR · EDR", "pos": [1395, 490], "size": [170, 60] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "SOC L1 Core (Docker · 6 servicios)", "wraps": ["api", "auth", "connector", "bus", "triage", "enrichment", "narrator", "executor", "postgres", "redis"], "pad": 26 }
+  ],
+  "connections": [
+    { "id": "alert-in", "from": "wazuh_mgr", "to": "connector", "label": "alerta (nivel ≥7)", "variant": "emphasis", "fromSide": "bottom", "toSide": "top" },
+    { "id": "publish", "from": "connector", "to": "bus", "label": "publica" },
+    { "id": "consume", "from": "bus", "to": "triage", "label": "consume" },
+    { "id": "p1", "from": "triage", "to": "enrichment", "label": "cola" },
+    { "id": "p2", "from": "enrichment", "to": "narrator", "label": "cola" },
+    { "id": "p3", "from": "narrator", "to": "executor", "label": "cola" },
+
+    { "id": "enr-dir", "from": "enrichment", "to": "dir", "label": "resuelve usuario", "fromSide": "top", "toSide": "bottom" },
+    { "id": "enr-ti", "from": "enrichment", "to": "ti", "label": "reputación IP", "fromSide": "bottom", "toSide": "top" },
+    { "id": "narr-llm", "from": "narrator", "to": "llm", "label": "narrativa + plan", "fromSide": "top", "toSide": "bottom" },
+    { "id": "exec-out", "from": "executor", "to": "targets", "label": "block · isolate · disable", "variant": "emphasis", "fromSide": "bottom", "toSide": "top" },
+
+    { "id": "incident", "from": "triage", "to": "redis", "label": "crea incidente", "fromSide": "bottom", "toSide": "top" },
+    { "id": "cfg-read", "from": "triage", "to": "postgres", "label": "listas/ajustes", "variant": "dashed", "fromSide": "bottom", "toSide": "top" },
+
+    { "id": "ui", "from": "operator", "to": "api", "label": "HTTPS :8100", "variant": "emphasis", "fromSide": "bottom", "toSide": "top" },
+    { "id": "api-redis", "from": "api", "to": "redis", "label": "lee incidentes" },
+    { "id": "api-cfg", "from": "api", "to": "postgres", "label": "config", "fromSide": "right", "toSide": "left" },
+    { "id": "api-auth", "from": "api", "to": "auth", "label": "sesión", "fromSide": "bottom", "toSide": "top" },
+    { "id": "sso", "from": "auth", "to": "idp", "label": "OIDC", "variant": "security", "fromSide": "right", "toSide": "left" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Pipeline", "items": ["4 agentes sobre RabbitMQ: triage → enriquecimiento → narrador → ejecutor", "Cada etapa consume de su cola y republica en la siguiente", "El narrador pone narrativa + plan con IA y etiqueta MITRE; el ejecutor aplica las acciones"] },
+    { "dot": "cyan", "title": "Configuración 100% por UI", "items": ["runtime_config en Postgres: plugins, guardrails, listas, ajustes, auth y LLM", "Los agentes releen la configuración en vivo, sin reiniciar", "Incidentes y alertas viven en Redis (TTL 30 días)"] },
+    { "dot": "amber", "title": "Respuesta y guardrails", "items": ["Acciones: block_ip (Fortinet/Wazuh), isolate_host (Wazuh AR/EDR), disable_user y reset (AD/Entra), notify", "Guardrails bloquean o exigen aprobación por lista, cuenta o IP/CIDR", "Piso fijo: una acción destructiva nunca se auto-aprueba. DRY_RUN simula por defecto"] },
+    { "dot": "violet", "title": "Identidad y acceso", "items": ["Login por IdP (OIDC Entra/Okta) o LDAP; cuenta local break-glass siempre válida", "Tres perfiles: admin (todo), analyst (decide incidentes), auditor (solo lectura)", "El IdP maneja contraseña, reset y 2FA"] }
+  ]
+}

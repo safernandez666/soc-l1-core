@@ -110,7 +110,9 @@ async def receive_wazuh_alert(
             logger.warning("missing_wazuh_signature")
             raise HTTPException(status_code=401, detail="Missing signature")
         expected = hmac.new(webhook_secret.encode(), body, hashlib.sha256).hexdigest()
-        if not secrets.compare_digest(expected, x_wazuh_signature):
+        # Compare on bytes: a non-ASCII signature header would make the str
+        # comparison raise TypeError (a 500 instead of a clean 401).
+        if not secrets.compare_digest(expected.encode(), x_wazuh_signature.encode("utf-8", "ignore")):
             logger.warning("invalid_wazuh_signature")
             raise HTTPException(status_code=401, detail="Invalid signature")
 

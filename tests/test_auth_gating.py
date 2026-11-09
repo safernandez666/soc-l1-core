@@ -311,7 +311,7 @@ def test_oidc_callback_without_a_matching_state_goes_back_with_an_error(oidc_app
 
 
 def test_oidc_callback_issues_a_session_for_a_mapped_group(oidc_app, monkeypatch) -> None:
-    async def fake_exchange(code: str) -> dict:
+    async def fake_exchange(code: str, nonce: str | None = None) -> dict:
         assert code == "the-code"
         return {"preferred_username": "juan@example.test", "name": "Juan",
                 "groups": [GID_ADMINS]}
@@ -333,7 +333,7 @@ def test_oidc_callback_denies_an_unmapped_group_instead_of_granting(
 ) -> None:
     """Fail-closed at the route, not just in resolve_role: a valid login with
     no mapped group must leave with NO session."""
-    async def fake_exchange(code: str) -> dict:
+    async def fake_exchange(code: str, nonce: str | None = None) -> dict:
         return {"preferred_username": "nadie@example.test", "groups": ["ffffffff-dead"]}
 
     monkeypatch.setattr(oidc_app.state.auth_manager, "exchange_code", fake_exchange)

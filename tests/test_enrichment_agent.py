@@ -288,3 +288,51 @@ async def test_no_directory_enricher_leaves_resolution_untouched(
 
     assert "account_resolution" not in result
     assert result["enrichment_sources"] == ["other"]
+
+
+@pytest.mark.asyncio
+async def test_a_reputation_result_with_a_country_populates_source_geo(
+    fake_broker, fake_cache, make_loaded_plugin
+):
+    """A reputation enricher that reports the source IP's country (AbuseIPDB
+    shape: ISO-2 under ``details.country``) must land on ``source_geo`` with a
+    normalized name + centroid lat/lon, so the attack-origins map has data."""
+    registry = {"rep": make_loaded_plugin("rep", types=["enricher"])}
+    registry["rep"].module.enricher.result = {
+        "is_malicious": True,
+        "confidence_score": 80,
+        "threat_types": [],
+        "source": "AbuseIPDB",
+        "details": {"country": "RU", "isp": "EvilISP"},
+    }
+    agent = EnrichmentAgent(broker=fake_broker, cache=fake_cache, registry=registry)
+    result = await agent.process(
+        _incident(source_ip="203.0.113.9", alert_id="A-1",
+                  created_at="2026-11-04T00:00:00+00:00", title="t", description="d")
+    )
+
+    assert result["source_geo"] == {
+        "country": "Rusia",
+        "country_code": "RU",
+        "lat": 61.5,
+        "lon": 105.3,
+        "isp": "EvilISP",
+    }
+    # And it survives rehydration into the typed model (what NarratorAgent does).
+    assert Incident(**result).source_geo.country_code == "RU"
+
+
+@pytest.mark.asyncio
+async def test_a_reputation_result_without_a_country_leaves_source_geo_unset(
+    fake_broker, fake_cache, make_loaded_plugin
+):
+    registry = {"rep": make_loaded_plugin("rep", types=["enricher"])}
+    registry["rep"].module.enricher.result = {
+        "is_malicious": False,
+        "confidence_score": 0,
+        "details": {"isp": "SomeISP"},
+        "source": "AbuseIPDB",
+    }
+    agent = EnrichmentAgent(broker=fake_broker, cache=fake_cache, registry=registry)
+    result = await agent.process(_incident(source_ip="203.0.113.9"))
+    assert result.get("source_geo") is None

@@ -45,6 +45,10 @@ from core.base_agent import BaseAgent
 from core.cache import RedisClient
 from core.constants import QUEUE_ENRICHMENT, QUEUE_NARRATION
 from core.message_broker import BrokerClient
+from core.cases import correlate_incident
+from core.correlation_settings import load_correlation_settings
+from core.entities import record_incident_entities
+from core.geo_countries import resolve as geo_resolve
 from core.models import ACCOUNT_RESOLUTION_EXACT, ACCOUNT_RESOLUTION_NOT_FOUND
 
 # The key an enricher uses for a resolved directory account. This is a
@@ -183,11 +187,33 @@ class EnrichmentAgent(BaseAgent):
 
             self._apply_directory_result(merged, result)
             self._apply_threat_intel_result(merged, result)
+            self._apply_geo_result(merged, result)
 
         merged["enrichment_sources"] = sources
         merged["enrichment"] = enrichment
 
         incident_id = merged.get("id", "unknown")
+
+        # Entity store (contexto histórico): now that IP/user/host and the
+        # reputation snapshot are resolved, remember this sighting so the
+        # incident detail can show "¿ya vimos esta IP?". Fail-soft -- a store
+        # error must never hold up the pipeline.
+        try:
+            await record_incident_entities(self.cache, merged)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("entity_record_failed", incident_id=incident_id, error=str(exc))
+
+        # Correlate into a Case (incidents sharing an IP/account within the
+        # window fold together). Fail-soft -- a correlation error must not hold
+        # up the incident.
+        try:
+            corr = await load_correlation_settings(self.config_service)
+            case_id = await correlate_incident(self.cache, merged, corr["window_hours"] * 3600)
+            if case_id:
+                self.logger.info("incident_correlated", incident_id=incident_id, case_id=case_id)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("correlation_failed", incident_id=incident_id, error=str(exc))
+
         await self.update_stage(incident_id, "narration")
 
         self.logger.info(
@@ -260,4 +286,38 @@ class EnrichmentAgent(BaseAgent):
             "confidence_score": max(int(existing.get("confidence_score") or 0), int(result.get("confidence_score") or 0)),
             "threat_types": types,
             "details": details,
+        }
+
+    def _apply_geo_result(self, merged: dict, result: Any) -> None:
+        """Fold a reputation enricher's reported source-IP country into
+        ``source_geo`` (``core.models.GeoData``), so the dashboard's
+        attack-origins map has data to draw.
+
+        Several reputation sources carry the country of the looked-up IP
+        under ``details.country`` -- AbuseIPDB/VirusTotal as an ISO-2 code,
+        OTX as a full name. ``core.geo_countries.resolve`` normalizes either
+        into ``{country, country_code, lat, lon}`` (lat/lon are country
+        centroids -- a representative marker, not a per-incident geolocation).
+
+        Conservative on purpose: only a real country field populates this,
+        never a guess from the IP itself; the first source that resolves to a
+        known country wins, so a later source cannot overwrite a good row with
+        a blank one. A result with no country is ignored here.
+        """
+        if not isinstance(result, dict):
+            return
+        details = result.get("details") if isinstance(result.get("details"), dict) else {}
+        geo = geo_resolve(details.get("country"))
+        if geo is None or not geo.get("country_code"):
+            return
+        existing = merged.get("source_geo") if isinstance(merged.get("source_geo"), dict) else None
+        if existing and existing.get("country_code"):
+            return  # first resolving source wins
+        isp = details.get("isp")
+        merged["source_geo"] = {
+            "country": geo["country"],
+            "country_code": geo["country_code"],
+            "lat": geo.get("lat"),
+            "lon": geo.get("lon"),
+            "isp": isp if isinstance(isp, str) and isp.strip() else None,
         }

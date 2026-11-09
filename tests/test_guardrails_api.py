@@ -47,6 +47,29 @@ def _create(client: TestClient, **overrides) -> dict:
     return resp.json()
 
 
+def test_a_rule_can_reference_protection_lists(api_test_client: TestClient):
+    """A rule can carry ``account_lists``/``ip_lists`` (ids of named entity
+    lists); they round-trip through create and show up on the stored rule."""
+    created = _create(
+        api_test_client,
+        name="No tocar las joyas de la corona",
+        action_types=["block_ip"],
+        categories=[],
+        min_priority=None,
+        min_risk_score=None,
+        account_lists=["admins", "admins"],  # de-dup is not required; stored as sent minus blanks
+        ip_lists=["crown-jewels"],
+    )
+    assert created["account_lists"] == ["admins", "admins"]
+    assert created["ip_lists"] == ["crown-jewels"]
+    # Absent -> empty lists, never missing keys (the engine reads them directly).
+    plain = _create(api_test_client, name="sin listas")
+    assert plain["account_lists"] == [] and plain["ip_lists"] == []
+    # A blank list id is refused rather than stored as an unmatchable entry.
+    bad = api_test_client.post("/guardrails", json={"name": "x", "effect": "block", "ip_lists": ["  "]})
+    assert bad.status_code == 422
+
+
 # ---------------------------------------------------------------------------
 # CRUD round-trip
 # ---------------------------------------------------------------------------

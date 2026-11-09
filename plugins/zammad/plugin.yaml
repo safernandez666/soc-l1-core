@@ -1,0 +1,61 @@
+# Zammad ticketing plugin manifest -- the `create_ticket` action.
+#
+# `type: [action]`: opens a ticket for an incident in a Zammad instance. The
+# `create_ticket` action the narrator planner emits has no provider until a
+# ticketing plugin like this is enabled -- and it is OPTIONAL: a client with
+# no ticketer simply never enables it, and the planner skips `create_ticket`
+# when no provider is registered (see agents/narrator_planner.py), so nothing
+# fails for want of a ticketer.
+#
+# No MITRE coverage: opening a ticket is workflow, not detection.
+#
+# `config_schema` mirrors client.ZammadConfig. `api_token` is `secret: true`
+# so the marketplace never echoes it back. `env` pre-fills each field from the
+# matching ZAMMAD_* variable when no operator override is stored.
+id: zammad
+type:
+  - action
+label: "Zammad (tickets)"
+description: "Abre un ticket por incidente en Zammad, con el resumen, el riesgo y el plan. Opcional: se habilita sólo si el cliente usa una ticketera."
+category: ticketing
+icon: /static/assets/plugins/zammad.svg
+action_types:
+  - create_ticket
+mitre_techniques: []
+config_schema:
+  type: object
+  required:
+    - base_url
+    - api_token
+  properties:
+    base_url:
+      env: ZAMMAD_BASE_URL
+      type: string
+      title: "URL de Zammad"
+      description: "Base de la instancia, ej. https://support.empresa.com."
+      default: ""
+    api_token:
+      env: ZAMMAD_API_TOKEN
+      type: string
+      title: "Token de API"
+      description: "Token de un usuario con permiso de agente (Zammad → Perfil → Token Access)."
+      secret: true
+      default: ""
+    group:
+      env: ZAMMAD_GROUP
+      type: string
+      title: "Grupo"
+      description: "Grupo de Zammad donde cae el ticket."
+      default: "Users"
+    customer:
+      env: ZAMMAD_CUSTOMER
+      type: string
+      title: "Cliente (customer)"
+      description: "Email o login del customer del ticket (vacío = el dueño del token)."
+      default: ""
+    timeout:
+      env: ZAMMAD_TIMEOUT
+      type: integer
+      title: "Timeout (s)"
+      description: "Timeout de las llamadas a Zammad, en segundos."
+      default: 15

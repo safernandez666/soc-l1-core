@@ -343,6 +343,22 @@ class Alert(BaseModel):
     incident_id: Optional[str] = None
 
 
+class AppliedControl(BaseModel):
+    """A configurable guardrail (``agents/guardrails.py``) that actually fired
+    on an incident. Recorded at narration time, per rule (deduplicated across
+    the plan's actions), so the detail view can state which rule gated an
+    action or escalated the priority, and why -- deterministic, not the LLM's
+    account. ``effect`` is the stored rule's effect
+    (block/require_approval/escalate_priority); ``action_types`` are the
+    planned action types this rule touched on this incident."""
+
+    model_config = ConfigDict(extra="forbid")
+    rule_id: str
+    name: str
+    effect: str
+    action_types: List[str] = Field(default_factory=list)
+
+
 class Incident(BaseModel):
     """Central incident model aggregating pipeline data.
 
@@ -427,8 +443,14 @@ class Incident(BaseModel):
     risk_score: Optional[int] = None
     # Where each point of risk_score came from, so a narration stage doesn't
     # have to invent a justification for the number (see triage_scorer.py's
-    # ``RiskScorer.score_breakdown``).
+    # ``RiskScorer.score_breakdown``). The applied risk-score ADJUSTMENTS
+    # (core/risk_adjustments.py) already appear here as readable terms.
     risk_score_basis: List[str] = Field(default_factory=list)
+    # Configurable guardrails (agents/guardrails.py) that actually fired on
+    # this incident, recorded deterministically at narration time so the
+    # detail view can explain WHY an action is gated or the priority was
+    # raised -- never the LLM's word for it. Empty when no rule matched.
+    security_controls: List["AppliedControl"] = Field(default_factory=list)
 
     @computed_field
     @property

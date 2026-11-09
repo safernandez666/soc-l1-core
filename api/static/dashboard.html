@@ -9,7 +9,10 @@
 <script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0D0D0D':'#EFF0F3';})()</script>
 <link rel="stylesheet" href="/static/tailwind.css">
 <link rel="stylesheet" href="/static/sidebar.css">
+<link rel="stylesheet" href="/static/vendor/jsvectormap.min.css">
 <script src="/static/vendor/chart.umd.min.js"></script>
+<script src="/static/vendor/jsvectormap.min.js"></script>
+<script src="/static/vendor/world.js"></script>
 <style>
 .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
 .page-head h1{margin:0 0 6px;font-size:24px;line-height:1.25;letter-spacing:-.02em;color:var(--color-soc-text)}
@@ -21,6 +24,9 @@
 .section-head p{margin:4px 0 0}
 .section-link{font-size:13px;font-weight:600;white-space:nowrap}
 .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+/* Indicadores operativos: auto-fill para que los tiles ocupen todo el ancho
+   sin importar cuántos sean (no deja una columna vacía como el grid fijo). */
+#opKpiGrid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .kpi-card{display:block;min-width:0;padding:16px;border-radius:12px;background:var(--color-gray-50);color:inherit;text-decoration:none}
 a.kpi-card{transition:background-color .15s ease,box-shadow .15s ease}
 a.kpi-card:hover{background:var(--color-gray-100)}
@@ -67,6 +73,8 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .prio-tag.critical,.risk-tag.high{background:var(--color-error-50);color:var(--color-error-300)}
 .prio-tag.high,.risk-tag.mid,.pending-badge{background:var(--color-warning-50);color:var(--color-warning-400)}
 .status-tag.resolved,.status-tag.contained{background:var(--color-success-50);color:var(--color-success-300)}
+.status-tag.open{background:color-mix(in srgb,var(--color-soc-link) 16%,transparent);color:var(--color-soc-link)}
+.status-tag.in_progress{background:var(--color-warning-50);color:var(--color-warning-400)}
 .status-tag.closed{background:transparent;color:var(--color-gray-400)}
 .pending-badge{font-size:11px;font-weight:700}
 .trend-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:20px}
@@ -95,6 +103,11 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .widget-state{display:flex;min-height:88px;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:18px;text-align:center;color:var(--color-gray-400);font-size:13px}
 .widget-state p{margin:0}
 .widget-state[role="alert"]{color:var(--color-error-300)}
+/* Estado vacío "rico": ícono tenue + mensaje en columna, para que un widget
+   sin datos se lea como intencional y no como un error o un hueco. */
+.widget-state.is-rich,.widget-state.is-error{flex-direction:column;gap:10px}
+.widget-state.is-rich svg,.widget-state.is-error svg{width:28px;height:28px;opacity:.45;flex-shrink:0}
+.widget-state.is-rich .ws-hint{display:block;margin-top:2px;font-size:12px;opacity:.75}
 .context-list{list-style:none;margin:0;padding:0}
 .context-item{padding:14px 0;border-bottom:1px solid var(--color-gray-200)}
 .context-item:first-child{padding-top:0}
@@ -122,7 +135,53 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 .analytics-widget .chart-wrap{height:250px}
 .analytics-widget .chart-wrap.is-empty{height:250px;min-height:0;display:flex;align-items:center;justify-content:center;text-align:center}
 .analytics-widget .chart-data{margin-top:auto}
+/* Mapa "Origen de los ataques" -- misma superficie que una .analytics-widget
+   (fondo del panel, borde y radio por tokens), partida en mapa + top países,
+   como la tarjeta de demografía de TailAdmin pero en el lenguaje del SOC. */
+.attackmap-card{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);gap:20px;
+  background:var(--color-gray-dark);border:1px solid var(--color-gray-800);border-radius:var(--radius-2xl,16px);padding:20px}
+[data-theme="light"] .attackmap-card{background:var(--color-white);border-color:var(--color-gray-200)}
+.attackmap-map{position:relative;min-height:300px;height:300px;border-radius:var(--radius-xl,12px);overflow:hidden;
+  background:var(--color-gray-900);min-width:0}
+[data-theme="light"] .attackmap-map{background:var(--color-gray-50)}
+.attackmap-map .jvm-container{background:transparent!important}
+.attackmap-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.attackmap-side-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  font-size:13px;font-weight:600;color:var(--color-gray-300)}
+[data-theme="light"] .attackmap-side-head{color:var(--color-gray-700)}
+.attackmap-side-head span:last-child{font-size:12px;font-weight:500;color:var(--color-gray-400)}
+.attackmap-top{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.attackmap-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.attackmap-flag{font-size:26px;line-height:1;width:32px;text-align:center}
+.attackmap-info{min-width:0}
+.attackmap-name{font-size:13.5px;font-weight:600;color:var(--color-soc-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attackmap-count{font-size:12px;color:var(--color-gray-400)}
+.attackmap-pct{font-size:13px;font-weight:600;color:var(--color-soc-text);text-align:right;white-space:nowrap}
+.attackmap-bar{grid-column:2/4;height:5px;border-radius:999px;background:var(--color-gray-800);overflow:hidden;margin-top:2px}
+[data-theme="light"] .attackmap-bar{background:var(--color-gray-200)}
+.attackmap-bar>span{display:block;height:100%;border-radius:999px;background:var(--color-brand-400)}
+.attackmap-empty{display:flex;align-items:center;justify-content:center;text-align:center;height:100%;padding:24px;
+  font-size:13px;color:var(--color-gray-400);line-height:1.6}
+@media (max-width:760px){.attackmap-card{grid-template-columns:1fr}}
 #categoryChartWrap,#agentChartWrap,#actionTypeChartWrap{height:auto}
+/* Heatmap "Incidentes por equipo": filas = hosts, columnas = días,
+   intensidad = cantidad. Misma escala de marca que el ejemplo de TailAdmin. */
+.hm{display:flex;flex-direction:column;gap:6px}
+.hm-row{display:flex;align-items:center;gap:10px}
+.hm-label{flex:0 0 118px;min-width:0;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.hm-host{font-size:12px;font-weight:500;color:var(--color-gray-300);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-total{font-size:11px;font-weight:600;color:var(--color-gray-400);font-variant-numeric:tabular-nums}
+.hm-cells{display:flex;gap:3px;flex:1;min-width:0}
+.hm-cell{flex:1;height:18px;border-radius:3px;background:var(--color-gray-100);transition:opacity .15s}
+.hm-cell:hover{opacity:.75}
+.hm-cell.hm-1{background:var(--color-brand-100)}
+.hm-cell.hm-2{background:var(--color-brand-300)}
+.hm-cell.hm-3{background:var(--color-brand-400)}
+.hm-cell.hm-4{background:var(--color-brand-500)}
+.hm-legend{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:8px;font-size:11px;color:var(--color-gray-400)}
+.hm-legend .hm-cell{flex:0 0 16px;height:12px}
+.hm-axis{display:flex;gap:3px;margin-left:128px}
+.hm-axis span{flex:1;text-align:center;font-size:10px;color:var(--color-gray-400)}
 .distribution-summary{display:flex;align-items:baseline;gap:8px;margin:4px 0 16px}
 .distribution-total{font-size:28px;line-height:1;font-weight:600;color:var(--color-soc-text);font-variant-numeric:tabular-nums}
 .distribution-unit{font-size:12px;color:var(--color-gray-500)}
@@ -158,6 +217,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
     <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
     <div class="side-nav-h">Plataforma</div>
     <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
     <a href="/static/config.html">Configuración</a>
   </nav>
   <div class="sidebar-spacer"></div>
@@ -189,6 +249,13 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
       </div>
     </div>
     <div id="kpiGrid" class="kpi-grid"><div class="widget-state">Cargando indicadores…</div></div>
+  </section>
+
+  <section class="section" aria-labelledby="opKpiHeading">
+    <div class="section-head">
+      <div><h2 id="opKpiHeading">Indicadores operativos</h2><p>Qué tanto analizó la IA, qué pasó con las acciones y cuánto intervinieron los guardrails (últimos 30 días).</p></div>
+    </div>
+    <div id="opKpiGrid" class="kpi-grid"><div class="widget-state">Cargando indicadores…</div></div>
   </section>
 
   <div class="attention-grid">
@@ -254,17 +321,37 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
       <article class="analytics-widget"><h3>Incidentes por estado</h3><p>Estado actual de incidentes retenidos durante 30 días.</p><div class="chart-wrap" id="statusChartWrap"></div><details class="chart-data" id="statusChartData"><summary>Ver datos</summary><div id="statusChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por categoría</h3><p>Categorías registradas durante los últimos 30 días.</p><div class="chart-wrap" id="categoryChartWrap"></div><details class="chart-data" id="categoryChartData"><summary>Ver datos</summary><div id="categoryChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Incidentes por prioridad</h3><p>Incidentes creados por prioridad durante los últimos 7 días.</p><div class="chart-wrap" id="priorityChartWrap"></div><details class="chart-data" id="priorityChartData"><summary>Ver datos</summary><div id="priorityChartTable"></div></details></article>
-      <article class="analytics-widget"><h3>Incidentes por equipo</h3><p>Equipos que reportaron incidentes durante los últimos 7 días.</p><div class="chart-wrap" id="agentChartWrap"></div><details class="chart-data" id="agentChartData"><summary>Ver datos</summary><div id="agentChartTable"></div></details></article>
+      <article class="analytics-widget"><h3>Incidentes por equipo</h3><p>Actividad diaria de los equipos más activos en los últimos 14 días.</p><div class="chart-wrap" id="agentChartWrap"></div><details class="chart-data" id="agentChartData"><summary>Ver datos</summary><div id="agentChartTable"></div></details></article>
       <article class="analytics-widget" data-span="2"><h3>Activos e identidades nuevos</h3><p>Primeras apariciones durante los últimos 14 días · <span id="newAssetsTotal">—</span> en total.</p><div class="chart-wrap" id="newAssetsChartWrap"></div><details class="chart-data" id="newAssetsChartData"><summary>Ver datos</summary><div id="newAssetsChartTable"></div></details></article>
     </div>
   </section>
 
   <section class="analytics-section" aria-labelledby="responseHeading">
     <div class="section-head"><div><h2 id="responseHeading">Respuesta</h2><p>Qué se decidió y qué se ejecutó.</p></div></div>
-    <div class="analytics-grid" id="analyticsResponse">
+    <div class="analytics-grid" id="analyticsResponse" data-cols="2">
       <article class="analytics-widget"><h3>Acciones por tipo</h3><p>Decisiones registradas durante los últimos 7 días.</p><div class="chart-wrap" id="actionTypeChartWrap"></div><details class="chart-data" id="actionTypeChartData"><summary>Ver datos</summary><div id="actionTypeChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Tasa de automatización</h3><p>Últimos 14 días; los días sin acciones no representan 0%.</p><div class="chart-wrap" id="automationChartWrap"></div><details class="chart-data" id="automationChartData"><summary>Ver datos</summary><div id="automationChartTable"></div></details></article>
       <article class="analytics-widget"><h3>Decisiones de respuesta</h3><p>Acciones automáticas, aprobadas y rechazadas durante los últimos 7 días.</p><div class="chart-wrap" id="actionsChartWrap"></div><details class="chart-data" id="actionsChartData"><summary>Ver datos</summary><div id="actionsChartTable"></div></details></article>
+      <article class="analytics-widget"><h3>Antigüedad del backlog</h3><p>Hace cuánto esperan los incidentes abiertos (abierto o en progreso). Si la distribución se corre a la derecha, se está acumulando trabajo.</p><div class="chart-wrap" id="agingChartWrap"></div><details class="chart-data" id="agingChartData"><summary>Ver datos</summary><div id="agingChartTable"></div></details></article>
+    </div>
+  </section>
+
+  <section class="analytics-section" aria-labelledby="targetedHeading">
+    <div class="section-head"><div><h2 id="targetedHeading">Más afectados</h2><p>Las IPs de origen y los usuarios que concentraron más incidentes. Últimos 30 días.</p></div></div>
+    <div class="analytics-grid" id="analyticsTargeted" data-cols="2">
+      <article class="analytics-widget"><h3>Top IPs de origen</h3><p>IPs que originaron más incidentes.</p><div class="chart-wrap" id="sourceIpChartWrap"></div><details class="chart-data" id="sourceIpChartData"><summary>Ver datos</summary><div id="sourceIpChartTable"></div></details></article>
+      <article class="analytics-widget"><h3>Top usuarios afectados</h3><p>Usuarios involucrados en más incidentes.</p><div class="chart-wrap" id="actorChartWrap"></div><details class="chart-data" id="actorChartData"><summary>Ver datos</summary><div id="actorChartTable"></div></details></article>
+    </div>
+  </section>
+
+  <section class="analytics-section" aria-labelledby="originHeading">
+    <div class="section-head"><div><h2 id="originHeading">Origen de los ataques</h2><p>Países de origen de las IP de los incidentes, geolocalizadas por los enriquecedores de reputación. Últimos 30 días.</p></div></div>
+    <div class="attackmap-card">
+      <div class="attackmap-map" id="attackMapWrap"><div class="widget-state">Cargando mapa…</div></div>
+      <div class="attackmap-side">
+        <div class="attackmap-side-head"><span>Top países</span><span id="attackMapTotal"></span></div>
+        <ul class="attackmap-top" id="attackMapTop"></ul>
+      </div>
     </div>
   </section>
 
@@ -288,7 +375,9 @@ const KPI_ICONS = {
   incident:'<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
   open:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   approval:'<path d="M9 11l3 3L22 4"/><path d="M21 12v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/>',
-  action:'<path d="M13 2 3 14h8l-1 8 11-13h-8z"/>'
+  action:'<path d="M13 2 3 14h8l-1 8 11-13h-8z"/>',
+  ai:'<path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M19.8 7.5l-2.6 1.5M6.8 15l-2.6 1.5"/><circle cx="12" cy="12" r="3"/>',
+  shield:'<path d="M12 3l7 3v5c0 4.4-3 7.2-7 8-4-.8-7-3.6-7-8V6z"/><path d="M9 12l2 2 4-4"/>'
 };
 const charts = {};
 function storedPeriod(value){
@@ -323,6 +412,7 @@ syncChartTheme();
 document.addEventListener('soc:themechange',function(){
   syncChartTheme();
   if(typeof Chart !== 'undefined'){loadMainChart();loadAnalytics();}
+  loadAttackMap();
 });
 async function fetchJson(url){
   const response = await fetch(url);
@@ -368,6 +458,28 @@ async function loadKpis(){
     document.getElementById('dataFreshness').textContent = 'Actualización de indicadores fallida';
   }
 }
+async function loadOpKpis(){
+  const grid = document.getElementById('opKpiGrid');
+  try{
+    const d = await fetchJson('/dashboard/operational-kpis?days=30');
+    const ai = d.ai || {}, ac = d.actions || {}, ct = d.controls || {}, rp = d.response || {};
+    const pct = v => v == null ? '—' : `${v}%`;
+    const mins = v => v == null ? '—' : (v < 60 ? `${v} min` : `${(v/60).toFixed(1)} h`);
+    grid.innerHTML = [
+      kpiCard({icon:'ai',label:'Confianza de la IA',value:ai.avg_confidence == null ? '—' : `${ai.avg_confidence}%`,sub:`analizó ${escapeHtml(ai.analyzed ?? 0)} de ${escapeHtml(d.incidents ?? 0)} (${escapeHtml(pct(ai.coverage_pct))})`}),
+      kpiCard({icon:'action',label:'Acciones ejecutadas',value:ac.executed ?? 0,sub:`${escapeHtml(ac.simulated ?? 0)} simuladas · ${escapeHtml(ac.failed ?? 0)} fallidas`}),
+      kpiCard({icon:'open',label:'Tiempo a primera acción',value:mins(rp.time_to_action_min),sub:`mediana sobre ${escapeHtml(rp.samples ?? 0)} incidentes con acción`}),
+      kpiCard({icon:'approval',label:'Tasa de rechazo',value:pct(d.rejection_rate_pct),sub:'de las acciones que un humano decidió'}),
+      kpiCard({icon:'shield',label:'Guardrails aplicados',value:ct.incidents_with_control ?? 0,sub:`${escapeHtml(pct(ct.pct))} de incidentes · ${escapeHtml(ct.rules_fired ?? 0)} reglas`})
+    ].join('');
+  }catch(error){
+    grid.innerHTML = '<div class="widget-state" role="alert"><p>No se pudieron cargar los indicadores operativos.</p></div>';
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = 'Reintentar';
+    retry.addEventListener('click', loadOpKpis);
+    grid.querySelector('.widget-state').appendChild(retry);
+  }
+}
 function listError(listId,colspan,label,retry){
   const target = document.getElementById(listId);
   target.innerHTML = colspan ? `<tr><td colspan="${colspan}"><div class="widget-state" role="alert"><p>No se pudieron cargar ${label}.</p><button type="button" class="btn btn-secondary btn-sm">Reintentar</button></div></td></tr>` : `<li><div class="widget-state" role="alert"><p>No se pudieron cargar ${label}.</p><button type="button" class="btn btn-secondary btn-sm">Reintentar</button></div></li>`;
@@ -379,14 +491,14 @@ function pendingItem(incident){
 async function loadPending(){
   try{
     const incidents = await fetchJson('/incidents?pending_approval=true&limit=8');
-    document.getElementById('pendingList').innerHTML = incidents.length ? incidents.map(pendingItem).join('') : '<li class="widget-state">No hay acciones pendientes de aprobación.</li>';
+    document.getElementById('pendingList').innerHTML = incidents.length ? incidents.map(pendingItem).join('') : `<li>${emptyMarkup('No hay acciones pendientes de aprobación · Todo lo que requería tu visto bueno está resuelto.',false)}</li>`;
   }catch(error){listError('pendingList',0,'las aprobaciones pendientes',loadPending);}
 }
 async function loadRecent(){
   try{
     const incidents = await fetchJson('/incidents?limit=10');
     const body = document.getElementById('recentIncidentsBody');
-    body.innerHTML = incidents.length ? incidents.map(incident => `<tr><td data-label="Incidente"><a class="incident-link" href="${incidentUrl(incident.id)}"><span class="incident-title">${escapeHtml(incident.title || incident.id)}</span><span class="incident-id">${escapeHtml(incident.id)}</span></a></td><td data-label="Equipo">${escapeHtml(incident.agent_name || '—')}</td><td data-label="Riesgo">${riskTag(incident.risk_score)}</td><td data-label="Prioridad">${prioTag(incident.priority)}</td><td data-label="Estado">${statusTag(incident.status)}</td><td data-label="Antigüedad">${escapeHtml(relativeTime(incident.created_at))}</td></tr>`).join('') : '<tr><td colspan="6"><div class="widget-state">No hay incidentes retenidos todavía.</div></td></tr>';
+    body.innerHTML = incidents.length ? incidents.map(incident => `<tr><td data-label="Incidente"><a class="incident-link" href="${incidentUrl(incident.id)}"><span class="incident-title">${escapeHtml(incident.title || incident.id)}</span><span class="incident-id">${escapeHtml(incident.id)}</span></a></td><td data-label="Equipo">${escapeHtml(incident.agent_name || '—')}</td><td data-label="Riesgo">${riskTag(incident.risk_score)}</td><td data-label="Prioridad">${prioTag(incident.priority)}</td><td data-label="Estado">${statusTag(incident.status)}</td><td data-label="Antigüedad">${escapeHtml(relativeTime(incident.created_at))}</td></tr>`).join('') : `<tr><td colspan="6">${emptyMarkup('No hay incidentes retenidos todavía · Aparecen acá apenas Wazuh envíe la primera alerta.',false)}</td></tr>`;
   }catch(error){listError('recentIncidentsBody',6,'los incidentes recientes',loadRecent);}
 }
 function chartOptions({horizontal=false,legend=false,percent=false}={}){
@@ -408,11 +520,21 @@ function mountChart(key,wrapId,dataId,tableId,config,description){
   document.getElementById(dataId).hidden = false;
   renderDataTable(tableId,config);
 }
+const ICON_EMPTY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l2-3h14l2 3M3 7v11a1 1 0 001 1h16a1 1 0 001-1V7M3 7h6l1.5 2.2h3L15 7h6"/></svg>';
+const ICON_ALERT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.6 1.8 18a1.5 1.5 0 001.3 2.3h17.8A1.5 1.5 0 0022.2 18L13.7 3.6a1.5 1.5 0 00-2.6 0z"/><path d="M12 9v4M12 17h.01"/></svg>';
+// Mensaje de estado vacío/error enriquecido: ícono + línea principal y una
+// pista opcional (texto tras " · " se muestra más tenue en una 2da línea).
+function emptyMarkup(message,isError){
+  const parts = String(message).split(' · ');
+  const main = escapeHtml(parts[0]);
+  const hint = parts.length > 1 ? `<span class="ws-hint">${escapeHtml(parts.slice(1).join(' · '))}</span>` : '';
+  return `<div class="widget-state ${isError?'is-error':'is-rich'}"${isError?' role="alert"':''}>${isError?ICON_ALERT:ICON_EMPTY}<p>${main}${hint}</p></div>`;
+}
 function widgetMessage(key,wrapId,dataId,message,isError,retry){
   if(charts[key]){charts[key].destroy();delete charts[key];}
   const wrap = document.getElementById(wrapId);
   wrap.classList.add('is-empty');
-  wrap.innerHTML = `<div class="widget-state"${isError?' role="alert"':''}><p>${escapeHtml(message)}</p></div>`;
+  wrap.innerHTML = emptyMarkup(message,isError);
   document.getElementById(dataId).hidden = true;
   if(retry){
     const button = document.createElement('button');button.type='button';button.className='btn btn-secondary btn-sm';button.textContent='Reintentar';button.addEventListener('click',retry);
@@ -487,25 +609,170 @@ function loadMainChart(){
     return {type:'line',data:{labels:data.created.map(point=>point.date.slice(5)),datasets:[areaDataset('Creados',created,cssVar('--color-brand-400')),areaDataset('Resueltos',resolved,cssVar('--color-success-400'))]},options};
   }});
 }
+async function loadAgentHeatmap(){
+  const wrap=document.getElementById('agentChartWrap');
+  const table=document.getElementById('agentChartTable');
+  try{
+    const r=await fetch('/dashboard/incidents-by-agent-daily?days=14&limit=8');
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const data=await r.json();
+    const agents=data.agents||[];
+    if(!agents.length){wrap.innerHTML=emptyMarkup('Sin equipos con incidentes en los últimos 14 días · Se llena a medida que los hosts reporten alertas.',false);table.innerHTML='';return;}
+    const dates=data.dates||[];
+    const max=data.max||1;
+    // 4 niveles de intensidad: el día más activo del equipo top llega al tope.
+    const bucket=c=>c<=0?0:Math.min(4,Math.ceil((c/max)*4));
+    const rows=agents.map(a=>{
+      const cells=(a.counts||[]).map((c,i)=>`<div class="hm-cell hm-${bucket(c)}" title="${escapeHtml(dates[i]||'')}: ${c} incidente${c===1?'':'s'}"></div>`).join('');
+      return `<div class="hm-row"><div class="hm-label"><span class="hm-host" title="${escapeHtml(a.agent_name)}">${escapeHtml(a.agent_name)}</span><span class="hm-total">${a.total}</span></div><div class="hm-cells">${cells}</div></div>`;
+    }).join('');
+    const axis=dates.map((d,i)=>(i===0||i===dates.length-1||i===Math.floor(dates.length/2))?`<span>${escapeHtml(String(d).slice(5))}</span>`:'<span></span>').join('');
+    wrap.innerHTML=`<div class="hm">${rows}</div><div class="hm-axis">${axis}</div><div class="hm-legend">Menos<div class="hm-cell hm-1"></div><div class="hm-cell hm-2"></div><div class="hm-cell hm-3"></div><div class="hm-cell hm-4"></div>Más</div>`;
+    table.innerHTML=`<div class="table-wrap"><table><thead><tr><th scope="col">Equipo</th><th scope="col">Total (14 días)</th></tr></thead><tbody>${agents.map(a=>`<tr><td>${escapeHtml(a.agent_name)}</td><td>${a.total}</td></tr>`).join('')}</tbody></table></div>`;
+  }catch(e){
+    wrap.innerHTML=emptyMarkup('No se pudo cargar la actividad por equipo.',true);
+    table.innerHTML='';
+  }
+}
+async function loadBacklogAging(){
+  const wrap=document.getElementById('agingChartWrap');
+  const data=document.getElementById('agingChartData');
+  const table=document.getElementById('agingChartTable');
+  const retry=()=>loadBacklogAging();
+  wrap.innerHTML='<div class="widget-state">Cargando antigüedad…</div>';
+  data.hidden=true;
+  try{
+    const d=await fetchJson('/dashboard/open-incident-aging');
+    const buckets=d.buckets||[];
+    const total=d.total||0;
+    if(!total){wrap.innerHTML=emptyMarkup('Sin incidentes abiertos: nada esperando en la cola. 👌',false);table.innerHTML='';return;}
+    // Rampa fría → cálida: cuanto más vieja la franja, más alarmante el color.
+    const colors=[cssVar('--color-brand-400'),cssVar('--color-brand-600'),cssVar('--color-warning-500'),cssVar('--color-error-500')];
+    const segments=buckets.map((b,i)=>b.count>0?`<span class="distribution-segment" style="flex:${b.count};background:${colors[i%colors.length]}" aria-hidden="true"></span>`:'').join('');
+    const rows=buckets.map((b,i)=>`<li class="distribution-row"><span class="distribution-name"><span class="distribution-swatch" style="background:${colors[i%colors.length]}" aria-hidden="true"></span>${escapeHtml(b.label)}</span><span class="distribution-count">${escapeHtml(b.count)}</span><span class="distribution-share">${total?(b.count/total*100).toLocaleString('es-AR',{maximumFractionDigits:1}):0}%</span></li>`).join('');
+    const oldest=d.oldest_days||0;
+    const oldestTxt=oldest<1?'menos de 1 día':`${oldest.toLocaleString('es-AR',{maximumFractionDigits:1})} día${oldest>=2?'s':''}`;
+    wrap.innerHTML=`<div class="distribution-summary"><strong class="distribution-total">${total.toLocaleString('es-AR')}</strong><span class="distribution-unit">abiertos · el más viejo hace ${oldestTxt}</span></div><div class="distribution-track" aria-hidden="true">${segments}</div><ul class="distribution-list">${rows}</ul>`;
+    data.hidden=false;
+    table.innerHTML=`<div class="table-wrap"><table><thead><tr><th scope="col">Antigüedad</th><th scope="col">Incidentes</th></tr></thead><tbody>${buckets.map(b=>`<tr><td>${escapeHtml(b.label)}</td><td>${b.count}</td></tr>`).join('')}</tbody></table></div>`;
+  }catch(e){wrap.innerHTML=emptyMarkup('No se pudo cargar la antigüedad del backlog.',true);table.innerHTML='';}
+}
 const ANALYTICS_LOADERS = {
   operation:[
     ()=>chartLoader({key:'statusChart',wrapId:'statusChartWrap',dataId:'statusChartData',tableId:'statusChartTable',url:'/dashboard/incidents-by-status?days=30',emptyMessage:'Sin incidentes en los últimos 30 días.',build(data){const entries=Object.entries(data.by_status || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([status])=>STATUS_LABEL[status] || status),datasets:[barDataset('Incidentes',entries.map(([,count])=>count),cssVar('--color-gray-300'))]},options:chartOptions({horizontal:true})};}}),
     ()=>distributionLoader({key:'categoryChart',wrapId:'categoryChartWrap',dataId:'categoryChartData',tableId:'categoryChartTable',url:'/dashboard/incidents-by-category?days=30',emptyMessage:'Sin incidentes categorizados en los últimos 30 días.',unit:'incidentes',entries(data){return Object.entries(data.by_category || {}).map(([category,count])=>({label:CATEGORY_LABEL[category] || category,count})).sort((a,b)=>b.count-a.count);}}),
     ()=>chartLoader({key:'priorityChart',wrapId:'priorityChartWrap',dataId:'priorityChartData',tableId:'priorityChartTable',...SECONDARY_VIEWS.priority}),
-    ()=>distributionLoader({key:'agentChart',wrapId:'agentChartWrap',dataId:'agentChartData',tableId:'agentChartTable',url:'/dashboard/incidents-by-agent?days=7&limit=10',emptyMessage:'Sin equipos con incidentes en los últimos 7 días.',unit:'incidentes',entries(data){return (data.agents || []).map(item=>({label:item.agent_name,count:item.count}));}}),
+    ()=>loadAgentHeatmap(),
     ()=>{document.getElementById('newAssetsTotal').textContent='—';return chartLoader({key:'newAssetsChart',wrapId:'newAssetsChartWrap',dataId:'newAssetsChartData',tableId:'newAssetsChartTable',url:'/dashboard/new-assets?days=14',emptyMessage:'Sin activos o identidades nuevos en los últimos 14 días.',build(data){const points=data.new_assets.series || [];document.getElementById('newAssetsTotal').textContent=data.new_assets.total.toLocaleString('es-AR');return {type:'bar',data:{labels:points.map(point=>point.date.slice(5)),datasets:[barDataset('Primeras apariciones',points.map(point=>point.count),cssVar('--color-brand-400'))]},options:chartOptions()};}});}
   ],
   response:[
     ()=>distributionLoader({key:'actionTypeChart',wrapId:'actionTypeChartWrap',dataId:'actionTypeChartData',tableId:'actionTypeChartTable',url:'/dashboard/actions-by-type?days=7',emptyMessage:'Sin acciones decididas en los últimos 7 días.',unit:'acciones',entries(data){return Object.entries(data.by_action_type || {}).map(([type,count])=>({label:ACTION_TYPE_LABEL[type] || type,count})).sort((a,b)=>b.count-a.count);}}),
     ()=>chartLoader({key:'automationChart',wrapId:'automationChartWrap',dataId:'automationChartData',tableId:'automationChartTable',url:'/dashboard/automation-rate?days=14',emptyMessage:'Sin acciones ejecutadas para calcular automatización.',build(data){const points=data.series || [];return {type:'line',data:{labels:points.map(point=>point.date.slice(5)),datasets:[lineDataset('Automatización',points.map(point=>point.rate_pct),cssVar('--color-brand-400'))]},options:chartOptions({percent:true})};}}),
-    ()=>chartLoader({key:'actionsChart',wrapId:'actionsChartWrap',dataId:'actionsChartData',tableId:'actionsChartTable',...SECONDARY_VIEWS.actions})
+    ()=>chartLoader({key:'actionsChart',wrapId:'actionsChartWrap',dataId:'actionsChartData',tableId:'actionsChartTable',...SECONDARY_VIEWS.actions}),
+    ()=>loadBacklogAging()
   ],
   detection:[
     ()=>chartLoader({key:'mitreChart',wrapId:'mitreChartWrap',dataId:'mitreChartData',tableId:'mitreChartTable',url:'/dashboard/mitre-techniques?days=30&limit=10',emptyMessage:'Sin técnicas MITRE identificadas en los últimos 30 días.',build(data){const techniques=[...(data.techniques || [])].reverse();return {type:'bar',data:{labels:techniques.map(item=>item.technique_id),datasets:[barDataset('Incidentes',techniques.map(item=>item.count),cssVar('--color-brand-400'))]},options:chartOptions({horizontal:true})};}}),
     ()=>chartLoader({key:'severityChart',wrapId:'severityChartWrap',dataId:'severityChartData',tableId:'severityChartTable',url:'/dashboard/alerts-by-severity?days=7',emptyMessage:'Sin alertas con nivel de regla en los últimos 7 días.',build(data){const labels=Array.from({length:15},(_,index)=>String(index+1));return {type:'bar',data:{labels,datasets:[barDataset('Alertas',labels.map(level=>data.by_rule_level[level] || 0),cssVar('--color-brand-400'))]},options:chartOptions()};}})
+  ],
+  targeted:[
+    ()=>distributionLoader({key:'sourceIpChart',wrapId:'sourceIpChartWrap',dataId:'sourceIpChartData',tableId:'sourceIpChartTable',url:'/dashboard/incidents-by-source-ip?days=30&limit=8',emptyMessage:'Sin IPs de origen en los últimos 30 días.',unit:'incidentes',entries(data){return (data.sources || []).map(item=>({label:item.source_ip,count:item.count}));}}),
+    ()=>distributionLoader({key:'actorChart',wrapId:'actorChartWrap',dataId:'actorChartData',tableId:'actorChartTable',url:'/dashboard/incidents-by-actor?days=30&limit=8',emptyMessage:'Sin usuarios en los últimos 30 días.',unit:'incidentes',entries(data){return (data.actors || []).map(item=>({label:item.actor,count:item.count}));}})
   ]
 };
 function loadAnalytics(){return Promise.all(Object.values(ANALYTICS_LOADERS).flat().map(loader=>loader()));}
+// --- Origen de los ataques (mapa mundial + top países con bandera) ----------
+let _attackMap = null;
+function flagEmoji(code){
+  if(!code || code.length !== 2 || !/^[a-z]{2}$/i.test(code)) return '🏴';
+  return String.fromCodePoint(...[...code.toUpperCase()].map(ch=>0x1F1E6 + ch.charCodeAt(0) - 65));
+}
+function destroyAttackMap(){
+  if(_attackMap){try{_attackMap.destroy();}catch(e){}_attackMap=null;}
+}
+function attackMapEmpty(message){
+  destroyAttackMap();
+  document.getElementById('attackMapWrap').innerHTML = `<div class="attackmap-empty">${escapeHtml(message)}</div>`;
+  document.getElementById('attackMapTop').innerHTML = `<li class="widget-state">Sin datos todavía.</li>`;
+  document.getElementById('attackMapTotal').textContent = '';
+}
+async function loadAttackMap(){
+  const wrap = document.getElementById('attackMapWrap');
+  const topList = document.getElementById('attackMapTop');
+  destroyAttackMap();
+  wrap.innerHTML = '<div class="widget-state">Cargando mapa…</div>';
+  let data;
+  try{
+    data = await fetchJson('/dashboard/attacks-by-country?days=30&limit=10');
+  }catch(error){
+    attackMapEmpty('No se pudo cargar el mapa de origen de ataques.');
+    return;
+  }
+  const countries = (data.countries || []).filter(c=>c.count>0);
+  if(!countries.length){
+    attackMapEmpty('Todavía sin geolocalización. Se completa cuando un enriquecedor de reputación (AbuseIPDB, VirusTotal u OTX) está activo y llegan incidentes con IP de origen pública.');
+    return;
+  }
+  const total = data.total || countries.reduce((sum,c)=>sum+c.count,0);
+  // Top 3, con bandera, conteo, porcentaje y barra.
+  const top = countries.slice(0,3);
+  topList.innerHTML = top.map(c=>{
+    const pct = total ? (c.count/total*100) : 0;
+    return `<li class="attackmap-row"><span class="attackmap-flag" aria-hidden="true">${flagEmoji(c.country_code)}</span>`+
+      `<span class="attackmap-info"><span class="attackmap-name">${escapeHtml(c.country)}</span>`+
+      `<span class="attackmap-count">${escapeHtml(c.count.toLocaleString('es-AR'))} ${c.count===1?'incidente':'incidentes'}</span></span>`+
+      `<span class="attackmap-pct">${pct.toLocaleString('es-AR',{maximumFractionDigits:1})}%</span>`+
+      `<span class="attackmap-bar"><span style="width:${Math.max(4,pct).toFixed(1)}%"></span></span></li>`;
+  }).join('');
+  document.getElementById('attackMapTotal').textContent = `${total.toLocaleString('es-AR')} en total`;
+  // Mapa: colorea los países con incidentes y marca su centroide.
+  const values = {};
+  const markers = [];
+  countries.forEach(c=>{
+    if(c.country_code){values[c.country_code] = c.count;}
+    if(c.lat !== null && c.lat !== undefined && c.lon !== null && c.lon !== undefined){
+      markers.push({name:`${c.country}: ${c.count}`, coords:[c.lat, c.lon]});
+    }
+  });
+  wrap.innerHTML = '';
+  const regionIdle = cssVar('--color-gray-700') || '#344054';
+  const brand = cssVar('--color-brand-500') || '#6246ea';
+  const attackedCodes = Object.keys(values);
+  try{
+    // jsVectorMap v1.6's choropleth is ordinal (value->color lookup), which
+    // doesn't fit arbitrary counts; so we HIGHLIGHT attacked countries via
+    // region selection (one accent fill) and let the markers + the top list
+    // carry the volume. The region tooltip still shows each country's count.
+    _attackMap = new jsVectorMap({
+      selector:'#attackMapWrap',
+      map:'world',
+      zoomButtons:false,
+      zoomOnScroll:false,
+      backgroundColor:'transparent',
+      regionStyle:{
+        initial:{fill:regionIdle, stroke:'none', fillOpacity:0.5},
+        hover:{fillOpacity:0.85},
+        selected:{fill:brand, fillOpacity:0.95},
+        selectedHover:{fillOpacity:1}
+      },
+      selectedRegions:attackedCodes,
+      markers,
+      markerStyle:{
+        initial:{fill:brand, stroke:'#ffffff', 'stroke-width':1.4, 'fill-opacity':1, r:5},
+        hover:{fill:brand, r:7}
+      },
+      onRegionTooltipShow(event, tooltip, code){
+        if(values[code]!==undefined) tooltip.text(`${tooltip.text()}: ${values[code]} ${values[code]===1?'incidente':'incidentes'}`, true);
+      }
+    });
+    // Belt-and-suspenders: some builds take selection via the method, not the option.
+    if(attackedCodes.length && typeof _attackMap.setSelectedRegions === 'function'){
+      try{_attackMap.setSelectedRegions(attackedCodes);}catch(e){}
+    }
+  }catch(error){
+    attackMapEmpty('No se pudo dibujar el mapa.');
+  }
+}
 function formatDuration(minutes){
   if(minutes === null || minutes === undefined) return 'Sin datos';
   if(minutes < 60) return `${Math.round(minutes)} min`;
@@ -551,7 +818,7 @@ async function loadAll(){
   if(_refreshing)return;
   _refreshing=true;
   const button=document.getElementById('dashRefreshBtn');button.disabled=true;button.textContent='Actualizando…';
-  await Promise.allSettled([loadKpis(),loadPending(),loadRecent(),loadMainChart(),loadAnalytics(),loadMttr(),loadAutomationContext()]);
+  await Promise.allSettled([loadKpis(),loadOpKpis(),loadPending(),loadRecent(),loadMainChart(),loadAnalytics(),loadAttackMap(),loadMttr(),loadAutomationContext()]);
   button.disabled=false;button.textContent='Actualizar';_refreshing=false;
 }
 document.getElementById('dashRefreshBtn').addEventListener('click',loadAll);

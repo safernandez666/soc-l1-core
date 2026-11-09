@@ -948,7 +948,7 @@ def test_attacks_by_country_with_no_source_geo_data_returns_an_empty_list_not_an
     )
     resp = api_test_client.get("/dashboard/attacks-by-country?days=30")
     assert resp.status_code == 200
-    assert resp.json() == {"days": 30, "countries": []}
+    assert resp.json() == {"days": 30, "total": 0, "countries": []}
 
 
 def test_attacks_by_country_groups_and_sorts_descending_once_source_geo_is_populated(
@@ -965,7 +965,9 @@ def test_attacks_by_country_groups_and_sorts_descending_once_source_geo_is_popul
             "created_at": _iso(now),
             "status": "open",
             "priority": "high",
-            "source_geo": {"country": "Argentina"},
+            # First AR row carries the full geo -- it must flow through to the
+            # country_code/lat/lon the map needs.
+            "source_geo": {"country": "Argentina", "country_code": "AR", "lat": -38.4, "lon": -63.6},
             "actions_executed": [],
         },
     )
@@ -976,6 +978,7 @@ def test_attacks_by_country_groups_and_sorts_descending_once_source_geo_is_popul
             "created_at": _iso(now),
             "status": "open",
             "priority": "high",
+            # Second AR row has no code/coords: the first non-null per country wins.
             "source_geo": {"country": "Argentina"},
             "actions_executed": [],
         },
@@ -987,7 +990,7 @@ def test_attacks_by_country_groups_and_sorts_descending_once_source_geo_is_popul
             "created_at": _iso(now),
             "status": "open",
             "priority": "critical",
-            "source_geo": {"country": "Russia"},
+            "source_geo": {"country": "Russia", "country_code": "RU", "lat": 61.5, "lon": 105.3},
             "actions_executed": [],
         },
     )
@@ -1007,9 +1010,10 @@ def test_attacks_by_country_groups_and_sorts_descending_once_source_geo_is_popul
     resp = api_test_client.get("/dashboard/attacks-by-country?days=30")
     assert resp.status_code == 200
     body = resp.json()
+    assert body["total"] == 3
     assert body["countries"] == [
-        {"country": "Argentina", "count": 2},
-        {"country": "Russia", "count": 1},
+        {"country": "Argentina", "count": 2, "country_code": "AR", "lat": -38.4, "lon": -63.6},
+        {"country": "Russia", "count": 1, "country_code": "RU", "lat": 61.5, "lon": 105.3},
     ]
 
 
@@ -1489,3 +1493,131 @@ def test_mget_json_on_the_real_client_batches_and_skips_missing():
     assert calls == [["incident:a", "incident:b", "incident:c", "incident:d"]]  # exactly one MGET
     assert [v["id"] for v in values] == ["a", "d"]
     assert asyncio.run(client.mget_json([])) == []
+
+
+# ---------------------------------------------------------------------------
+# /dashboard/incidents-by-agent-daily -- the "Incidentes por equipo" heatmap
+# ---------------------------------------------------------------------------
+
+
+def test_incidents_by_agent_daily_builds_a_per_host_matrix(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    # host-a: two incidents today, one yesterday. host-b: one today. "unknown"
+    # and a missing agent_name are skipped (same rule as the totals widget).
+    _seed(fake_cache, {"id": "d1", "agent_name": "host-a", "created_at": _iso(now)})
+    _seed(fake_cache, {"id": "d2", "agent_name": "host-a", "created_at": _iso(now)})
+    _seed(fake_cache, {"id": "d3", "agent_name": "host-a", "created_at": _iso(now - timedelta(days=1))})
+    _seed(fake_cache, {"id": "d4", "agent_name": "host-b", "created_at": _iso(now)})
+    _seed(fake_cache, {"id": "d5", "agent_name": "unknown", "created_at": _iso(now)})
+    _seed(fake_cache, {"id": "d6", "created_at": _iso(now)})
+
+    data = api_test_client.get("/dashboard/incidents-by-agent-daily?days=3&limit=5").json()
+    assert data["days"] == 3
+    assert len(data["dates"]) == 3  # oldest -> newest, aligned to counts
+    by_agent = {a["agent_name"]: a for a in data["agents"]}
+    assert set(by_agent) == {"host-a", "host-b"}  # unknown/missing excluded
+    # host-a: total 3, busiest cell (today) = 2; counts align to dates.
+    assert by_agent["host-a"]["total"] == 3
+    assert by_agent["host-a"]["counts"][-1] == 2   # today is the last column
+    assert by_agent["host-a"]["counts"][-2] == 1   # yesterday
+    assert sum(by_agent["host-a"]["counts"]) == 3
+    assert data["max"] == 2  # busiest single cell across the matrix
+
+
+def test_incidents_by_agent_daily_is_empty_without_incidents(api_test_client, fake_cache):
+    data = api_test_client.get("/dashboard/incidents-by-agent-daily").json()
+    assert data["agents"] == [] and data["max"] == 0
+
+
+# ---------------------------------------------------------------------------
+# /dashboard/operational-kpis -- AI confidence, action outcomes, guardrail impact
+# ---------------------------------------------------------------------------
+
+
+def test_operational_kpis_aggregates_ai_actions_and_controls(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, {
+        "id": "ok1", "created_at": _iso(now), "confidence": 80,
+        "actions_executed": [{"status": "executed"}, {"status": "simulated"}],
+        "security_controls": [{"rule_id": "r1", "name": "x", "effect": "block", "action_types": []}],
+    })
+    _seed(fake_cache, {
+        "id": "ok2", "created_at": _iso(now), "confidence": 60,
+        "actions_executed": [{"status": "failed"}],
+    })
+    _seed(fake_cache, {"id": "ok3", "created_at": _iso(now)})  # no AI, no actions
+
+    d = api_test_client.get("/dashboard/operational-kpis?days=30").json()
+    assert d["incidents"] == 3
+    # AI: 2 of 3 analyzed, average of 80 and 60 = 70, coverage 66.7%.
+    assert d["ai"]["analyzed"] == 2 and d["ai"]["avg_confidence"] == 70.0
+    assert d["ai"]["coverage_pct"] == round(2 / 3 * 100, 1)
+    # Actions by outcome.
+    assert d["actions"]["executed"] == 1 and d["actions"]["simulated"] == 1 and d["actions"]["failed"] == 1
+    assert d["actions"]["total"] == 3
+    # Guardrail impact: 1 incident had a control, 1 rule fired.
+    assert d["controls"]["incidents_with_control"] == 1 and d["controls"]["rules_fired"] == 1
+
+
+def test_operational_kpis_empty_window_reports_none_not_zero_pct(api_test_client, fake_cache):
+    d = api_test_client.get("/dashboard/operational-kpis").json()
+    assert d["incidents"] == 0
+    assert d["ai"]["avg_confidence"] is None and d["ai"]["coverage_pct"] is None
+    assert d["controls"]["pct"] is None
+
+
+def test_operational_kpis_adds_response_time_and_rejection_rate(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, {
+        "id": "rt1", "created_at": _iso(now - timedelta(minutes=10)),
+        "execution_log": [
+            {"at": _iso(now - timedelta(minutes=4)), "event": "actions_decided", "approved": ["block_ip"], "rejected": ["disable_user"]},
+            {"at": _iso(now - timedelta(minutes=2)), "event": "action_executed"},
+        ],
+    })
+    d = api_test_client.get("/dashboard/operational-kpis?days=30").json()
+    # First action ~8 min after creation (10 - 2).
+    assert d["response"]["samples"] == 1 and 7.5 <= d["response"]["time_to_action_min"] <= 8.5
+    # 1 rejected of 2 decided = 50%.
+    assert d["rejection_rate_pct"] == 50.0
+
+
+def test_incidents_by_source_ip_and_actor_rank_descending(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    for i in range(3):
+        _seed(fake_cache, {"id": f"ip-a{i}", "created_at": _iso(now), "source_ip": "203.0.113.9", "user": "jdoe"})
+    _seed(fake_cache, {"id": "ip-b", "created_at": _iso(now), "source_ip": "198.51.100.2", "user": "asmith"})
+    _seed(fake_cache, {"id": "ip-u", "created_at": _iso(now), "source_ip": "unknown", "user": "unknown"})
+
+    ips = api_test_client.get("/dashboard/incidents-by-source-ip").json()["sources"]
+    assert ips[0] == {"source_ip": "203.0.113.9", "count": 3}
+    assert "unknown" not in [x["source_ip"] for x in ips]
+    actors = api_test_client.get("/dashboard/incidents-by-actor").json()["actors"]
+    assert actors[0] == {"actor": "jdoe", "count": 3}
+
+
+def test_open_incident_aging_buckets_only_open_incidents_by_age(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    # Open/in-progress incidents across the age buckets.
+    _seed(fake_cache, {"id": "ag-fresh", "status": "open", "created_at": _iso(now - timedelta(hours=5))})
+    _seed(fake_cache, {"id": "ag-mid", "status": "in_progress", "created_at": _iso(now - timedelta(days=2))})
+    _seed(fake_cache, {"id": "ag-week", "status": "open", "created_at": _iso(now - timedelta(days=5))})
+    _seed(fake_cache, {"id": "ag-stale", "status": "open", "created_at": _iso(now - timedelta(days=10))})
+    # Closed/resolved/contained must NOT count toward the open backlog.
+    _seed(fake_cache, {"id": "ag-done", "status": "resolved", "created_at": _iso(now - timedelta(days=20))})
+    _seed(fake_cache, {"id": "ag-cont", "status": "contained", "created_at": _iso(now - timedelta(days=30))})
+
+    d = api_test_client.get("/dashboard/open-incident-aging").json()
+    assert d["total"] == 4
+    counts = {b["label"]: b["count"] for b in d["buckets"]}
+    assert counts == {"< 1 día": 1, "1-3 días": 1, "3-7 días": 1, "> 7 días": 1}
+    # Oldest OPEN incident is 10 days; the 30-day contained one is excluded.
+    assert 9.5 <= d["oldest_days"] <= 10.5
+
+
+def test_open_incident_aging_empty_when_no_open_incidents(api_test_client, fake_cache):
+    now = datetime.now(UTC)
+    _seed(fake_cache, {"id": "ag-only-done", "status": "resolved", "created_at": _iso(now - timedelta(days=3))})
+    d = api_test_client.get("/dashboard/open-incident-aging").json()
+    assert d["total"] == 0 and d["oldest_days"] == 0
+    assert [b["count"] for b in d["buckets"]] == [0, 0, 0, 0]

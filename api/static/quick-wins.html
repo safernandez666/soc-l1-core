@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Quick wins</title>
+<meta name="theme-color" content="#0D0D0D">
+<script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0D0D0D':'#EFF0F3';})()</script>
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<style>
+.qw-page-head{margin-bottom:20px}
+.qw-page-head h1{font-size:24px;line-height:1.25;color:var(--color-soc-text)}
+.qw-page-head p{max-width:80ch;margin:8px 0 0;color:var(--color-gray-500)}
+.qw-summary{font-size:14px;color:var(--color-gray-500);margin:0 0 18px;max-width:80ch;line-height:1.6}
+.qw-summary .qw-ia{display:inline-block;margin-right:8px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:var(--color-brand-50);color:var(--color-soc-link);vertical-align:middle}
+.qw-list{display:flex;flex-direction:column;gap:12px}
+.qw-item{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border:1px solid var(--color-gray-200);border-radius:14px;background:var(--color-gray-dark)}
+[data-theme="dark"] .qw-item{border-color:var(--color-gray-800)}
+.qw-impact{flex:0 0 auto;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.qw-impact.high{background:var(--color-warning-50);color:var(--color-warning-700)}
+[data-theme="dark"] .qw-impact.high{color:var(--color-warning-400)}
+.qw-impact.medium{background:var(--color-brand-50);color:var(--color-soc-link)}
+.qw-impact.low{background:var(--color-gray-100);color:var(--color-gray-500)}
+.qw-main{flex:1;min-width:0}
+.qw-title{font-size:15px;font-weight:600;color:var(--color-soc-text)}
+.qw-detail{font-size:13px;color:var(--color-gray-500);margin-top:4px;line-height:1.55}
+.qw-area{font-size:11px;color:var(--color-gray-400);margin-top:6px;text-transform:uppercase;letter-spacing:.04em}
+.qw-cta{flex:0 0 auto;align-self:center;font-size:13px;font-weight:600;color:var(--color-soc-link);text-decoration:none;white-space:nowrap}
+.qw-cta:hover{text-decoration:underline}
+.qw-empty{padding:28px;text-align:center;color:var(--color-gray-500);border:1px dashed var(--color-gray-200);border-radius:14px}
+[data-theme="dark"] .qw-empty{border-color:var(--color-gray-800)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div><span class="brand-platform">SOC <b>L1</b></span><span class="brand-version">v0.1.0</span></div>
+  </div>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html">Autenticación</a>
+    <a href="/static/config.html">Configuración</a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+  <header class="qw-page-head">
+    <h1>Quick wins</h1>
+    <p>Mejoras priorizadas según las fuentes que tenés conectadas y los datos de hoy. Se recalcula solo: apenas sumás una fuente o configurás algo, esta lista cambia. Cada mejora te lleva a dónde resolverla.</p>
+  </header>
+  <div id="qwMsg" role="status" aria-live="polite"></div>
+  <div id="qwSummary"></div>
+  <div id="qwList"><div class="loading">Analizando el estado de la plataforma…</div></div>
+</div>
+</div>
+</div>
+
+<script src="/static/sidebar.js"></script>
+<script>
+const QW_IMPACT = {high:'Impacto alto', medium:'Impacto medio', low:'Impacto bajo'};
+
+async function loadQuickWins(){
+  const list = document.getElementById('qwList');
+  const sum = document.getElementById('qwSummary');
+  try{
+    const r = await fetch('/quick-wins', {cache:'no-store'});
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+    const badge = d.mode === 'llm' ? '<span class="qw-ia">IA</span>' : '';
+    sum.innerHTML = d.summary ? `<p class="qw-summary">${badge}${escapeHtml(d.summary)}</p>` : '';
+    if(!d.wins || !d.wins.length){
+      list.innerHTML = '<div class="qw-empty">Sin mejoras pendientes: las fuentes y la respuesta están configuradas. 👌</div>';
+      return;
+    }
+    list.innerHTML = `<div class="qw-list">${d.wins.map(w=>`
+      <div class="qw-item">
+        <span class="qw-impact ${escapeHtml(w.impact)}">${escapeHtml(QW_IMPACT[w.impact] || w.impact)}</span>
+        <div class="qw-main"><div class="qw-title">${escapeHtml(w.title)}</div><div class="qw-detail">${escapeHtml(w.detail)}</div><div class="qw-area">${escapeHtml(w.area)}</div></div>
+        <a class="qw-cta" href="${escapeHtml(w.link)}">${escapeHtml(w.link_label)}</a>
+      </div>`).join('')}</div>`;
+  }catch(e){
+    sum.innerHTML = '';
+    list.innerHTML = `<div class="error">No se pudieron cargar los quick wins: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+loadQuickWins();
+</script>
+</body>
+</html>

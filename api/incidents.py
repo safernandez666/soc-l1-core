@@ -70,6 +70,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from api.incidents_store import fetch_all_incidents
+from core.cases import case_id_for_incident
+from core.entities import historical_context
 
 router = APIRouter()
 
@@ -90,7 +92,16 @@ def _sort_key(incident: dict) -> str:
     return value if isinstance(value, str) and value else ""
 
 
+# Once an incident is handled (resolved/contained) or closed, any action still
+# sitting in ``pending_approval`` is moot -- the analyst decided the incident
+# without approving it. Reporting it as "pending" is what made a Resolved row
+# still show the "Pendiente" chip (and inflated the approval bell).
+_TERMINAL_STATUSES = {"resolved", "contained", "closed"}
+
+
 def _has_pending_approval(incident: dict) -> bool:
+    if incident.get("status") in _TERMINAL_STATUSES:
+        return False
     actions = incident.get("actions_executed") or []
     return any(a.get("status") == "pending_approval" for a in actions)
 
@@ -182,6 +193,15 @@ async def get_incident(incident_id: str, request: Request) -> dict:
     incident = await redis_client.get_json(f"incident:{incident_id}")
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
+    # Historical context ("¿ya vimos esta IP/usuario/host?"): looked up live
+    # from the entity store so the detail always reflects the latest counts.
+    entities = await historical_context(redis_client, incident)
+    case_id = await case_id_for_incident(redis_client, incident_id)
     # Same derived flag the list rows carry, so the detail view and the
     # table never disagree about what is waiting for a decision.
-    return {**incident, "has_pending_approval": _has_pending_approval(incident)}
+    return {
+        **incident,
+        "has_pending_approval": _has_pending_approval(incident),
+        "entities": entities,
+        "case_id": case_id,
+    }

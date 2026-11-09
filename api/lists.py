@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from agents.plugin_lookup import apply_config
 from api.plugin_state import effective_config
-from core import entity_lists, risk_adjustments
+from core import correlation_settings, entity_lists, risk_adjustments, scoring_settings
 
 router = APIRouter()
 
@@ -168,6 +168,54 @@ async def delete_adjustment(rule_id: str, request: Request) -> dict:
     rules = [r for r in await risk_adjustments.load_adjustments(config_service) if r.get("id") != rule_id]
     await config_service.set(risk_adjustments.RISK_ADJUSTMENTS_KEY, rules, updated_by=_user(request))
     return {"id": rule_id, "deleted": True}
+
+
+# --------------------------------------------------------------------------- #
+# Scoring settings (business-hours window, timezone, off-hours weight)
+# --------------------------------------------------------------------------- #
+@router.get("/scoring-settings")
+async def get_scoring_settings(request: Request) -> dict:
+    return await scoring_settings.load_scoring_settings(_config_service(request))
+
+
+@router.put("/scoring-settings")
+async def put_scoring_settings(request: Request) -> dict:
+    body = await _body(request)
+    config_service = _config_service(request)
+    try:
+        settings = scoring_settings.normalize_scoring_settings(
+            body, base=scoring_settings.DEFAULTS
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await config_service.set(
+        scoring_settings.SCORING_SETTINGS_KEY, settings, updated_by=_user(request)
+    )
+    return settings
+
+
+# --------------------------------------------------------------------------- #
+# Correlation settings (Case window)
+# --------------------------------------------------------------------------- #
+@router.get("/correlation-settings")
+async def get_correlation_settings(request: Request) -> dict:
+    return await correlation_settings.load_correlation_settings(_config_service(request))
+
+
+@router.put("/correlation-settings")
+async def put_correlation_settings(request: Request) -> dict:
+    body = await _body(request)
+    config_service = _config_service(request)
+    try:
+        settings = correlation_settings.normalize_correlation_settings(
+            body, base=correlation_settings.DEFAULTS
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await config_service.set(
+        correlation_settings.CORRELATION_SETTINGS_KEY, settings, updated_by=_user(request)
+    )
+    return settings
 
 
 def _user(request: Request) -> str:

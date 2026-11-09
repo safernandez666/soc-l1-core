@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/static/assets/soar-shield.svg">
+<title>SOC L1 — Autenticación</title>
+<meta name="theme-color" content="#0D0D0D">
+<script>(function(){try{var t=localStorage.getItem('soc.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('soc.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}var m=document.querySelector('meta[name="theme-color"]');m.content=document.documentElement.getAttribute('data-theme')==='dark'?'#0D0D0D':'#EFF0F3';})()</script>
+<link rel="stylesheet" href="/static/tailwind.css">
+<link rel="stylesheet" href="/static/sidebar.css">
+<style>
+.ai-page-head{margin-bottom:20px}
+.ai-page-head h1{font-size:24px;line-height:1.25;color:var(--color-soc-text)}
+.ai-page-head p{max-width:72ch;margin:8px 0 0;color:var(--color-gray-500)}
+.ai-card{border:1px solid var(--color-gray-200);border-radius:16px;background:var(--color-gray-dark);overflow:hidden}
+[data-theme="dark"] .ai-card{border-color:var(--color-gray-800)}
+.ai-card-head{display:flex;flex-direction:column;gap:14px;padding:20px 22px;border-bottom:1px solid var(--color-gray-100)}
+@media(min-width:640px){.ai-card-head{flex-direction:row;align-items:center;justify-content:space-between}}
+.ai-card-head h2{margin:0 0 4px;font-size:18px;font-weight:600;color:var(--color-soc-text)}
+.ai-card-head p{margin:0;font-size:13px;color:var(--color-gray-500)}
+.ai-table-wrap{overflow-x:auto}
+.ai-table{width:100%;border-collapse:collapse;min-width:640px}
+.ai-table th{height:44px;padding:12px 16px;text-align:start;font-size:12px;font-weight:500;color:var(--color-gray-500);border-bottom:1px solid var(--color-gray-100)}
+.ai-table td{padding:16px;border-bottom:1px solid var(--color-gray-100);vertical-align:middle}
+.ai-table tr:last-child td{border-bottom:0}
+.ai-prov-name{font-size:14px;font-weight:600;color:var(--color-soc-text)}
+.ai-prov-model{display:block;margin-top:2px;font-size:12px;color:var(--color-gray-500);font-family:var(--font-mono)}
+.ai-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--color-gray-100);color:var(--color-gray-600);font-size:12px;font-weight:600}
+[data-theme="dark"] .ai-badge{background:#ffffff12;color:var(--color-gray-300)}
+.ai-badge.on{background:var(--color-success-50);color:var(--color-success-700)}
+[data-theme="dark"] .ai-badge.on{color:var(--color-success-300)}
+.ai-badge.warn{background:var(--color-warning-50);color:var(--color-warning-700)}
+[data-theme="dark"] .ai-badge.warn{color:var(--color-warning-400)}
+.ai-badge .dot{width:7px;height:7px;border-radius:999px;background:currentColor}
+.ai-row-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.ai-row-result{margin:0 16px 14px;font-size:12.5px}
+.ai-row-result:empty{display:none}
+.ai-row-result.ok{color:var(--color-success-700)}
+[data-theme="dark"] .ai-row-result.ok{color:var(--color-success-300)}
+.ai-row-result.fail{color:var(--color-error-700)}
+[data-theme="dark"] .ai-row-result.fail{color:var(--color-error-300)}
+.modal-overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(9,8,17,.6)}
+.modal-overlay.open{display:flex}
+.modal-dialog{width:100%;max-width:600px;max-height:90vh;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;box-shadow:var(--shadow-theme-lg);overflow:hidden}
+[data-theme="dark"] .modal-dialog{border-color:var(--color-gray-800)}
+.modal-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--color-gray-100)}
+.modal-head h3{margin:0;font-size:16px;font-weight:600;color:var(--color-soc-text);flex:1}
+.modal-close{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--color-gray-400);cursor:pointer;font-size:20px;line-height:1}
+.modal-close:hover{background:var(--color-gray-50);color:var(--color-soc-text)}
+.modal-body{padding:20px;overflow-y:auto}
+.modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:16px 20px;border-top:1px solid var(--color-gray-100)}
+body.modal-open{overflow:hidden}
+.au-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 20px}
+.au-card{display:flex;align-items:flex-start;gap:10px;padding:14px;border:1px solid var(--color-gray-200);border-radius:12px;background:var(--color-gray-950);cursor:pointer;transition:border-color .15s,background-color .15s}
+[data-theme="dark"] .au-card{border-color:var(--color-gray-700)}
+.au-card:hover{background:var(--color-gray-50)}
+.au-card.selected{border-color:var(--color-brand-400);background:var(--color-brand-50)}
+.au-card:focus-within{outline:2px solid var(--color-soc-focus);outline-offset:2px}
+.au-card input{margin-top:3px;accent-color:var(--color-brand-400)}
+.au-card strong{display:block;margin-bottom:5px;color:var(--color-soc-text);font-size:13px}
+.au-card span{display:block;color:var(--color-gray-500);font-size:12px;line-height:1.5}
+.au-group-label{margin:18px 0 2px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--color-gray-400)}
+.ai-field{padding:14px 0;border-bottom:1px solid var(--color-gray-100)}
+.ai-field:last-child{border-bottom:0}
+.ai-field-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.ai-field-head label{font-size:13px;font-weight:500;color:var(--color-soc-text)}
+.ai-field-help{margin:0 0 8px;color:var(--color-gray-500);font-size:12px}
+.ai-source{padding:2px 6px;border-radius:6px;background:var(--color-gray-100);color:var(--color-gray-500);font-size:11px;white-space:nowrap}
+.ai-field-control{display:flex;gap:8px;align-items:center}
+.ai-field-control input,.ai-field-control select{width:100%;min-width:0;height:42px;padding:9px 12px;border:1px solid var(--color-gray-200);border-radius:10px;background:var(--color-gray-950);color:var(--color-soc-text);font-size:13px;outline:none}
+[data-theme="dark"] .ai-field-control input,[data-theme="dark"] .ai-field-control select{border-color:var(--color-gray-700)}
+.ai-field-control input:focus,.ai-field-control select:focus{border-color:var(--color-brand-300);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-brand-500) 20%,transparent)}
+.au-roles{margin-top:18px;padding:14px;border-radius:10px;background:var(--color-gray-50)}
+.au-roles h4{margin:0 0 8px;font-size:12.5px;font-weight:700;color:var(--color-soc-text)}
+.au-role{display:flex;gap:8px;font-size:12px;color:var(--color-gray-500);padding:3px 0}
+.au-role b{color:var(--color-soc-text);flex:0 0 96px}
+.ai-result{margin-top:14px;font-size:13px}
+.ai-result:empty{display:none}
+.ai-result.success{color:var(--color-success-700)}
+[data-theme="dark"] .ai-result.success{color:var(--color-success-300)}
+.ai-result.error{color:var(--color-error-700)}
+[data-theme="dark"] .ai-result.error{color:var(--color-error-300)}
+.au-break-note{margin-top:14px;font-size:12px;color:var(--color-gray-500)}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand-block">
+    <img class="shield" src="/static/assets/soar-shield.svg" alt="">
+    <div><span class="brand-platform">SOC <b>L1</b></span><span class="brand-version">v0.1.0</span></div>
+  </div>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <div class="side-nav-h">Operación</div>
+    <a href="/static/dashboard.html">Dashboard</a>
+    <a href="/static/incidents.html">Incidentes</a>
+    <div class="side-nav-h">Protección</div>
+    <a href="/static/guardrails.html">Guardrails</a>
+    <a href="/static/mitre.html">MITRE ATT&amp;CK</a>
+    <div class="side-nav-h">Plataforma</div>
+    <a href="/static/marketplace.html">Marketplace</a>
+    <a href="/static/auth.html" class="active" aria-current="page">Autenticación</a>
+    <a href="/static/config.html">Configuración</a>
+  </nav>
+  <div class="sidebar-spacer"></div>
+</aside>
+<div class="app-main">
+<div class="container">
+  <header class="ai-page-head">
+    <h1>Autenticación</h1>
+    <p>Cómo entra la gente a la consola del SOC. En modo SSO el proveedor de identidad (Entra ID, Okta, ADFS) maneja el login, el reset de contraseña y el segundo factor; el SOC sólo confía en lo que vuelve y asigna el perfil según el grupo. La cuenta local queda siempre como acceso de emergencia.</p>
+  </header>
+
+  <div id="auMsg" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="ai-card">
+    <div class="ai-card-head">
+      <div>
+        <h2>Acceso a la consola</h2>
+        <p>Modo de autenticación y asignación de perfiles.</p>
+      </div>
+      <button type="button" class="btn btn-primary" onclick="openAuModal()">Configurar</button>
+    </div>
+    <div class="ai-table-wrap">
+      <table class="ai-table">
+        <thead><tr>
+          <th style="min-width:220px">Modo</th>
+          <th style="min-width:200px">Proveedor</th>
+          <th style="min-width:160px">Cuenta de emergencia</th>
+          <th style="min-width:120px">Estado</th>
+          <th style="min-width:150px;text-align:end">Acción</th>
+        </tr></thead>
+        <tbody id="auRow"><tr><td colspan="5"><div class="loading">Cargando…</div></td></tr></tbody>
+      </table>
+    </div>
+    <div class="ai-row-result" id="auRowResult" role="status" aria-live="polite"></div>
+  </div>
+</div>
+</div>
+</div>
+
+<div class="modal-overlay" id="auModal" role="dialog" aria-modal="true" aria-labelledby="auModalTitle">
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <h3 id="auModalTitle">Configurar autenticación</h3>
+      <button type="button" class="modal-close" aria-label="Cerrar" onclick="closeAuModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="auForm" onsubmit="return saveAuth(event)">
+        <div class="au-group-label">Modo de acceso</div>
+        <div class="au-grid" id="auModes" role="radiogroup" aria-label="Modo de acceso"><div class="loading">Cargando…</div></div>
+        <div id="auFields"></div>
+        <div class="au-roles" id="auRoles"></div>
+        <div class="ai-result" id="auResult" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-secondary" id="auTestBtn" onclick="testAuth()" disabled>Probar</button>
+      <button type="submit" form="auForm" class="btn btn-primary" id="auSaveBtn" disabled>Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/sidebar.js"></script>
+<script>
+let _auData = null;
+let _auBusy = false;
+let _auReturnFocus = null;
+
+const MODE_LABEL = { basic: 'Cuenta local', oidc: 'SSO (OpenID Connect)', ldap: 'Directorio (LDAP)' };
+const MODE_HELP = {
+  basic: 'Un usuario y contraseña definidos acá. Para un despliegue de un solo operador.',
+  oidc: 'Entra ID, Okta o ADFS. El proveedor maneja login, reset de contraseña y 2FA.',
+  ldap: 'Login contra el controlador de dominio; el perfil sale de la pertenencia a grupos.',
+};
+// Qué grupos del schema se muestran según el modo (general y basic siempre).
+const GROUPS_FOR_MODE = { basic: ['general', 'basic'], oidc: ['general', 'basic', 'oidc'], ldap: ['general', 'basic', 'ldap'] };
+const GROUP_TITLE = { general: 'General', basic: 'Cuenta local (emergencia)', oidc: 'Proveedor OIDC', ldap: 'Directorio LDAP' };
+
+function auMessage(text, isError = false) {
+  const el = document.getElementById('auMsg');
+  el.className = isError ? 'error' : 'success';
+  el.textContent = text;
+  el.style.display = text ? 'block' : 'none';
+}
+
+function auFieldLabel(key) {
+  return key.replace(/^(oidc|ldap|ui_auth|auth|session|api)_/, '').replace(/_/g, ' ');
+}
+
+// --- Fila resumen ---------------------------------------------------------
+function renderAuRow(data) {
+  const mode = data.mode;
+  const prov = data.config.oidc_provider;
+  const provLabel = mode === 'oidc'
+    ? ((data.providers[prov] && data.providers[prov].label) || prov || '—')
+    : (mode === 'ldap' ? (data.config.ldap_host || '—') : '—');
+  const bg = data.basic_break_glass
+    ? '<span class="ai-badge on"><span class="dot"></span>Configurada</span>'
+    : '<span class="ai-badge warn"><span class="dot"></span>Sin configurar</span>';
+  const status = data.enabled
+    ? '<span class="ai-badge on"><span class="dot"></span>Activo</span>'
+    : '<span class="ai-badge warn"><span class="dot"></span>Incompleto</span>';
+  document.getElementById('auRow').innerHTML = `<tr>
+    <td><span class="ai-prov-name">${escapeHtml(MODE_LABEL[mode] || mode)}</span></td>
+    <td>${escapeHtml(provLabel)}</td>
+    <td>${bg}</td>
+    <td>${status}</td>
+    <td><div class="ai-row-actions">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="testStored()">Probar</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="openAuModal()">Editar</button>
+    </div></td>
+  </tr>`;
+}
+
+// --- Formulario -----------------------------------------------------------
+function selectedMode() {
+  const checked = document.querySelector('input[name="auth_mode"]:checked');
+  return checked ? checked.value : (_auData ? _auData.mode : 'basic');
+}
+
+function auFieldHtml(spec) {
+  const key = spec.key;
+  const id = `au-${key}`;
+  const config = _auData.config;
+  const value = config[key] === undefined || config[key] === null ? '' : String(config[key]);
+  // oidc_provider se renderiza como select con los presets.
+  if (key === 'oidc_provider') {
+    const opts = Object.entries(_auData.providers).map(([pid, p]) =>
+      `<option value="${escapeHtml(pid)}" ${pid === value ? 'selected' : ''}>${escapeHtml(p.label)}</option>`).join('');
+    return `<div class="ai-field">
+      <div class="ai-field-head"><label for="${id}">Proveedor</label></div>
+      <p class="ai-field-help" id="${id}-help">${escapeHtml(spec.description || '')}</p>
+      <div class="ai-field-control"><select id="${id}" data-key="${key}" aria-describedby="${id}-help">${opts}</select></div>
+    </div>`;
+  }
+  const type = spec.type === 'integer' || spec.type === 'float' ? 'number' : spec.secret ? 'password' : 'text';
+  const secretBtn = spec.secret ? `<button type="button" class="btn btn-secondary btn-sm" onclick="toggleAuSecret('${key}', this)">Ver</button>` : '';
+  return `<div class="ai-field">
+    <div class="ai-field-head"><label for="${id}">${escapeHtml(auFieldLabel(key))}</label>${spec.secret ? '<span class="ai-source">secreto</span>' : ''}</div>
+    <p class="ai-field-help" id="${id}-help">${escapeHtml(spec.description || '')}</p>
+    <div class="ai-field-control"><input id="${id}" data-key="${key}" type="${type}" value="${escapeHtml(value)}" aria-describedby="${id}-help" ${spec.secret ? 'autocomplete="off"' : ''} placeholder="${spec.secret && value ? 'vacío = mantener la actual' : ''}"></div>
+  </div>`;
+}
+
+function renderAuFields() {
+  if (!_auData) return;
+  document.getElementById('auResult').textContent = '';
+  const mode = selectedMode();
+  document.querySelectorAll('.au-card').forEach(card => card.classList.toggle('selected', card.querySelector('input').checked));
+  const groups = GROUPS_FOR_MODE[mode] || ['general', 'basic'];
+  const byGroup = new Map();
+  _auData.schema.forEach(spec => {
+    if (spec.key === 'auth_mode') return;            // el modo lo elige el radio
+    const g = spec.group || 'general';
+    if (!groups.includes(g)) return;
+    if (!byGroup.has(g)) byGroup.set(g, []);
+    byGroup.get(g).push(spec);
+  });
+  let html = '';
+  groups.forEach(g => {
+    const specs = byGroup.get(g);
+    if (!specs || !specs.length) return;
+    html += `<div class="au-group-label">${escapeHtml(GROUP_TITLE[g] || g)}</div>`;
+    html += specs.map(auFieldHtml).join('');
+  });
+  document.getElementById('auFields').innerHTML = html;
+}
+
+function toggleAuSecret(key, button) {
+  const input = document.getElementById(`au-${key}`);
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  button.textContent = show ? 'Ocultar' : 'Ver';
+}
+
+async function loadAuth() {
+  try {
+    const r = await fetch('/settings/auth', {cache: 'no-store'});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    _auData = data;
+    renderAuRow(data);
+    document.getElementById('auModes').innerHTML = ['basic', 'oidc', 'ldap'].map(m =>
+      `<label class="au-card"><input type="radio" name="auth_mode" value="${m}" ${m === data.config.auth_mode ? 'checked' : ''} onchange="renderAuFields()"><span><strong>${escapeHtml(MODE_LABEL[m])}</strong><span>${escapeHtml(MODE_HELP[m])}</span></span></label>`).join('');
+    document.getElementById('auRoles').innerHTML = `<h4>Perfiles</h4>` + data.roles.map(role =>
+      `<div class="au-role"><b>${escapeHtml(role.label)}</b><span>${escapeHtml(role.help)}</span></div>`).join('') +
+      `<p class="au-break-note">La cuenta local funciona siempre como acceso de emergencia, incluso con SSO activo; tiene perfil Administrador.</p>`;
+    renderAuFields();
+    setAuBusy(_auBusy);
+  } catch (e) {
+    auMessage(`No se pudo cargar la configuración de acceso: ${e.message}`, true);
+    document.getElementById('auRow').innerHTML = `<tr><td colspan="5"><span class="ai-row-result fail">${escapeHtml(e.message)}</span></td></tr>`;
+  }
+}
+
+function auPayload() {
+  const payload = {auth_mode: selectedMode()};
+  document.querySelectorAll('#auFields [data-key]').forEach(input => {
+    if (input.type === 'password' && input.value === '') return;   // secreto en blanco = mantener
+    payload[input.dataset.key] = input.value;
+  });
+  return payload;
+}
+
+function setAuBusy(busy) {
+  _auBusy = busy;
+  document.getElementById('auTestBtn').disabled = busy || !_auData;
+  document.getElementById('auSaveBtn').disabled = busy || !_auData;
+}
+
+function showAuResult(data) {
+  const box = document.getElementById('auResult');
+  box.className = `ai-result ${data.success ? 'success' : 'error'}`;
+  box.textContent = data.detail || (data.success ? 'OK' : 'Falló');
+}
+
+function openAuModal() {
+  if (!_auData) return;
+  _auReturnFocus = document.activeElement;
+  document.getElementById('auResult').textContent = '';
+  document.getElementById('auModal').classList.add('open');
+  document.body.classList.add('modal-open');
+  const checked = document.querySelector('.au-card input:checked');
+  if (checked) checked.focus();
+}
+function closeAuModal() {
+  document.getElementById('auModal').classList.remove('open');
+  document.body.classList.remove('modal-open');
+  if (_auReturnFocus && _auReturnFocus.focus) _auReturnFocus.focus();
+}
+
+async function testAuth() {
+  if (_auBusy) return;
+  setAuBusy(true);
+  document.getElementById('auResult').textContent = '';
+  try {
+    const r = await fetch('/settings/auth/test', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(auPayload()),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    showAuResult(data);
+  } catch (e) {
+    showAuResult({success: false, detail: e.message});
+  } finally {
+    setAuBusy(false);
+  }
+}
+
+async function testStored() {
+  const box = document.getElementById('auRowResult');
+  box.className = 'ai-row-result';
+  box.textContent = 'Probando…';
+  try {
+    const r = await fetch('/settings/auth/test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+    const data = await r.json().catch(() => ({}));
+    box.className = `ai-row-result ${data.success ? 'ok' : 'fail'}`;
+    box.textContent = data.detail || (data.success ? 'OK' : 'Falló');
+  } catch (e) {
+    box.className = 'ai-row-result fail';
+    box.textContent = `Error de conexión: ${e.message}`;
+  }
+}
+
+async function saveAuth(event) {
+  event.preventDefault();
+  if (_auBusy) return false;
+  setAuBusy(true);
+  try {
+    const r = await fetch('/settings/auth', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(auPayload()),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      showAuResult({success: false, detail: data.detail || `No se guardó (HTTP ${r.status}).`});
+      return false;
+    }
+    closeAuModal();
+    await loadAuth();
+    auMessage(data.warning ? `Guardado. ${data.warning}` : (data.detail || 'Configuración de acceso guardada.'), !!data.warning);
+    document.getElementById('auRowResult').textContent = '';
+  } catch (e) {
+    showAuResult({success: false, detail: `Error de conexión: ${e.message}`});
+  } finally {
+    setAuBusy(false);
+  }
+  return false;
+}
+
+document.getElementById('auModal').addEventListener('click', (e) => { if (e.target.id === 'auModal') closeAuModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('auModal').classList.contains('open')) closeAuModal(); });
+
+loadAuth();
+</script>
+</body>
+</html>

@@ -102,6 +102,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 import structlog
 
+from core.entity_lists import load_lists, load_lists_or_raise, value_in_any
 from core.models import Priority
 
 logger = structlog.get_logger(__name__)
@@ -200,6 +201,8 @@ def rule_matches(
     priority: Any = None,
     risk_score: Any = None,
     sam_account_name: Any = None,
+    ip_target: Any = None,
+    lists_by_id: Optional[dict] = None,
 ) -> bool:
     """Whether *rule* applies to this action + incident context.
 
@@ -255,6 +258,27 @@ def rule_matches(
     if min_risk is not None:
         incident_risk = _int_or_none(risk_score)
         if incident_risk is None or incident_risk < min_risk:
+            return False
+
+    # Protection lists (``core.entity_lists``). ``account_lists`` references
+    # named account lists by id and matches when the action's target account
+    # is a member of ANY of them; ``ip_lists`` does the same for the action's
+    # target IP (exact or inside a list's CIDR). This is how a "no tocar"
+    # list drives a ``block``/``require_approval`` rule: the operator curates
+    # the list (static, or synced from an IdP group) once, and every rule
+    # that references it follows the membership live. Per reading 3 of the
+    # module docstring, a non-empty list filter is NOT satisfied by an action
+    # that carries no account/IP at all, nor by a referenced list that no
+    # longer exists.
+    _lists = lists_by_id or {}
+    account_lists = _str_list(rule.get("account_lists"))
+    if account_lists:
+        if sam_account_name is None or not value_in_any(_lists, account_lists, str(sam_account_name)):
+            return False
+
+    ip_lists = _str_list(rule.get("ip_lists"))
+    if ip_lists:
+        if ip_target is None or not value_in_any(_lists, ip_lists, str(ip_target)):
             return False
 
     return True
@@ -328,6 +352,8 @@ def _filter_matching(
     priority: Any,
     risk_score: Any,
     sam_account_name: Any,
+    ip_target: Any,
+    lists_by_id: Optional[dict],
     effects: Optional[Iterable[str]],
 ) -> list[dict]:
     """The subset of *rules* matching this action + incident context,
@@ -346,6 +372,8 @@ def _filter_matching(
             priority=priority,
             risk_score=risk_score,
             sam_account_name=sam_account_name,
+            ip_target=ip_target,
+            lists_by_id=lists_by_id,
         ):
             matched.append(rule)
     return matched
@@ -359,6 +387,7 @@ async def evaluate_guardrails(
     priority: Any = None,
     risk_score: Any = None,
     sam_account_name: Any = None,
+    ip_target: Any = None,
     effects: Optional[Iterable[str]] = None,
 ) -> list[dict]:
     """Every ENABLED rule matching this action + incident context.
@@ -389,6 +418,7 @@ async def evaluate_guardrails(
         The matching rules, in stored order (the order the UI lists them in).
     """
     rules = await load_guardrails(config_service)
+    lists_by_id = await _load_lists_safe(config_service)
     return _filter_matching(
         rules,
         action_type=action_type,
@@ -396,8 +426,24 @@ async def evaluate_guardrails(
         priority=priority,
         risk_score=risk_score,
         sam_account_name=sam_account_name,
+        ip_target=ip_target,
+        lists_by_id=lists_by_id,
         effects=effects,
     )
+
+
+async def _load_lists_safe(config_service: Any) -> dict:
+    """Entity lists for the list-based rule filters, read live. Never raises:
+    a list read failure falls back to ``{}`` (a rule referencing a list then
+    simply does not match on that filter) -- consistent with
+    ``load_guardrails``'s fail-open stance for the non-block effects. The
+    block path re-reads via ``evaluate_guardrails_or_raise``, whose own
+    ``load_guardrails_or_raise`` already fails CLOSED on the rules read."""
+    try:
+        return await load_lists(config_service)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("guardrail_lists_read_failed", error=str(exc))
+        return {}
 
 
 async def evaluate_guardrails_or_raise(
@@ -408,6 +454,7 @@ async def evaluate_guardrails_or_raise(
     priority: Any = None,
     risk_score: Any = None,
     sam_account_name: Any = None,
+    ip_target: Any = None,
     effects: Optional[Iterable[str]] = None,
 ) -> list[dict]:
     """Same contract as ``evaluate_guardrails``, except a
@@ -430,6 +477,10 @@ async def evaluate_guardrails_or_raise(
     this is an additional entry point, not a change to the first.
     """
     rules = await load_guardrails_or_raise(config_service)
+    # Fail-CLOSED on the protection lists too: a list read error or a corrupt
+    # row must raise (→ executor refuses to dispatch), not degrade to "{}" and
+    # let a list-based block rule silently stop matching.
+    lists_by_id = await load_lists_or_raise(config_service)
     return _filter_matching(
         rules,
         action_type=action_type,
@@ -437,6 +488,8 @@ async def evaluate_guardrails_or_raise(
         priority=priority,
         risk_score=risk_score,
         sam_account_name=sam_account_name,
+        ip_target=ip_target,
+        lists_by_id=lists_by_id,
         effects=effects,
     )
 
