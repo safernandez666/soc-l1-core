@@ -197,7 +197,19 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
 [data-theme="dark"] .distribution-list,[data-theme="dark"] .distribution-row{border-color:var(--color-gray-800)}
 [hidden]{display:none!important}
 @media (max-width:1200px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.attention-grid,.trend-grid{grid-template-columns:1fr}}
-@media (max-width:760px){.page-head,.section-head{flex-direction:column}.page-actions{justify-content:flex-start}.data-freshness{white-space:normal}.kpi-grid{grid-template-columns:1fr}.analytics-grid{grid-template-columns:1fr}.chart-wrap{height:240px}.incident-table{min-width:0}.incident-table thead{display:none}.incident-table,.incident-table tbody,.incident-table tr,.incident-table td{display:block;width:100%}.incident-table tr{padding:12px 0;border-bottom:1px solid var(--color-gray-800)}.incident-table td{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:4px 0;border:0;text-align:right}.incident-table td:first-child{display:block;text-align:left}.incident-table td::before{content:attr(data-label);font-size:11px;font-weight:600;text-transform:uppercase;color:var(--color-gray-400)}.incident-table td:first-child::before{display:none}}
+/* Toggle de analytics colapsable */
+.analytics-toggle{margin:32px 0 0;border:0}
+.analytics-toggle-btn{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:20px 24px;margin:0;border:1px solid var(--color-gray-200);border-radius:14px;background:var(--color-gray-50);cursor:pointer;list-style:none;transition:background-color .15s ease}
+[data-theme="dark"] .analytics-toggle-btn{border-color:var(--color-gray-800);background:var(--color-gray-dark)}
+.analytics-toggle-btn:hover{background:var(--color-gray-100)}
+[data-theme="dark"] .analytics-toggle-btn:hover{background:var(--color-gray-900)}
+.analytics-toggle-btn::-webkit-details-marker{display:none}
+.analytics-toggle-btn::after{content:'▼';font-size:13px;color:var(--color-gray-400);transition:transform .2s ease}
+.analytics-toggle[open] .analytics-toggle-btn::after{transform:rotate(180deg)}
+.analytics-toggle-btn h2{margin:0;font-size:18px;font-weight:600;color:var(--color-soc-text)}
+.analytics-toggle-btn p{margin:0;font-size:13px;color:var(--color-gray-400)}
+.analytics-content{padding-top:8px}
+@media (max-width:760px){.page-head,.section-head{flex-direction:column}.page-actions{justify-content:flex-start}.data-freshness{white-space:normal}.kpi-grid{grid-template-columns:1fr}.analytics-grid{grid-template-columns:1fr}.chart-wrap{height:240px}.incident-table{min-width:0}.incident-table thead{display:none}.incident-table,.incident-table tbody,.incident-table tr,.incident-table td{display:block;width:100%}.incident-table tr{padding:12px 0;border-bottom:1px solid var(--color-gray-800)}.incident-table td{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:4px 0;border:0;text-align:right}.incident-table td:first-child{display:block;text-align:left}.incident-table td::before{content:attr(data-label);font-size:11px;font-weight:600;text-transform:uppercase;color:var(--color-gray-400)}.incident-table td:first-child::before{display:none}.analytics-toggle-btn{flex-direction:column;align-items:flex-start}}
 @media (prefers-reduced-motion:reduce){.kpi-card{transition:none}}
 </style>
 </head>
@@ -236,28 +248,7 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
   </header>
   <div id="dashMsg" role="status" aria-live="polite"></div>
 
-  <section class="section" aria-labelledby="statusHeading">
-    <div class="section-head">
-      <div><h2 id="statusHeading">Estado de la plataforma</h2><p>Los contadores abiertos y pendientes reflejan el estado actual.</p></div>
-      <div class="period-control">
-        <span class="period-label" id="periodLabel">Creados y acciones</span>
-        <div class="period-switch" role="group" aria-labelledby="periodLabel">
-          <button type="button" class="period-btn active" data-period="day" aria-pressed="true">Día</button>
-          <button type="button" class="period-btn" data-period="week" aria-pressed="false">Semana</button>
-          <button type="button" class="period-btn" data-period="month" aria-pressed="false">Mes</button>
-        </div>
-      </div>
-    </div>
-    <div id="kpiGrid" class="kpi-grid"><div class="widget-state">Cargando indicadores…</div></div>
-  </section>
-
-  <section class="section" aria-labelledby="opKpiHeading">
-    <div class="section-head">
-      <div><h2 id="opKpiHeading">Indicadores operativos</h2><p>Qué tanto analizó la IA, qué pasó con las acciones y cuánto intervinieron los guardrails (últimos 30 días).</p></div>
-    </div>
-    <div id="opKpiGrid" class="kpi-grid"><div class="widget-state">Cargando indicadores…</div></div>
-  </section>
-
+  <!-- COLA DE TRABAJO: lo primero que un operador L1 necesita ver -->
   <div class="attention-grid">
     <section class="section" aria-labelledby="approvalHeading">
       <div class="section-head">
@@ -280,6 +271,37 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
       </div>
     </section>
   </div>
+
+  <!-- ESTADO DE LA PLATAFORMA: KPIs esenciales después de la cola -->
+  <section class="section" aria-labelledby="statusHeading">
+    <div class="section-head">
+      <div><h2 id="statusHeading">Estado de la plataforma</h2><p>Los contadores abiertos y pendientes reflejan el estado actual.</p></div>
+      <div class="period-control">
+        <span class="period-label" id="periodLabel">Creados y acciones</span>
+        <div class="period-switch" role="group" aria-labelledby="periodLabel">
+          <button type="button" class="period-btn active" data-period="day" aria-pressed="true">Día</button>
+          <button type="button" class="period-btn" data-period="week" aria-pressed="false">Semana</button>
+          <button type="button" class="period-btn" data-period="month" aria-pressed="false">Mes</button>
+        </div>
+      </div>
+    </div>
+    <div id="kpiGrid" class="kpi-grid"><div class="widget-state">Cargando indicadores…</div></div>
+  </section>
+
+  <!-- ANALYTICS: secciones colapsables para análisis profundo -->
+  <details class="analytics-toggle" open>
+    <summary class="analytics-toggle-btn">
+      <h2>Análisis y tendencias</h2>
+      <p>Estadísticas, gráficos y contexto histórico para revisión y reportes</p>
+    </summary>
+    <div class="analytics-content">
+
+  <section class="section" style="margin-top:20px" aria-labelledby="opKpiHeading">
+    <div class="section-head">
+      <div><h2 id="opKpiHeading">Indicadores operativos</h2><p>Qué tanto analizó la IA, qué pasó con las acciones y cuánto intervinieron los guardrails (últimos 30 días).</p></div>
+    </div>
+    <div id="opKpiGrid" class="kpi-grid"><div class="widget-state">Cargando indicadores…</div></div>
+  </section>
 
   <div class="trend-grid">
     <section class="section" aria-labelledby="trendHeading">
@@ -363,6 +385,10 @@ a.kpi-card:focus-visible{outline-color:var(--color-soc-focus)}
       <article class="analytics-widget"><h3>Alertas por nivel de regla</h3><p>Escala Wazuh de 1 a 15 durante los últimos 7 días.</p><div class="chart-wrap" id="severityChartWrap"></div><details class="chart-data" id="severityChartData"><summary>Ver datos</summary><div id="severityChartTable"></div></details></article>
     </div>
   </section>
+
+  </div><!-- .analytics-content -->
+  </details><!-- .analytics-toggle -->
+
 </div>
 </div>
 </div>
@@ -659,7 +685,7 @@ async function loadBacklogAging(){
 }
 const ANALYTICS_LOADERS = {
   operation:[
-    ()=>chartLoader({key:'statusChart',wrapId:'statusChartWrap',dataId:'statusChartData',tableId:'statusChartTable',url:'/dashboard/incidents-by-status?days=30',emptyMessage:'Sin incidentes en los últimos 30 días.',build(data){const entries=Object.entries(data.by_status || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);return {type:'bar',data:{labels:entries.map(([status])=>STATUS_LABEL[status] || status),datasets:[barDataset('Incidentes',entries.map(([,count])=>count),cssVar('--color-gray-300'))]},options:chartOptions({horizontal:true})};}}),
+    ()=>chartLoader({key:'statusChart',wrapId:'statusChartWrap',dataId:'statusChartData',tableId:'statusChartTable',url:'/dashboard/incidents-by-status?days=30',emptyMessage:'Sin incidentes en los últimos 30 días.',build(data){const entries=Object.entries(data.by_status || {}).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]);const statusColors={open:cssVar('--color-brand-400'),in_progress:cssVar('--color-warning-500'),contained:cssVar('--color-success-400'),resolved:cssVar('--color-success-300'),closed:cssVar('--color-gray-400')};const colors=entries.map(([status])=>statusColors[status]||cssVar('--color-gray-300'));return {type:'doughnut',data:{labels:entries.map(([status])=>STATUS_LABEL[status] || status),datasets:[{data:entries.map(([,count])=>count),backgroundColor:colors,borderWidth:0,borderRadius:4,hoverBorderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:'65%',plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:12,boxHeight:12,usePointStyle:true,pointStyle:'circle',font:{size:12},padding:14,color:cssVar('--color-gray-400')}},tooltip:{callbacks:{label:context=>`${context.label}: ${context.raw} (${(context.raw/entries.reduce((sum,[,count])=>sum+count,0)*100).toFixed(1)}%)`}}}}};}}),
     ()=>distributionLoader({key:'categoryChart',wrapId:'categoryChartWrap',dataId:'categoryChartData',tableId:'categoryChartTable',url:'/dashboard/incidents-by-category?days=30',emptyMessage:'Sin incidentes categorizados en los últimos 30 días.',unit:'incidentes',entries(data){return Object.entries(data.by_category || {}).map(([category,count])=>({label:CATEGORY_LABEL[category] || category,count})).sort((a,b)=>b.count-a.count);}}),
     ()=>chartLoader({key:'priorityChart',wrapId:'priorityChartWrap',dataId:'priorityChartData',tableId:'priorityChartTable',...SECONDARY_VIEWS.priority}),
     ()=>loadAgentHeatmap(),
