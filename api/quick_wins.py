@@ -30,7 +30,7 @@ from fastapi import APIRouter, Request
 
 from agents.plugin_lookup import resolve_action_providers
 from api.incidents_store import fetch_all_incidents
-from api.mitre import compute_mitre_coverage
+from api.mitre import compute_mitre_coverage, _load_matrix
 from api.plugin_state import is_plugin_enabled
 from core import llm_settings
 
@@ -53,6 +53,34 @@ _DIRECTORY = {"ad", "entra"}
 def _win(wid: str, title: str, detail: str, impact: str, area: str, link: str, link_label: str) -> dict:
     return {"id": wid, "title": title, "detail": detail, "impact": impact,
             "area": area, "link": link, "link_label": link_label}
+
+
+def _suggest_plugin_for_technique(tactics: list[str]) -> str:
+    """Sugiere qué tipo de plugin podría responder a una técnica según sus tácticas."""
+    tactics_lower = [t.lower() for t in tactics]
+    
+    # Tácticas que típicamente requieren bloqueo de red/firewall
+    if any(t in tactics_lower for t in ["command and control", "exfiltration", "initial access"]):
+        return "Firewall, EDR o Wazuh active-response para bloquear IPs"
+    
+    # Tácticas de ejecución/persistencia -> aislamiento de host
+    if any(t in tactics_lower for t in ["execution", "persistence", "lateral movement"]):
+        return "EDR (CrowdStrike, SentinelOne) para aislar hosts"
+    
+    # Tácticas de credenciales/acceso -> identidad
+    if any(t in tactics_lower for t in ["credential access", "privilege escalation"]):
+        return "Active Directory o Entra ID para deshabilitar cuentas"
+    
+    # Tácticas de impacto/manipulación -> múltiples respuestas
+    if any(t in tactics_lower for t in ["impact", "defense evasion"]):
+        return "EDR + identidad para contener y revocar acceso"
+    
+    # Tácticas de recon/discovery -> enriquecimiento
+    if any(t in tactics_lower for t in ["reconnaissance", "discovery"]):
+        return "Enriquecimiento de reputación (AbuseIPDB, VirusTotal)"
+    
+    # Default genérico
+    return "EDR o firewall según el tipo de respuesta necesaria"
 
 
 async def collect_signals(request: Request) -> list[dict]:
@@ -130,11 +158,25 @@ async def collect_signals(request: Request) -> list[dict]:
                 failed_actions += 1
     uncovered = sorted((t for t in observed if t not in covered), key=lambda t: (-observed[t], t))
     if uncovered:
+        matrix = _load_matrix()
+        techniques_map = {t["id"]: t for t in matrix.get("techniques", [])}
+        details = []
+        for tech_id in uncovered[:10]:  # hasta 10 técnicas con detalle
+            tech = techniques_map.get(tech_id, {})
+            details.append({
+                "id": tech_id,
+                "name": tech.get("name", tech_id),
+                "tactics": tech.get("tactics", []),
+                "count": observed[tech_id],
+                "suggestion": _suggest_plugin_for_technique(tech.get("tactics", []))
+            })
         shown = ", ".join(uncovered[:5])
-        wins.append(_win(
+        win = _win(
             "mitre-gap", "Técnicas vistas sin respuesta",
-            f"Se observaron técnicas MITRE en incidentes reales que ningún plugin habilitado puede responder: {shown}. Revisá qué acción (bloqueo, aislamiento, identidad) o fuente conviene sumar para cubrirlas.",
-            "medium", "Cobertura", "/static/mitre.html", "Ver matriz MITRE"))
+            f"Se observaron {len(uncovered)} técnica{'s' if len(uncovered) > 1 else ''} MITRE en incidentes reales sin respuesta configurada. Mostrando las {min(len(uncovered), 10)} más frecuentes.",
+            "medium", "Cobertura", "/static/mitre.html", "Ver matriz MITRE")
+        win["details"] = details  # campo extra con la lista expandible
+        wins.append(win)
     if failed_actions:
         wins.append(_win(
             "failed-actions", "Acciones que fallaron",
