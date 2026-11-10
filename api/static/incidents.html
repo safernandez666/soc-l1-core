@@ -445,6 +445,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
           <tr>
             <th><input type="checkbox" id="incSelectAll" onchange="toggleSelectAll(this)" aria-label="Seleccionar todos los incidentes mostrados"></th>
             <th>Incidente</th>
+            <th>Categoría</th>
             <th>Equipo</th>
             <th>Severidad</th>
             <th>Estado</th>
@@ -453,7 +454,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
             <th>Aprobación</th>
           </tr>
         </thead>
-        <tbody id="incTableBody" class="divide-y divide-gray-200 dark:divide-gray-800"><tr><td colspan="8" class="loading">Cargando...</td></tr></tbody>
+        <tbody id="incTableBody" class="divide-y divide-gray-200 dark:divide-gray-800"><tr><td colspan="9" class="loading">Cargando...</td></tr></tbody>
       </table>
     </div>
     <div class="inc-pagination">
@@ -497,6 +498,7 @@ th.inc-sortable:hover{color:var(--color-gray-700)}
 
 <script src="/static/sidebar.js"></script>
 <script>
+const CATEGORY_LABEL = {malware:'Malware',intrusion:'Intrusión',policy_violation:'Violación de política',anomaly:'Anomalía',unauthorized_access:'Acceso no autorizado',data_exfiltration:'Exfiltración de datos',brute_force:'Fuerza bruta',suspicious_activity:'Actividad sospechosa'};
 const _msgTimers = {};
 function setLiveMessage(id, text, isError) {
   const el = document.getElementById(id);
@@ -661,13 +663,15 @@ function incShortId(id) {
 
 function renderIncidentRow(inc) {
   const label = `Incidente ${inc.title || inc.id}, prioridad ${PRIORITY_LABEL[inc.priority] || inc.priority || 'sin prioridad'}, estado ${STATUS_LABEL[inc.status] || inc.status || 'sin estado'}`;
+  const catLabel = CATEGORY_LABEL[inc.category] || inc.category || '—';
   return `
     <tr class="inc-row" role="button" tabindex="0" aria-label="${escapeHtml(label)}" onclick="openDetail('${escapeHtml(inc.id)}')">
       <td onclick="event.stopPropagation()"><input type="checkbox" class="inc-row-checkbox" aria-label="Seleccionar ${escapeHtml(label)}" ${_incSelected.has(inc.id) ? 'checked' : ''} onchange="toggleRowSelect('${escapeHtml(inc.id)}', this.checked)"></td>
       <td class="inc-title-cell">
         <strong>${escapeHtml(cleanTitle(inc))}</strong>
-        <span class="cat">${escapeHtml(inc.category || '—')} · <code title="${escapeHtml(inc.id)}">#${escapeHtml(incShortId(inc.id))}</code></span>
+        <span class="cat"><code title="${escapeHtml(inc.id)}">#${escapeHtml(incShortId(inc.id))}</code></span>
       </td>
+      <td><span class="inc-cell-label">Categoría</span><span class="inc-cat-tag">${escapeHtml(catLabel)}</span></td>
       <td><span class="inc-cell-label">Equipo</span>${escapeHtml(inc.agent_name || '—')}</td>
       <td><span class="inc-cell-label">Severidad</span>${prioTag(inc.priority)}</td>
       <td><span class="inc-cell-label">Estado</span>${statusTag(inc.status)}</td>
