@@ -2,31 +2,30 @@
 name: SOC L1 Core
 description: SOAR agnóstico de vendor para triaje de incidentes; sobrio, factual y sin datos fabricados.
 colors:
-  brand-primary: "#FF8E3C"
-  brand-hover: "#FFB56F"
-  brand-link-light: "#C92B60"
-  magenta: "#D9376E"
+  brand-primary: "#6246EA"
+  brand-hover: "#8B73FF"
   light-bg: "#EFF0F3"
-  light-text: "#2A2A2A"
+  light-panel: "#FFFFFE"
+  light-text: "#2B2C34"
   light-muted: "#5F6366"
   dark-bg: "#0D0D0D"
   dark-panel: "#2A2A2A"
   dark-text: "#FFFFFE"
   dark-muted: "#C7C9CB"
-  on-accent: "#0D0D0D"
+  on-accent: "#FFFFFE"
 typography:
   heading:
-    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Outfit, Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "18px"
     fontWeight: 600
     lineHeight: 1.3
   body:
-    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Outfit, Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Outfit, Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 600
   mono:
@@ -68,20 +67,22 @@ La fuente de tokens es `api/tailwind/input.css`; el CSS servido se genera en
 
 ## Color
 
-La identidad es **Happy Hues 9**: negros `#0D0D0D` y `#2A2A2A`, gris
-`#EFF0F3`, naranja `#FF8E3C`, magenta `#D9376E` y blanco `#FFFFFE`.
+La identidad es **Happy Hues 6**: negros `#0D0D0D` y `#2A2A2A`, gris
+`#EFF0F3`, violeta `#6246EA`, lavanda `#D1D1E9`, coral `#E45858` y blanco
+`#FFFFFE`. El violeta es la marca (acciones, enlaces, foco, selección); la
+lavanda viste los botones secundarios y el coral es el acento de "amenaza".
 Las derivaciones de tono se usan para contraste y jerarquía, no como colores
 de estado adicionales.
 
 ### Tema claro
 
 - Fondo: `#EFF0F3`; paneles: `#FFFFFE`.
-- Texto principal: `#2A2A2A`.
+- Texto principal: `#2B2C34`.
 - Texto secundario y placeholders: `#5F6366`.
-- Acciones primarias y selección: `#FF8E3C` con texto `#0D0D0D`.
-- Enlaces: derivación magenta oscura `#C92B60`, porque el magenta original no
-  alcanza contraste AA sobre los fondos claros.
-- Separadores: negro con alpha; superficies secundarias: naranja con alpha.
+- Enlaces, foco, acciones primarias y selección: violeta `#6246EA` con texto
+  blanco `#FFFFFE` (contraste AA verificado sobre ambos fondos claros, no
+  necesita una derivación más oscura).
+- Separadores: negro con alpha; superficies secundarias: violeta con alpha.
 
 ### Tema oscuro
 
@@ -89,7 +90,8 @@ de estado adicionales.
 - Paneles: `#2A2A2A`.
 - Texto principal: `#FFFFFE`.
 - Texto secundario: `#C7C9CB`.
-- Enlaces, foco, acciones primarias y selección: `#FF8E3C`.
+- Enlaces, foco, acciones primarias y selección: lavanda clara `#8B73FF`
+  (el violeta base aclarado para que siga leyéndose sobre fondos oscuros).
 - Separadores: blanco con alpha.
 
 ### Estados semánticos
@@ -100,7 +102,7 @@ La identidad no reemplaza el semáforo operativo:
 - Crítico/error: rojo.
 - Advertencia/prioridad alta: ámbar oscuro en claro y ámbar claro en oscuro.
 
-Rosa, naranja, coral o celeste nunca son la única señal de un estado: texto,
+Violeta, lavanda o coral nunca son la única señal de un estado: texto,
 etiquetas, iconos, posición o patrones de línea acompañan el significado.
 Todo cambio de tokens exige una medición WCAG AA de texto, controles y foco.
 
@@ -115,7 +117,8 @@ Todo cambio de tokens exige una medición WCAG AA de texto, controles y foco.
 
 ## Typography
 
-- **Inter variable** para interfaz, títulos y datos generales.
+- **Outfit variable** para interfaz, títulos y datos generales, con
+  **Inter** como fallback si Outfit no carga.
 - **JetBrains Mono** para IDs, código, rutas y valores técnicos.
 - Cuerpo base de 14px; descripciones y metadatos de 12–13px.
 - Títulos de página de 24px; títulos de sección de 18px; widgets de 14–15px.
@@ -157,7 +160,8 @@ su separación física del contenido.
 
 ### Buttons
 
-- Primary: naranja sólido con texto `#0D0D0D` en ambos temas.
+- Primary: violeta sólido (`#6246EA` claro / `#8B73FF` oscuro) con texto
+  blanco `#FFFFFE` en ambos temas.
 - Secondary: superficie y borde del tema, texto principal.
 - Success: verde con texto `#0D0D0D`.
 - Danger: fondo rojo con alpha, borde y texto rojo; nunca se confunde con una
@@ -169,7 +173,7 @@ su separación física del contenido.
 - Fondo `--color-gray-950`, texto principal y borde del tema.
 - Foco con borde y anillo `--color-soc-focus`.
 - Placeholders y labels mantienen contraste AA.
-- Checkbox y switches usan el naranja de marca para selección.
+- Checkbox y switches usan el violeta de marca para selección.
 - La sección Notificaciones de `config.html` incluye habilitación y agrupa los
   campos en Correo, Telegram, Slack, Teams y Mensajes, con el logo de cada canal.
   Las plantillas multilínea usan `textarea` y muestran las variables; `panel_url`
