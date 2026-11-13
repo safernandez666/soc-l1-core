@@ -12,7 +12,7 @@ body{background:#f4f5f7;color:#1a1a1a;margin:0;font-size:14px;line-height:1.55}
 .rp-toolbar{position:sticky;top:0;display:flex;gap:10px;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid #e3e5e9;z-index:5}
 .rp-toolbar .sp{flex:1}
 .rp-doc{max-width:860px;margin:24px auto;background:#fff;padding:40px 48px;border:1px solid #e3e5e9;border-radius:8px}
-.rp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:2px solid #6246ea;padding-bottom:16px;margin-bottom:22px}
+.rp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:2px solid var(--color-soc-accent);padding-bottom:16px;margin-bottom:22px}
 .rp-brand{display:flex;align-items:center;gap:10px}
 .rp-brand img{width:34px;height:34px}
 .rp-brand b{font-size:18px;color:#2b2c34}
@@ -20,15 +20,15 @@ body{background:#f4f5f7;color:#1a1a1a;margin:0;font-size:14px;line-height:1.55}
 .rp-head-meta{text-align:right;font-size:12px;color:#6b7280}
 .rp-title{font-size:22px;font-weight:700;color:#2b2c34;margin:0 0 4px}
 .rp-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
-.rp-chip{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:#eef0ff;color:#6246ea}
+.rp-chip{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--color-brand-50);color:var(--color-soc-accent)}
 .rp-chip.crit{background:#fde7e7;color:#c0392b}.rp-chip.high{background:#fdeede;color:#b9770e}
 .rp-chip.closed{background:#eef0f2;color:#6b7280}
-h2.rp-sec{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#6246ea;border-bottom:1px solid #e9eaee;padding-bottom:6px;margin:26px 0 12px}
+h2.rp-sec{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--color-soc-accent);border-bottom:1px solid #e9eaee;padding-bottom:6px;margin:26px 0 12px}
 .rp-summary{font-size:14.5px;line-height:1.65;color:#2b2c34}
-.rp-ia{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#eef0ff;color:#6246ea;vertical-align:middle;margin-right:6px}
+.rp-ia{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--color-brand-50);color:var(--color-soc-accent);vertical-align:middle;margin-right:6px}
 .rp-ent,.rp-mitre{display:flex;flex-wrap:wrap;gap:8px}
 .rp-tag{font-size:12px;padding:3px 9px;border-radius:6px;background:#f1f2f4;color:#374151}
-.rp-tag b{color:#6246ea}
+.rp-tag b{color:var(--color-soc-accent)}
 .rp-inc{border:1px solid #e9eaee;border-radius:8px;padding:14px 16px;margin-bottom:12px}
 .rp-inc-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .rp-inc-id{font-weight:700;color:#2b2c34}
@@ -42,7 +42,7 @@ table.rp-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .rp-tl{list-style:none;margin:0;padding:0;position:relative}
 .rp-tl-item{display:flex;gap:12px;padding:0 0 14px;position:relative}
 .rp-tl-item:not(:last-child)::before{content:"";position:absolute;left:12px;top:26px;bottom:0;width:2px;background:#e9eaee}
-.rp-tl-ico{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#eef0ff;color:#6246ea;z-index:1}
+.rp-tl-ico{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--color-brand-50);color:var(--color-soc-accent);z-index:1}
 .rp-tl-ico svg{width:14px;height:14px}
 .rp-tl-ico.dec{background:#fdeede;color:#b9770e}
 .rp-tl-ico.done{background:#e6f6ec;color:#1b8a4b}
@@ -53,7 +53,7 @@ table.rp-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .rp-tl-ref{color:#9aa0ab;font-size:11px}
 .rp-foot{margin-top:28px;padding-top:12px;border-top:1px solid #e9eaee;font-size:11px;color:#9aa0ab;text-align:center}
 .btn{font:inherit;cursor:pointer;border:1px solid #d0d3d9;background:#fff;color:#2b2c34;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600}
-.btn.primary{background:#6246ea;border-color:#6246ea;color:#fff}
+.btn.primary{background:var(--color-soc-accent);border-color:var(--color-soc-accent);color:var(--color-soc-on-accent)}
 .btn:hover{filter:brightness(.97)}
 @media print{
   .rp-toolbar{display:none}
