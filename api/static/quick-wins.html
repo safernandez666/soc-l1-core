@@ -27,7 +27,7 @@
 .qw-title{font-size:15px;font-weight:600;color:var(--color-soc-text)}
 .qw-detail{font-size:13px;color:var(--color-gray-500);margin-top:4px;line-height:1.55}
 .qw-area{font-size:11px;color:var(--color-gray-400);margin-top:6px;text-transform:uppercase;letter-spacing:.04em}
-.qw-cta{flex:0 0 auto;align-self:center;font-size:13px;font-weight:600;color:var(--color-soc-link);text-decoration:none;white-space:nowrap}
+.qw-cta{flex:0 0 auto;align-self:flex-start;font-size:13px;font-weight:600;color:var(--color-soc-link);text-decoration:none;white-space:nowrap}
 .qw-cta:hover{text-decoration:underline}
 .qw-empty{padding:28px;text-align:center;color:var(--color-gray-500);border:1px dashed var(--color-gray-200);border-radius:14px}
 [data-theme="dark"] .qw-empty{border-color:var(--color-gray-800)}
@@ -47,7 +47,7 @@
 .qw-tech-tactics{margin-top:4px;font-size:11.5px;color:var(--color-gray-500)}
 .qw-tech-suggestion{margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--color-brand-50);font-size:12px;color:var(--color-gray-700);display:flex;align-items:flex-start;gap:6px}
 [data-theme="dark"] .qw-tech-suggestion{background:#ffffff0d;color:var(--color-gray-300)}
-.qw-tech-suggestion::before{content:'→';font-weight:700;color:var(--color-soc-link);flex-shrink:0}
+.qw-tech-suggestion .qw-tech-arrow{font-weight:700;color:var(--color-soc-link);flex-shrink:0}
 </style>
 </head>
 <body>
@@ -110,7 +110,7 @@ async function loadQuickWins(){
           <div class="qw-area">${escapeHtml(w.area)}</div>
           ${w.details && w.details.length ? `
             <details class="qw-expand">
-              <summary>Ver ${w.details.length} técnica${w.details.length > 1 ? 's' : ''} sin cobertura</summary>
+              <summary>Ver ${w.details.length}${w.details_total > w.details.length ? ` de ${w.details_total}` : ''} técnica${(w.details_total || w.details.length) > 1 ? 's' : ''} sin cobertura</summary>
               <ul class="qw-tech-list">
                 ${w.details.map(t=>`
                   <li class="qw-tech-item">
@@ -120,7 +120,7 @@ async function loadQuickWins(){
                       <span class="qw-tech-count">${t.count} incidente${t.count > 1 ? 's' : ''}</span>
                     </div>
                     ${t.tactics && t.tactics.length ? `<div class="qw-tech-tactics">Tácticas: ${escapeHtml(t.tactics.join(', '))}</div>` : ''}
-                    <div class="qw-tech-suggestion">${escapeHtml(t.suggestion)}</div>
+                    <div class="qw-tech-suggestion"><span class="qw-tech-arrow" aria-hidden="true">→</span><span><strong>Sugerencia:</strong> ${escapeHtml(t.suggestion)}</span></div>
                   </li>
                 `).join('')}
               </ul>

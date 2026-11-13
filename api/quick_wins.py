@@ -170,12 +170,12 @@ async def collect_signals(request: Request) -> list[dict]:
                 "count": observed[tech_id],
                 "suggestion": _suggest_plugin_for_technique(tech.get("tactics", []))
             })
-        shown = ", ".join(uncovered[:5])
         win = _win(
             "mitre-gap", "Técnicas vistas sin respuesta",
             f"Se observaron {len(uncovered)} técnica{'s' if len(uncovered) > 1 else ''} MITRE en incidentes reales sin respuesta configurada. Mostrando las {min(len(uncovered), 10)} más frecuentes.",
             "medium", "Cobertura", "/static/mitre.html", "Ver matriz MITRE")
         win["details"] = details  # campo extra con la lista expandible
+        win["details_total"] = len(uncovered)  # total real, puede ser > len(details)
         wins.append(win)
     if failed_actions:
         wins.append(_win(
