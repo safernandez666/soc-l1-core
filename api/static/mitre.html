@@ -383,6 +383,11 @@ async function loadCoverage() {
     }
     updateKanbanScrollHint();
 
+    const deepLinkTechnique = new URLSearchParams(location.search).get('technique');
+    if (deepLinkTechnique) {
+      openTechniqueDetail(deepLinkTechnique);
+    }
+
     const pluginIds = Object.keys(byPlugin).sort();
     if (!pluginIds.length) {
       byPluginBox.innerHTML = '<div class="empty">Sin plugins habilitados.</div>';
