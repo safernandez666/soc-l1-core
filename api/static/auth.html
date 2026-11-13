@@ -40,9 +40,11 @@
 [data-theme="dark"] .ai-row-result.ok{color:var(--color-success-300)}
 .ai-row-result.fail{color:var(--color-error-700)}
 [data-theme="dark"] .ai-row-result.fail{color:var(--color-error-300)}
-.modal-overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(9,8,17,.6)}
+.modal-overlay{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(16,24,40,.6)}
+[data-theme="dark"] .modal-overlay{background:rgba(0,0,0,.7)}
 .modal-overlay.open{display:flex}
-.modal-dialog{width:100%;max-width:600px;max-height:90vh;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;box-shadow:var(--shadow-theme-lg);overflow:hidden}
+.modal-dialog{width:100%;max-width:600px;max-height:90vh;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;box-shadow:var(--shadow-theme-lg);overflow:hidden;transform:scale(.96);opacity:0;transition:transform .18s ease,opacity .18s ease}
+.modal-overlay.open .modal-dialog{transform:scale(1);opacity:1}
 [data-theme="dark"] .modal-dialog{border-color:var(--color-gray-800)}
 .modal-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--color-gray-100)}
 .modal-head h3{margin:0;font-size:16px;font-weight:600;color:var(--color-soc-text);flex:1}

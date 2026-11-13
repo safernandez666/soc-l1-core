@@ -50,9 +50,11 @@
 [data-theme="dark"] .conn-result.unknown{background:#ffffff12;color:var(--color-gray-300)}
 .secret-hint{font-size:11.5px;color:var(--color-gray-400);margin-top:2px}
 /* Configuración de plugins en un modal (mismo para todos; se cierra al guardar) */
-.modal-overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(9,8,17,.6)}
+.modal-overlay{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(16,24,40,.6)}
+[data-theme="dark"] .modal-overlay{background:rgba(0,0,0,.7)}
 .modal-overlay.open{display:flex}
-.modal-dialog{width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;box-shadow:var(--shadow-theme-lg);overflow:hidden}
+.modal-dialog{width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;background:var(--color-gray-dark);border:1px solid var(--color-gray-200);border-radius:16px;box-shadow:var(--shadow-theme-lg);overflow:hidden;transform:scale(.96);opacity:0;transition:transform .18s ease,opacity .18s ease}
+.modal-overlay.open .modal-dialog{transform:scale(1);opacity:1}
 [data-theme="dark"] .modal-dialog{border-color:var(--color-gray-800)}
 .modal-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--color-gray-100)}
 .modal-head img{width:36px;height:36px;object-fit:contain;border-radius:8px;flex-shrink:0}
