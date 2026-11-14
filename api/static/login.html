@@ -74,7 +74,7 @@
      lo reemplaza -- arriba de él, centrada y más grande, del lado del
      formulario (no del panel oscuro) para que sea lo primero que se ve. */
   .login-client-brand { display: flex; justify-content: center; margin-bottom: 20px; }
-  .login-client-brand img { height: 56px; max-width: 260px; object-fit: contain; }
+  .login-client-brand img { height: 96px; max-width: 320px; object-fit: contain; }
   .login-client-brand span { font-size: 15px; font-weight: 600; color: var(--color-soc-text); }
 </style>
 </head>
@@ -210,8 +210,9 @@ fetch('/auth/branding', { cache: 'no-store' })
       img.src = b.logo_url;
       img.alt = b.org_name || 'Logo del cliente';
       box.insertBefore(img, name);
+    } else {
+      name.textContent = b.org_name || '';
     }
-    name.textContent = b.org_name || '';
     box.hidden = false;
   })
   .catch(function () {});

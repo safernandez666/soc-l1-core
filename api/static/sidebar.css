@@ -126,7 +126,7 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
   font-size: 11px; font-weight: 600; color: var(--color-gray-400);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.sidebar-client-brand img { height: 26px; max-width: 64px; object-fit: contain; }
+.sidebar-client-brand img { height: 36px; max-width: 64px; object-fit: contain; }
 
 /* En escritorio el riel colapsado ocupa su lugar en el flujo, así que el
    contenido NO necesita margen extra (el padding del botón flotante vive en
