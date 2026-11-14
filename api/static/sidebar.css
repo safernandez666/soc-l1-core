@@ -116,17 +116,17 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
   html.nav-collapsed .sidebar-client-brand { display: none; }
 }
 
-/* Marca del cliente (api/branding.py), inyectada por sidebar.js -- acompaña
-   al isotipo SOC L1 en vez de reemplazarlo, debajo del brand-block. Oculta
-   con [hidden] mientras no haya logo/nombre configurado (estado honesto,
-   nunca un espacio vacío fingiendo ser un control). */
+/* Marca del cliente (api/branding.py), inyectada por sidebar.js dentro del
+   brand-block -- al lado de "SOC L1", empujada al borde derecho de la
+   misma fila (margin-left:auto), en vez de reemplazarlo. No se agrega nada
+   si no hay logo/nombre configurado (estado honesto, no un espacio vacío
+   fingiendo ser un control). */
 .sidebar-client-brand {
-  display: flex; align-items: center; gap: 8px; padding: 10px 10px 2px;
-  margin: 2px 2px 8px; border-top: 1px solid var(--color-gray-200);
+  display: inline-flex; align-items: center; margin-left: auto; flex-shrink: 0; min-width: 0;
+  font-size: 11px; font-weight: 600; color: var(--color-gray-400);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-[data-theme="dark"] .sidebar-client-brand { border-top-color: var(--color-gray-800); }
-.sidebar-client-brand img { height: 20px; max-width: 120px; object-fit: contain; flex-shrink: 0; }
-.sidebar-client-brand span { font-size: 12px; color: var(--color-gray-400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-client-brand img { height: 26px; max-width: 64px; object-fit: contain; }
 
 /* En escritorio el riel colapsado ocupa su lugar en el flujo, así que el
    contenido NO necesita margen extra (el padding del botón flotante vive en

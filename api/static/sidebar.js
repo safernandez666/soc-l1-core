@@ -584,30 +584,28 @@
   window.statusTag = statusTag;
   window.relativeTime = relativeTime;
 
-  // Marca del cliente (api/branding.py): acompaña al isotipo SOC L1 debajo
-  // del brand-block, en vez de reemplazarlo. Sin configurar, no se inventa
-  // ni un logo ni un nombre -- el sidebar queda igual que hoy.
+  // Marca del cliente (api/branding.py): al lado de "SOC L1", dentro de la
+  // misma fila del brand-block, en vez de reemplazarlo. Sin configurar, no
+  // se inventa ni un logo ni un nombre -- el sidebar queda igual que hoy.
   function loadClientBrand() {
     var brandBlock = document.querySelector(".brand-block");
-    if (!brandBlock || !brandBlock.parentNode) return;
+    if (!brandBlock) return;
     fetch("/auth/branding", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (b) {
         if (!b || (!b.org_name && !b.logo_url)) return;
-        var box = document.createElement("div");
+        var box = document.createElement("span");
         box.className = "sidebar-client-brand";
         if (b.logo_url) {
           var img = document.createElement("img");
           img.src = b.logo_url;
           img.alt = b.org_name || "Logo del cliente";
+          if (b.org_name) img.title = b.org_name;
           box.appendChild(img);
+        } else if (b.org_name) {
+          box.textContent = b.org_name;
         }
-        if (b.org_name) {
-          var span = document.createElement("span");
-          span.textContent = b.org_name;
-          box.appendChild(span);
-        }
-        brandBlock.parentNode.insertBefore(box, brandBlock.nextSibling);
+        brandBlock.appendChild(box);
       })
       .catch(function () {});
   }
