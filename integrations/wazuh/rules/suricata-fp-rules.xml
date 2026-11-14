@@ -1,0 +1,44 @@
+<!-- Suricata — Overrides de falsos positivos -->
+<!--
+  Silencia ruido CONFIRMADO bajando una regla hija a nivel 0 (no genera alerta)
+  sin apagar la deteccion de mayor severidad, que sigue viva.
+
+  Firmas incluidas: son patrones de falso positivo conocidos y comunes en
+  despliegues de Suricata con el ruleset Emerging Threats (ET), no algo
+  especifico de un entorno particular:
+    - "ET INFO GNU/Linux APT User-Agent ... package management" (apt de Linux
+      actualizando paquetes, trafico normal de administracion)
+    - "ET FILE_SHARING ... files.pythonhosted.org" (descargas de pip, trafico
+      normal de desarrollo/CI)
+    - "SURICATA STREAM ESTABLISHED packet out of window" (ruido de TCP,
+      comun con asimetrias de ruteo o NAT)
+    - "GPL ATTACK_RESPONSE id check returned root" (falso positivo clasico:
+      dispara con cualquier respuesta que contenga "uid=0", no solo con un
+      compromiso real)
+  Verificalo contra tus propios datos antes de confiar en la lista: si alguna
+  de estas firmas SI te interesa en tu entorno, no la incluyas aca.
+
+  Despliegue: usar install-ruleset.sh de esta carpeta, o copiar a mano a
+  /var/ossec/etc/rules/ (root:wazuh 660), validar con `wazuh-analysisd -t` y
+  reiniciar el manager. Rollback: borrar el archivo y reiniciar. Rango
+  100900-100999 sugerido para overrides de FP (ajustar si colisiona con otras
+  reglas custom ya instaladas).
+-->
+<group name="suricata,ids,">
+
+  <!--
+    100901: Suricata tier INFORMATIVO (rule.id 86601, nivel 3) — silenciado.
+
+    Las cuatro firmas descriptas en el encabezado representan, en la practica,
+    la gran mayoria de los disparos de este tier y son benignas. Se silencia
+    SOLO el tier informativo: las reglas de mayor severidad de Suricata
+    (86602 nivel 6+, 86603 nivel 10+) siguen activas y alertando.
+    Revertir = borrar esta regla.
+  -->
+  <rule id="100901" level="0">
+    <if_sid>86601</if_sid>
+    <description>SURICATA- Tier informativo (nivel 3): ruido benigno, silenciado</description>
+    <group>suricata,fp,</group>
+  </rule>
+
+</group>

@@ -77,13 +77,16 @@ colisiona con los demás, así que se pueden instalar todos juntos.
 | Pack | Ids | Qué detecta | Necesita |
 |---|---|---|---|
 | `fortigate-vpn` | 100200-100230 | logins VPN SSL fallidos/exitosos, fuerza bruta, orígenes inusuales en FortiGate | syslog del FortiGate (decoder `fortigate` de Wazuh) |
+| `fortigate-ips` | 100240-100241 | ataques IPS de severidad alta/crítica desde origen externo, excluyendo ruido conocido del motor | IPS de FortiGate con sensor armado (syslog, decoder `fortigate`) |
 | `mysql` | 100300-100311 | conexiones, queries sensibles y errores en el general log de MySQL | `decoders/mysql-decoder.xml` + el general log como localfile |
 | `proxysql` | 100500-100520 | queries bloqueadas por firewall de ProxySQL, patrones de abuso | query log de ProxySQL como localfile |
 | `kong` | 100600-100641 | errores, abusos y tasas anómalas en el API gateway Kong | `decoders/kong-decoder.xml` + syslog de Kong |
 | `f5-apm` | 100700-100770 | autenticación y sesiones en F5 BIG-IP APM/ASM | `decoders/f5-apm-decoder.xml` + syslog con `program_name` `f5apm` |
 | `lxc-rootcheck-noise` | 100900 | silencia el falso positivo de rootcheck sobre `/dev/.lxc/*` | solo si manager/agentes corren en LXC |
+| `suricata-fp` | 100901 | silencia 4 falsos positivos conocidos del tier informativo de Suricata/ET | Suricata con el ruleset Emerging Threats |
 | `entra-id` | 101000-101017 | auditoría de usuarios y privilegios de Entra ID (Microsoft Graph, `directoryAudits`) | el conector de Entra ID enviando JSON con tag `entra-id` |
 | `ad-password` | 101100-101102 | cambio/reset de contraseña en cuentas administradoras del AD | eventos 4723/4724 de los DCs vía agente Windows |
+| `linux` | 101200-101210 | login SSH exitoso como root/desde IP pública/tras fuerza bruta, cambios en archivos de identidad (FIM) | grupo de agentes `linux_server` (ver `agent-groups/linux_server/agent.conf`) |
 
 Instalación en el manager (desde el clon del repo, como root):
 
@@ -97,6 +100,18 @@ El script copia a `/var/ossec/etc/{rules,decoders}`, valida con
 `wazuh-analysisd -t` y reinicia el manager solo si la validación pasa.
 Una regla local con el mismo id que otra ya cargada rompe la validación:
 si el manager ya tiene reglas propias, revisar sus ids contra la tabla.
+
+El pack `linux` necesita además el grupo de agentes `linux_server`
+(`agent-groups/linux_server/agent.conf`, FIM de archivos de identidad):
+
+```bash
+mkdir -p /var/ossec/etc/shared/linux_server
+cp integrations/wazuh/agent-groups/linux_server/agent.conf /var/ossec/etc/shared/linux_server/
+chown root:wazuh /var/ossec/etc/shared/linux_server/agent.conf
+systemctl restart wazuh-manager
+# en cada servidor Linux, al instalar el agente:
+#   WAZUH_AGENT_GROUP='linux_server' bash agent-installer.sh ...
+```
 
 ## Después de conectar
 

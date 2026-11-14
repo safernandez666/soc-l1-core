@@ -5,16 +5,17 @@
   credenciales de service principals y consent OAuth.
 
   Fuente de eventos: wodle azure-logs del Wazuh Manager, request con
-  tag `entra-id` sobre query `auditLogs/directoryAudits` de Microsoft Graph
-  (ver project/deploy/wazuh/azure-logs-ossec.conf.snippet.xml). VERIFICADO contra
-  eventos reales (Wazuh 4.x): el tag del request llega como campo `data.azure_aad_tag`
-  (= "entra-id"), NO `azure_tag` (ese vale "azure-ad-graph", es el tag de modulo).
-  El resto de los datos viene bajo `data.*` PLANO (NO `data.azure.*`): el decoder
-  json expone data.activityDisplayName, data.result, data.category,
-  data.targetResources[].userPrincipalName, data.initiatedBy.user.userPrincipalName
-  (o data.initiatedBy.app.displayName cuando lo inicia un service principal), etc.
+  tag `entra-id` sobre query `auditLogs/directoryAudits` de Microsoft Graph.
+  Verificado contra eventos reales (Wazuh 4.x): el tag del request llega como
+  campo `data.azure_aad_tag` (= "entra-id"), NO `azure_tag` (ese vale
+  "azure-ad-graph", es el tag de modulo). El resto de los datos viene bajo
+  `data.*` PLANO (NO `data.azure.*`): el decoder json expone
+  data.activityDisplayName, data.result, data.category,
+  data.targetResources[].userPrincipalName,
+  data.initiatedBy.user.userPrincipalName (o data.initiatedBy.app.displayName
+  cuando lo inicia un service principal), etc.
 
-  PRECEDENCIA (verificado 2026-07-22 con eventos reales): la regla stock 87802
+  PRECEDENCIA (verificado con eventos reales): la regla stock 87802
   (ruleset/rules/0555-azure_rules.xml, `<decoded_as>json</decoded_as>` +
   azure_tag=azure-ad-graph) matchea TODOS estos eventos. Las reglas stock se
   cargan antes que las locales (etc/rules) y en Wazuh el primer match gana:
@@ -30,20 +31,19 @@
   apps nuevas / AccountEnabled / security info).
 
   Dependencia extra de 101006: la CDB list `etc/lists/entra-admins` (UPNs de
-  cuentas administradoras del tenant). La crea/declara
-  scripts/install-entra-admin-list.sh y la actualiza a diario desde Graph
-  scripts/sync-entra-admins.sh. Si la lista no existe o no esta declarada en
-  ossec.conf, wazuh-analysisd -t FALLA por la regla 101006.
+  cuentas administradoras del tenant; ver integrations/wazuh/lists/entra-admins
+  en este repo — el cliente la completa, no viene poblada). Si la lista no
+  existe o no esta declarada en ossec.conf, wazuh-analysisd -t FALLA por la
+  regla 101006.
 
-  Nivel minimo 7: el <integration> del webhook hacia el SOAR dispara desde
-  nivel 7, asi que toda regla accionable tiene nivel >= 7. La padre queda en
-  nivel 3 (visibilidad en Dashboard sin generar incidente SOAR).
+  Nivel minimo 7: si tu integracion con el SOAR dispara desde nivel 7 (como
+  la de SOC L1 Core), toda regla accionable queda en nivel >= 7. La padre
+  queda en nivel 3 (visibilidad en Dashboard sin generar incidente).
 
-  Instalacion:
-    1. sudo /opt/work/scripts/install-entra-admin-list.sh   (lista + ossec.conf + cron + estas reglas)
-    o manual: copiar a /var/ossec/etc/rules/entra_id_rules.xml en el Wazuh Manager.
-    2. Validar: /var/ossec/bin/wazuh-analysisd -t
-    3. Reiniciar: systemctl restart wazuh-manager
+  Instalacion (ver install-ruleset.sh / README.md de esta carpeta):
+    1. Completar integrations/wazuh/lists/entra-admins y declararla en
+       ossec.conf dentro de <ruleset><list>etc/lists/entra-admins</list></ruleset>.
+    2. Copiar este archivo a /var/ossec/etc/rules/ y validar/reiniciar.
 
   Rollback completo: eliminar este archivo de /var/ossec/etc/rules/ y
   reiniciar el manager.
@@ -74,9 +74,8 @@
   </rule>
 
   <!-- 101002: baja de usuario (soft y hard delete).
-       Nivel 8 (MEDIUM en el SOAR): el ABM de cuentas es mayormente
-       administrativo/informacional; el correo llega igual (>=7) pero sin
-       inflar la prioridad. La urgencia queda para roles/consent (10101x). -->
+       Nivel 8 (medio): el ABM de cuentas es mayormente administrativo/
+       informacional; la urgencia queda para roles/consent (10101x). -->
   <rule id="101002" level="8">
     <if_sid>101000</if_sid>
     <field name="activityDisplayName" type="pcre2">^(Delete user|Hard delete user)$</field>
@@ -88,10 +87,10 @@
   </rule>
 
   <!-- 101003: modificacion de usuario (atributos, licencias, estado).
-       Nivel 3 (solo visibilidad en dashboard, NO al SOAR): "Update user" es
-       altisimo volumen en Entra (registro/actualizacion de MFA self-service,
-       cambios de atributos rutinarios). Subirlo a nivel >=7 inundaria el SOAR.
-       Para accionar modificaciones administrativas puntuales, filtrar por
+       Nivel 3 (solo visibilidad en dashboard): "Update user" es altisimo
+       volumen en Entra (registro/actualizacion de MFA self-service, cambios
+       de atributos rutinarios). Subirlo a nivel >=7 inundaria el SOAR. Para
+       accionar modificaciones administrativas puntuales, filtrar por
        data.category / data.initiatedBy en una regla hija dedicada. -->
   <rule id="101003" level="3">
     <if_sid>101000</if_sid>
@@ -104,16 +103,15 @@
   </rule>
 
   <!-- 101007: silenciar bookkeeping del servicio MFA de Microsoft.
-       Verificado 2026-07-22 contra 7d de eventos reales: 27 de 40 eventos
-       101003 los inicia el backend "Azure MFA StrongAuthenticationService"
-       (SP aeb2a3e0-8bb1-4b79-9c93-aec37220aac9, first-party de Microsoft, no
-       spoofeable). Son actualizaciones de StrongAuthenticationPhoneAppDetail
-       tras CADA uso de TOTP (LastAuthenticatedTimestamp / OathTokenTimeDrift):
-       no cambian dispositivos ni metodos. Ruido puro en el dashboard.
-       Lo que SI importa de MFA (registro de dispositivo nuevo, cambio de
-       metodos por un admin/persona) llega con initiatedBy.user u otro
-       activityDisplayName ("User registered security info"), asi que NO queda
-       tapado por esta regla. -->
+       El backend "Azure MFA StrongAuthenticationService" (SP
+       aeb2a3e0-8bb1-4b79-9c93-aec37220aac9, first-party de Microsoft, no
+       spoofeable) genera eventos "Update user" tras CADA uso de TOTP
+       (LastAuthenticatedTimestamp / OathTokenTimeDrift): no cambian
+       dispositivos ni metodos, es ruido puro en el dashboard. Lo que SI
+       importa de MFA (registro de dispositivo nuevo, cambio de metodos por
+       un admin/persona) llega con initiatedBy.user u otro activityDisplayName
+       ("User registered security info"), asi que NO queda tapado por esta
+       regla. -->
   <rule id="101007" level="0">
     <if_sid>101003</if_sid>
     <field name="initiatedBy.app.displayName">^Azure MFA StrongAuthenticationService$</field>
@@ -125,11 +123,10 @@
        Va ANTES que 101004/101005: entre reglas hermanas gana la primera que
        matchea, y esta es la mas especifica. El target se cruza contra la CDB
        list etc/lists/entra-admins (UPNs miembros de roles de directorio de
-       Entra ID; la reconstruye a diario scripts/sync-entra-admins.sh desde
-       Microsoft Graph — requiere el permiso RoleManagement.Read.Directory con
-       admin consent en la app del SOC, ver correo 014).
-       Nivel 9 -> SOAR + correo: la password de una cuenta admin la toca muy
-       poca gente y siempre es revisable. Incluye "Reset password (by admin)":
+       Entra ID — requiere el permiso RoleManagement.Read.Directory con admin
+       consent en la app usada para leer Graph).
+       Nivel 9 -> SOAR: la password de una cuenta admin la toca muy poca
+       gente y siempre es revisable. Incluye "Reset password (by admin)":
        para targets admin SI queremos esa alerta (el solape con 101004 no
        aplica porque 101004 matchea otro activityDisplayName). -->
   <rule id="101006" level="9">
@@ -158,10 +155,10 @@
   </rule>
 
   <!--
-    101005: reset/cambio de password NO administrativo (nivel 7 -> SOAR +
-    correo, pedido del cliente 2026-07-22: los cambios de password tambien
-    deben informar). El volumen real medido en el tenant es bajo (~5/dia), asi
-    que no inunda. Cubre, verificado contra activityDisplayName reales:
+    101005: reset/cambio de password NO administrativo (nivel 7 -> SOAR).
+    Ajustar segun volumen real del tenant: si el cliente pide visibilidad de
+    todo cambio de password, este nivel sirve; si el volumen es alto, bajalo
+    a nivel 3 (solo dashboard). Cubre, verificado contra activityDisplayName reales:
       - "Reset password (self-service)": SSPR del propio usuario.
       - "Change user password": cambio de password del propio usuario.
       - "Update PasswordProfile": cambio/reset via servicio (SSPR/backend).
@@ -222,7 +219,7 @@
        es un cambio real de metodos MFA — persistencia clasica tras robo de
        credenciales (agregar telefono/dispositivo propio). Los eventos del
        servicio mueren antes en la 101007 y ademas no tienen initiatedBy.user,
-       asi que esta regla no los ve. Nivel 9 -> SOAR + correo. -->
+       asi que esta regla no los ve. Nivel 9 -> SOAR. -->
   <rule id="101013" level="9">
     <if_sid>101003</if_sid>
     <field name="initiatedBy.user.userPrincipalName" type="pcre2">.</field>

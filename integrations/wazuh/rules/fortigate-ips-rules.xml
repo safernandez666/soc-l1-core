@@ -1,0 +1,97 @@
+<!--
+  Reglas custom — FortiGate IPS
+  ===========================================
+  Motivo:
+  El ruleset nativo ya decodifica el IPS de FortiGate (0391-fortigate_rules.xml,
+  rule.id 81628 "Fortigate attack detected", subtype utm/ips), pero es UNA sola
+  regla generica para cualquier firma que dispare — no distingue una firma real
+  de una heuristica ruidosa, ni un atacante externo de trafico interno normal.
+  Sin estas reglas, cualquier automatizacion (auto-block, notificacion) tendria
+  que decidir eso en el pipeline en vez de en Wazuh.
+
+  Antes de activar: revisar si el IPS esta realmente armado (sensor asignado a
+  las politicas relevantes, base de firmas al dia) — un sensor vacio no genera
+  eventos aunque el modulo este licenciado.
+
+  CATALOGO DE RUIDO CONOCIDO a excluir explicitamente (firmas que disparan con
+  trafico legitimo en entornos FortiGate reales, independientemente del cliente):
+
+    - SSL.Anonymous.Ciphers.Negotiation — heuristica de cifrado, dispara
+      con clientes TLS legitimos (Microsoft 365 entre otros). Solo salida.
+    - TCP.Split.Handshake — heuristica de handshake, falsos positivos
+      conocidos con ciertos proxies/balanceadores. Solo salida.
+    - MS.Windows.TCP.Timestamp.Remote.Code.Execution — firma vieja/ruidosa,
+      Fortinet la clasifica "low" pese al nombre. Solo salida.
+    - test_attack / test_botnet, siempre desde 168.10.199.186, con
+      direction=N/A: es el autotest interno del motor IPS de FortiGate contra
+      su propio motor de firmas, no trafico real. 168.10.199.186 es la IP de
+      autotest de Fortinet, no cambia entre clientes.
+
+  Con pocas muestras de ataque externo real al calibrar por primera vez, el
+  umbral de 100241 (3 golpes en 10 min) es un punto de partida razonable — el
+  mismo criterio que suele funcionar bien para fuerza bruta VPN (ver
+  fortigate-vpn-rules.xml, regla 100210). Revisar y recalibrar en cuanto haya
+  un mes de datos reales con el sensor bien armado.
+
+  IDs 100240-100241 (rango custom — ajustar si colisiona con otras reglas
+  custom ya instaladas en el manager).
+-->
+<group name="fortigate,ips,syslog,">
+
+  <!-- ================================================================
+       100240 — Ataque IPS de alta severidad desde origen externo.
+       Filtra el ruido de fondo documentado arriba en dos pasos:
+         1) severity alto/critico (Fortinet ya clasifico la firma).
+         2) srcip fuera de los rangos privados Y la IP de autotest conocida —
+            todo el ruido observado hasta ahora es trafico saliente desde
+            equipos internos o el autotest de Fortinet, nunca un atacante.
+       Sin same_field/frequency: un solo evento de severidad alta desde
+       afuera ya es una firma que Fortinet considera seria.
+       ================================================================ -->
+  <rule id="100240" level="12">
+    <if_sid>81628</if_sid>
+    <!-- OS_Regex (el motor por defecto de <field>) NO admite alternancia
+         dentro de parentesis ni clases de caracteres [a-z] — alternancia
+         plana, sin agrupar. (Primer intento: (high|critical) -> ERROR 5107
+         "Syntax error on tag 'severity'".) -->
+    <field name="severity">^high$|^critical$</field>
+    <!-- srcip es un campo ESTATICO de Wazuh (como dstip/srcport/user), no uno
+         custom via decoder: <field name="srcip"> tira "Field 'srcip' is
+         static" (segundo intento). Va con el tag dedicado <srcip>, que
+         acepta IP/CIDR directo — nada de regex. Declarado varias veces se
+         concatena en un solo conjunto (docs: "the resulting value is their
+         concatenation"), y negate="yes" niega ese conjunto combinado. -->
+    <srcip negate="yes">10.0.0.0/8</srcip>
+    <srcip negate="yes">192.168.0.0/16</srcip>
+    <srcip negate="yes">172.16.0.0/12</srcip>
+    <srcip negate="yes">168.10.199.186</srcip>
+    <description>FortiGate IPS: firma $(attack) ($(severity)) desde $(srcip) ($(srccountry)) contra $(dstip)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>attack,ips_high_confidence,pci_dss_11.4,nist_800_53_SI.4,</group>
+  </rule>
+
+  <!-- ================================================================
+       100241 — La misma IP externa insiste: patron de escaneo/explotacion
+       sostenido, no un falso positivo aislado.
+       frequency=2 => dispara en el 3er golpe en 600s desde la misma IP —
+       mismo umbral que 100210 (reincidencia VPN), punto de partida razonable
+       hasta tener datos propios de IPS para calibrar un numero distinto.
+       Candidata a auto-block una vez que haya casos reales para validar.
+       srcip es un campo reservado de Wazuh (no uno custom como remip en las
+       reglas VPN), asi que usa el tag dedicado <same_srcip/> en vez de
+       <same_field> — que existe justamente para los campos SIN tag propio.
+       ================================================================ -->
+  <rule id="100241" level="14" frequency="2" timeframe="600" ignore="21600">
+    <if_matched_sid>100240</if_matched_sid>
+    <same_srcip />
+    <description>FortiGate IPS: $(srcip) ($(srccountry)) sostiene el ataque — posible escaneo/explotacion en curso</description>
+    <mitre>
+      <id>T1190</id>
+      <id>T1595</id>
+    </mitre>
+    <group>attack,ips_sustained,pci_dss_11.4,nist_800_53_SI.4,</group>
+  </rule>
+
+</group>

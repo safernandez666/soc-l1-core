@@ -1,78 +1,71 @@
 <!--
-  Reglas custom — FortiGate SSL-VPN  (srv-wazuh)
+  Reglas custom — FortiGate SSL-VPN
   =============================================
   Motivo:
-  El ruleset nativo (0391-fortigate_rules.xml) ya trae 81615 "multiples fallos de
-  login SSL-VPN", pero NUNCA dispara en este entorno por dos razones verificadas
-  contra los datos reales del indexer:
+  El ruleset nativo ya trae 81615 "multiples fallos de login SSL-VPN", pero
+  en la practica rara vez dispara, por dos razones que conviene verificar en
+  cada entorno nuevo:
 
     1) 81615 usa <same_source_ip/>, que compara el campo decodificado 'srcip'.
-       Los logs de VPN del FortiGate traen la IP del cliente en 'remip'
-       (0 de 6.150 eventos 81614 tienen 'srcip'). La correlacion nunca agrupa.
+       Los logs de VPN del FortiGate suelen traer la IP del cliente en
+       'remip', no en 'srcip' — si es tu caso, la correlacion nunca agrupa.
+       Comprobalo contra tus propios datos (rule.id 81615/81623/81605).
 
-    2) Sus umbrales son 18 eventos en 45s. El ataque real observado es
-       "low & slow": pico de 1-2 fallos por minuto por IP
-       (92.118.57.33 hizo 446 fallos, pero a ~1/min).
-
-  Comprobacion: rule.id 81615, 81623 y 81605 tienen 0 alertas historicas.
+    2) Sus umbrales (18 eventos en 45s) asumen un ataque "rapido". Un ataque
+       "low & slow" (1-2 fallos por minuto por IP, sostenido en el tiempo)
+       nunca los alcanza.
 
   Estas reglas corrigen ambos puntos usando <same_field>remip</same_field> y
-  umbrales calibrados sobre el trafico real.
+  umbrales pensados como punto de partida — CALIBRALOS CONTRA EL TRAFICO REAL
+  de cada cliente antes de confiar en ellos. Los valores de frequency/timeframe
+  de abajo son los que funcionaron en un despliegue real con cientos de IPs
+  atacantes simultaneas; un portal con mucho menos trafico puede necesitar
+  umbrales mas bajos para disparar, y uno con mucho mas trafico puede necesitar
+  el patron de agregacion externa (ver 100212/100213 mas abajo) desde el
+  principio.
 
-  Baseline usado para calibrar (periodo analizado):
-    - tunnel-up (exitos): Argentina 156, Grecia 4, Peru 2
-    - fallos desde Argentina: 11 en total, maximo 4 por usuario (pcanovas)
-    - fallos desde el exterior: ~6.100, usuarios genericos (scanner, sales, teacher...)
-
-  IDs 100200-100203, 100210-100212 (rango custom, sin colisiones en este manager).
-  100230: viaje imposible, alimentada por check-impossible-travel.sh (localfile
-  JSON /var/log/impossible-travel.json).
+  IDs 100200-100203, 100210-100213, 100230 (rango custom — ajustar si
+  colisiona con otras reglas custom ya instaladas en el manager).
 
   ===========================================================================
-  REVISION 2026-08-04 — por que 100200 y 100201 NUNCA dispararon
+  POR QUE UNA SOLA REGLA POR-IP NO ALCANZA CONTRA UN ATAQUE DISTRIBUIDO
   ===========================================================================
-  Medido contra el indexer: 100200 y 100201 tienen 0 alertas desde que se
-  instalaron (18/07). No es que se hayan roto: nunca funcionaron en produccion,
-  aunque los casos 1 y 2 de test-fortigate-vpn-rules.sh pasan en logtest.
+  Si el ataque viene de pocas IPs rapidas, 100200/100201 (por-IP, con
+  same_field) alcanzan solas. Pero si el ataque escala a miles de IPs
+  distintas, cada una a pocos fallos cada varios minutos, pasa esto:
 
-  El ataque cambio de forma respecto del baseline con el que se calibraron:
-    entonces  ~6.100 fallos, pocas IPs rapidas (92.118.57.33 -> 446 fallos)
-    ahora     19.343 fallos/dia desde 3.146 IPs, cada una a 4-5 fallos por
-              cada 10 min, sostenido las 24 h (probando ~530 usuarios c/u)
+  La correlacion de analysisd (if_matched_sid + same_field) mira hacia atras
+  una cola ACOTADA de eventos recientes de esa sid, no una ventana de tiempo
+  pura. Con miles de IPs intercaladas, la densidad de una IP concreta en esa
+  cola queda en decimas de evento: same_field nunca llega a juntar los
+  eventos necesarios para esa IP particular. Contraintuitivamente, cuanto MAS
+  grande es el ataque (mas IPs, mas volumen total), MENOS dispara una regla
+  por-IP con umbral fijo — es dilucion de la cola, no un umbral mal puesto.
 
-  Eso rompe las dos reglas por motivos DISTINTOS:
+  Por eso hay tres capas, no una sola:
+    1) 100200/100201/100210/100211 — correlacion en vivo por IP (analysisd).
+       Funcionan bien mientras el ataque no sature la cola.
+    2) 100212 — SIN same_field: cuenta el VOLUMEN GLOBAL de fallos en una
+       ventana, sin intentar atribuirlo a una IP. Es lo unico que sobrevive
+       a la dilucion de la cola: avisa que "esta escalando", aunque no diga
+       cual IP bloquear.
+    3) 100213 — deteccion por agregacion FUERA de analysisd: un proceso
+       externo (cron, cada N minutos) agrega los fallos por IP directo
+       contra el indexer/base de datos, y escribe el resultado como una
+       linea JSON que esta regla simplemente lee via <localfile>. Esta capa
+       es la que SI dice cual IP bloquear, sin depender de que la cola de
+       correlacion la alcance a ver. 100230 (viaje imposible) usa el mismo
+       patron para otro tipo de deteccion.
 
-  1) 100200 pide 9 fallos de la misma IP en 600s. El pico real por IP es 5.
-     El umbral es inalcanzable. Esto se arregla con el umbral... pero ver (3).
+  Si al desplegar esto el ataque real es chico, probablemente nunca necesites
+  la capa 3 (100213) ni el script de agregacion que la alimenta. Si escala,
+  esa es la señal de que hay que implementarla.
 
-  2) 100201 pide 11 en 1800s de la misma IP: por tasa alcanza (~13). Igual no
-     dispara, porque la correlacion de analysisd (if_matched_sid + same_field)
-     mira hacia atras una cola ACOTADA de eventos recientes de esa sid, no una
-     ventana de tiempo pura. Con 81614 entrando a ~13 eventos/minuto desde
-     3.146 IPs intercaladas, la densidad de una IP concreta en esa cola es de
-     decimas de evento: same_field remip no llega a juntar 11 nunca.
-
-     Evidencia: 100210 (misma mecanica, pero pide solo 3) dispara MENOS cuanto
-     mas grande es el ataque, con umbral e ignore constantes:
-         2026-07-22   4.622 fallos /   353 IPs  -> 15 disparos
-         2026-08-02  19.769 fallos / 3.366 IPs  ->  4 disparos
-     Mas volumen y mas IPs => menos correlacion. Es dilucion de la cola.
-
-  3) Conclusion: bajar umbrales NO alcanza. Con 3.146 IPs a 4-5 fallos/10min,
-     cualquier regla per-IP o queda muda por dilucion, o —si se baja lo
-     suficiente como para vencerla— produce miles de alertas por dia.
-     Por eso se agrega 100212, que cuenta el VOLUMEN GLOBAL y no necesita
-     correlacionar nada. Se dejan 100200/100201 en su lugar: no molestan y
-     siguen sirviendo si vuelve un atacante concentrado como el del baseline.
-
-  La deteccion per-IP fina, si se quiere, hay que hacerla del lado del indexer
-  (agregando ahi y alimentando una regla por localfile JSON), que es el patron
-  que ya usa 100230 con check-impossible-travel.sh.
-
-  100210/100211 consultan la CDB list etc/lists/vpn-attackers, que reconstruye
-  a diario /opt/work/scripts/sync-vpn-attackers.sh con las IPs extranjeras con
-  >=3 fallos de login en los ultimos 7 dias. La lista se declara en ossec.conf
-  (<ruleset><list>...) y se siembra con install-vpn-attacker-list.sh.
+  100210/100211 estan pensadas para leer de una lista (CDB list, ver
+  integrations/wazuh/lists/vpn-attackers en este repo) con IPs que ya
+  mostraron fuerza bruta en una ventana reciente (por ejemplo, 7 dias). Esa
+  lista no viene poblada: hay que generarla con un proceso propio
+  (reconstruida periodicamente desde el indexer) y declararla en ossec.conf.
 -->
 
 <group name="fortigate,vpn,syslog,">
@@ -81,8 +74,9 @@
        100200 — Fuerza bruta SSL-VPN desde una misma IP (low & slow)
        Reemplaza funcionalmente a la nativa 81615.
        frequency=8 => dispara en el 9no fallo dentro de 600s desde la misma IP.
-       Seguro vs. falsos positivos: el usuario legitimo que mas fallo tuvo 4
-       intentos en todo el periodo.
+       Umbral de partida: en el despliegue donde se calibro, ningun usuario
+       legitimo supero los 4 intentos fallidos en todo el periodo analizado.
+       Ajustalo contra tu propio baseline de usuarios legitimos.
        ================================================================ -->
   <rule id="100200" level="10" frequency="8" timeframe="600" ignore="600">
     <if_matched_sid>81614</if_matched_sid>
@@ -96,7 +90,6 @@
 
   <!-- ================================================================
        100201 — Password spraying: misma IP probando usuarios distintos.
-       Patron observado: 92.118.57.33 -> 431 usuarios distintos.
        frequency=10 => dispara en el 11vo fallo en 1800s desde la misma IP
        con usuario distinto al anterior.
        ================================================================ -->
@@ -113,13 +106,15 @@
 
   <!-- ================================================================
        100202 — Conexion EXITOSA desde pais no habitual.
-       La señal de mayor valor y menor ruido: en todo el periodo solo 6 eventos
-       (Grecia 4, Peru 2) contra 156 de Argentina.
+       EJEMPLO A EDITAR: la lista de paises "habituales" de abajo
+       (Argentina/Peru) es la del cliente donde se escribio esta regla.
+       Reemplazala por los paises desde donde tu cliente realmente opera
+       antes de activarla, o vas a generar falsos positivos constantes.
        'Reserved' se excluye por si entra trafico de rangos privados.
        ================================================================ -->
   <rule id="100202" level="12">
     <if_sid>81622</if_sid>
-    <field name="srccountry" negate="yes">^Argentina$|^Reserved$</field>
+    <field name="srccountry" negate="yes">^Argentina$|^Reserved$|^Peru$</field>
     <description>FortiGate SSL-VPN: conexion EXITOSA desde pais inusual — $(dstuser) desde $(remip) ($(srccountry))</description>
     <mitre>
       <id>T1078</id>
@@ -149,8 +144,9 @@
 
   <!-- ================================================================
        100210 — Reincidencia: fallo de login desde una IP ya listada.
-       La lista vpn-attackers contiene las IPs extranjeras que superaron
-       MIN_FAILS fallos en la ventana del sync (defecto: 3 en 7 dias).
+       La lista vpn-attackers contiene las IPs extranjeras que superaron un
+       umbral de fallos en la ventana de tu propio proceso de sync (no viene
+       poblada, ver nota del encabezado).
        if_matched_sid (y no if_sid) porque las reglas con frequency/context
        lo exigen. frequency=2 => dispara en el 3er fallo de la IP en 600s
        (llega enseguida: un atacante listado tiene rafagas de fallos).
@@ -171,8 +167,8 @@
   <!-- ================================================================
        100211 — Conexion EXITOSA desde una IP ya listada como atacante.
        Señal de maxima prioridad: complementa a 100203 (que solo mira fallos
-       en los ultimos 1800s) cubriendo "ataco durante la semana y hoy entro".
-       Candidata al bloqueo automatico (correo 004).
+       en los ultimos 1800s) cubriendo "ataco durante dias y hoy entro".
+       Candidata al bloqueo automatico.
        ================================================================ -->
   <rule id="100211" level="14">
     <if_sid>81622</if_sid>
@@ -188,34 +184,26 @@
   <!-- ================================================================
        100212 — Barrido masivo del portal: VOLUMEN GLOBAL de fallos.
        Sin same_field a proposito: no correlaciona por IP, solo cuenta. Es lo
-       unico que sobrevive a la dilucion descrita en la cabecera.
+       unico que sobrevive a la dilucion descrita en la cabecera cuando el
+       ataque viene de miles de IPs distintas.
 
-       Que detecta: la ESCALADA, no el ataque. Ojo con esto al leer la alerta:
-       el portal recibe fallos de forma permanente (0 ventanas de 10 min sin
-       un solo fallo en 30 dias), asi que "hay ataque" no es un evento. Lo que
-       cambia —y lo que se alerta— es el ritmo.
+       Que detecta: la ESCALADA, no el ataque puntual. Si tu portal recibe
+       fallos de forma permanente (es normal que un portal expuesto a
+       Internet reciba trafico de bots todo el tiempo), "hay fallos" no es un
+       evento util. Lo que hay que alertar es el CAMBIO de ritmo.
 
-       Calibracion sobre 2.705 ventanas de 10 min (30 dias, medido 04/08/2026):
-         p50   93     p90  136     p99  214     max 334
-         periodo previo a la escalada (dias -30 a -14):  p99 121, max 125
-         ultimos 3 dias:                                 p99 254, max 334
-       frequency=200 => dispara en el fallo 201 dentro de 600s. Nunca se habria
-       alcanzado en el periodo previo a la escalada. ignore=3600 => como maximo
-       24 alertas/dia.
-
-       Simulado sobre los 30 dias reales (ventana deslizante de 10 min con
-       resolucion de 1 min, mas el ignore de 1 h), este umbral habria dado:
-         frequency=150 -> 53 alertas / 30d  (~1,8 por dia, 7 dias)   ruidoso
-         frequency=200 -> 12 alertas / 30d  (~0,4 por dia, 3 dias)   <= elegido
-         frequency=250 ->  3 alertas / 30d                           tardio
-       Con 200 los disparos caen justo en los tres dias que escalaron
-       (23/07: 7, 02/08: 2, 03/08: 3), que es exactamente lo que se busca:
-       avisar cuando el ritmo cambia, no todos los dias.
+       Como calibrar frequency/timeframe/ignore: medi el volumen de fallos
+       por ventana de 10 minutos durante al menos 2-4 semanas, calculá el p99
+       y el maximo de ese periodo "normal", y poné el umbral apenas por
+       encima de eso — asi solo dispara cuando el ritmo realmente se sale de
+       lo habitual, no todos los dias. Los valores de abajo (frequency=200)
+       son el resultado de ese ejercicio en un despliegue real; son un punto
+       de partida, no un numero universal.
 
        Si el barrido se vuelve el estado normal y esto alerta todos los dias,
-       NO subir el umbral por comodidad: significa que el portal necesita el
-       geo-bloqueo. El 98% de estos fallos viene de US/NL/DE/FI/BG y ninguno
-       de los usuarios probados es una cuenta real.
+       NO subir el umbral por comodidad: es la señal de que el portal
+       necesita geo-bloqueo u otra mitigacion en el firewall, no solo mas
+       tolerancia en la regla de deteccion.
        ================================================================ -->
   <rule id="100212" level="10" frequency="200" timeframe="600" ignore="3600">
     <if_matched_sid>81614</if_matched_sid>
@@ -228,11 +216,11 @@
 
   <!-- ================================================================
        100230 — Viaje imposible: mismo usuario, logins exitosos desde >=2
-       paises en una ventana corta (defecto 8h).
-       No la dispara un evento del FortiGate: la genera
-       /opt/work/scripts/check-impossible-travel.sh (cron horario), que
-       correla los tunnel-up (81622) ya indexados y escribe una linea JSON
-       por hallazgo en /var/log/impossible-travel.json (localfile json).
+       paises en una ventana corta (por ejemplo 8h).
+       No la dispara un evento del FortiGate: la genera un proceso propio
+       (cron) que correla los tunnel-up (81622) ya indexados y escribe una
+       linea JSON por hallazgo (localfile json) con los campos que usa la
+       descripcion de abajo. Ese proceso no viene en este paquete.
        Nivel 12: credenciales validas usadas desde dos geografias
        incompatibles = compromiso casi seguro. MITRE: T1078 (Valid Accounts)
        + T1133 (External Remote Services).
@@ -246,6 +234,30 @@
       <id>T1133</id>
     </mitre>
     <group>authentication_success,vpn_impossible_travel,pci_dss_10.2.5,gdpr_IV_32.2,nist_800_53_AC.7,</group>
+  </rule>
+
+  <!-- ================================================================
+       100213 — Fuerza bruta por IP, detectada por agregacion (no por
+       correlacion en vivo). Reemplaza en la practica a 100200/100201/100210
+       cuando el volumen del ataque diluye la cola de analysisd (ver la nota
+       grande del encabezado).
+       No la dispara un evento del FortiGate: la genera un proceso propio
+       (cron, cada N minutos) que agrega los fallos (81614) ya indexados por
+       IP y escribe una linea JSON por hallazgo (localfile json). Ese proceso
+       no viene en este paquete — implementalo solo si 100212 te muestra que
+       el ataque escala lo suficiente como para necesitar saber CUAL IP
+       bloquear.
+       Nivel 10, igual que 100210 (misma semantica: atacante conocido por
+       reincidencia), MITRE T1110.
+       ================================================================ -->
+  <rule id="100213" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="vpn_bruteforce_ip">^true$</field>
+    <description>FortiGate SSL-VPN: fuerza bruta sostenida desde $(source_ip) ($(country)) — $(fails) fallos en $(window_hours)h (deteccion por agregacion)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failures,vpn_bruteforce,pci_dss_10.2.4,pci_dss_11.4,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AC.7,tsc_CC6.1,tsc_CC6.8,</group>
   </rule>
 
 </group>

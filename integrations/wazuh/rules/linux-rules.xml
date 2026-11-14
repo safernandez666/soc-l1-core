@@ -1,0 +1,130 @@
+<!-- Servidores Linux (grupo de agentes linux_server) — alarmas de acceso y persistencia -->
+<!--
+  Proposito: cubrir en Linux lo que ya se suele mirar en Windows/AD, con poco
+  ruido. El ruleset STOCK de Wazuh ya decodifica sshd, sudo, su y useradd, asi
+  que estas reglas NO reemplazan nada: se cuelgan de las stock y agregan solo
+  tres senales que el stock deja en nivel bajo y que en un servidor de
+  produccion merecen mirada humana.
+
+  Que ya cubre el stock (NO se duplica aca):
+    5712 / 5763  fuerza bruta SSH (usuario inexistente / password), nivel 10
+    5404 / 5405  tres fallos de sudo / usuario no autorizado en sudo, nivel 10
+    5902 / 5904  usuario creado / eliminado, nivel 8
+    5901 / 5903  grupo creado / eliminado, nivel 8
+
+  Que agregan estas reglas (en el orden en que se evaluan):
+    101202  login SSH exitoso tras >=4 fallos de la misma IP   nivel 12
+    101200  login SSH exitoso como root                        nivel 10
+    101201  login SSH exitoso desde una IP publica             nivel 10
+    101210  cambio en archivos de identidad/persistencia       nivel 10
+            (/etc/passwd, shadow, sudoers, sshd_config, cron, authorized_keys)
+
+  101210 depende del FIM del grupo linux_server (ver
+  integrations/wazuh/agent-groups/linux_server/agent.conf en este repo) y no
+  se puede probar con logtest: los eventos de FIM entran por la cola del
+  agente, no como texto. Se valida cambiando un archivo real en un piloto.
+
+  Notas tecnicas (utiles si vas a tocar estas reglas):
+    - srcip es un campo ESTATICO: va con el tag <srcip>, no con <field>.
+      PERO varios <srcip negate="yes"> NO sirven para "todo menos RFC1918":
+      en la practica ninguna IP publica pasaba ese filtro con OS_Regex. La
+      101201 usa un regex PCRE2 con lookahead negativo sobre el log en su lugar.
+    - Las reglas de frecuencia usan if_matched_sid; if_matched_group no
+      funciono de forma confiable en la 101202, por eso cuenta los fallos
+      stock 5760 ("Failed password").
+    - <field> usa OS_Regex por defecto: sin parentesis con alternancia. Donde
+      hace falta se pide type="pcre2".
+    - Entre reglas hermanas gana la PRIMERA que matchea, asi que el orden en
+      el archivo es el de gravedad: 101202 (exito tras fallos, nivel 12) va
+      antes que 101200 (root) y 101201 (IP publica). Si fuera al reves, la
+      fuerza bruta acertada desde Internet saldria como 101201 y la 101202
+      solo dispararia para IPs internas.
+
+  Rango de IDs sugerido: 101200-101229 (dejando 1010xx para entra-id-rules.xml,
+  1011xx para ad-password-rules.xml y 1002xx para fortigate-vpn-rules.xml si
+  usas esos packs tambien).
+
+  Instalacion: usar install-ruleset.sh de esta carpeta, o copiar a mano a
+  /var/ossec/etc/rules/linux-rules.xml, validar con wazuh-analysisd -t y
+  reiniciar el manager.
+  Rollback: eliminar este archivo de /var/ossec/etc/rules/ y reiniciar.
+-->
+<group name="linux,">
+
+  <!-- ================================================================
+       101202 — Login exitoso despues de fallos de la misma IP.
+       Mismo patron que 100203 en la VPN (ver fortigate-vpn-rules.xml):
+       la fuerza bruta que ACIERTA. Las stock 5712/5763 avisan del intento;
+       esta avisa de que entraron.
+       frequency=3 => dispara cuando llega el login exitoso con 3 fallos
+       previos (4 eventos en total) en 10 minutos desde la misma IP.
+       ================================================================ -->
+  <rule id="101202" level="12" frequency="3" timeframe="600">
+    <if_sid>5715</if_sid>
+    <if_matched_sid>5760</if_matched_sid>
+    <same_srcip />
+    <description>Linux: login SSH exitoso de $(dstuser) desde $(srcip) tras fallos previos — posible fuerza bruta acertada</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>linux,sshd,brute_force_success,authentication_success,</group>
+  </rule>
+
+  <!-- ================================================================
+       101200 — Login SSH exitoso como root.
+       La mayoria de los servidores deberia tener PermitRootLogin=no; si
+       alguien entra como root por SSH es un acceso fuera de politica o un
+       atacante con la credencial. Un solo evento alcanza.
+       ================================================================ -->
+  <rule id="101200" level="10">
+    <if_sid>5715</if_sid>
+    <user>^root$</user>
+    <description>Linux: login SSH exitoso como root en $(srcip)</description>
+    <mitre>
+      <id>T1078.003</id>
+      <id>T1021.004</id>
+    </mitre>
+    <group>linux,sshd,root_login,authentication_success,</group>
+  </rule>
+
+  <!-- ================================================================
+       101201 — Login SSH exitoso desde una IP publica.
+       Si tus servidores solo deberian administrarse desde red interna o VPN,
+       un acceso desde Internet es anomalo aunque la credencial sea valida.
+       Excluye RFC1918, loopback e IPv6 local. Si en tu entorno es normal
+       administrar servidores desde IPs publicas fijas, agregalas a la
+       exclusion o sube el nivel de ruido esperado.
+       ================================================================ -->
+  <rule id="101201" level="10">
+    <if_sid>5715</if_sid>
+    <regex type="pcre2">\sfrom (?!(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|127\.|::1\s|fe80:|f[cd][0-9a-f]{2}:))\S+ port </regex>
+    <description>Linux: login SSH exitoso de $(dstuser) desde IP publica $(srcip)</description>
+    <mitre>
+      <id>T1078</id>
+      <id>T1021.004</id>
+    </mitre>
+    <group>linux,sshd,external_login,authentication_success,</group>
+  </rule>
+
+  <!-- ================================================================
+       101210 — Cambio en archivos de identidad o persistencia (FIM).
+       Cubre agregar usuarios/claves, tocar sudoers o sshd_config y dejar
+       tareas cron: las tres formas clasicas de quedarse en un servidor.
+       Dispara en alta (554), modificacion (550) y baja (553).
+       Los binarios de /usr/bin y /usr/sbin NO estan aca: cambian con cada
+       apt/yum upgrade y generarian ruido; siguen en el FIM con el nivel
+       stock, sin llegar al SOAR.
+       ================================================================ -->
+  <rule id="101210" level="10">
+    <if_sid>550, 553, 554</if_sid>
+    <field name="file" type="pcre2">^/etc/(passwd|shadow|group|gshadow|sudoers|ssh/sshd_config|ld\.so\.preload|crontab)$|^/etc/(sudoers\.d|cron\.d|cron\.daily|cron\.hourly|cron\.weekly|cron\.monthly)/|^/var/spool/cron/|/\.ssh/authorized_keys2?$</field>
+    <description>Linux: cambio en archivo critico $(file) (identidad / persistencia)</description>
+    <mitre>
+      <id>T1098</id>
+      <id>T1053.003</id>
+      <id>T1556</id>
+    </mitre>
+    <group>linux,syscheck,persistence,pci_dss_11.5,nist_800_53_SI.7,</group>
+  </rule>
+
+</group>
