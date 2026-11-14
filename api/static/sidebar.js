@@ -237,7 +237,13 @@
       collapseBtn.className = "nav-collapse-btn";
       collapseBtn.title = "Colapsar menú";
       collapseBtn.setAttribute("aria-label", "Colapsar menú");
-      collapseBtn.innerHTML = COLLAPSE_ICON;
+      // Mismo patrón ícono+etiqueta que los enlaces del menú (.nav-ico/.nav-label),
+      // así reusa la regla que ya oculta .nav-label en el riel colapsado, sin
+      // reglas nuevas. Apendido DESPUÉS de .sidebar-spacer: en el flujo flex-col
+      // del sidebar, eso ya lo deja al pie en vez de necesitar position:absolute.
+      collapseBtn.innerHTML =
+        '<span class="nav-ico">' + COLLAPSE_ICON + "</span>" +
+        '<span class="nav-label">Colapsar menú</span>';
       collapseBtn.addEventListener("click", toggleNav);
       sidebar.appendChild(collapseBtn);
     }

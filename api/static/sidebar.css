@@ -35,33 +35,39 @@
    en vez de fijo a la ventana, y .sidebar-foot (el pie, ej. "Actualizar"
    en dashboard.html) terminaba a miles de px de alto, invisible. */
 
-/* Botón para colapsar — dentro del sidebar, esquina superior derecha. */
+/* Botón para colapsar — al pie del sidebar (después de .sidebar-spacer en el
+   DOM, así el flex-col del sidebar ya lo deja abajo del todo sin position
+   absolute, que antes competía por el mismo rincón que el isotipo en el
+   riel colapsado). Fila completa con ícono + etiqueta, separada del menú
+   por un borde superior, igual criterio visual que un pie de panel. */
 .nav-collapse-btn {
-  position: absolute;
-  top: 16px;
-  right: 12px;
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--color-gray-200);
-  border-radius: 8px;
+  gap: 11px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 9px;
+  border: 0;
+  border-top: 1px solid var(--color-gray-200);
+  border-radius: 0;
   background: transparent;
   color: var(--color-gray-400);
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  transition: color .15s ease, border-color .15s ease;
+  transition: color .15s ease, background-color .15s ease;
 }
+.nav-collapse-btn .nav-ico { flex: 0 0 20px; display: inline-flex; align-items: center; justify-content: center; }
 .nav-collapse-btn:hover {
-  color: var(--color-brand-500);
-  border-color: var(--color-brand-500);
+  color: var(--color-soc-text);
+  background: var(--color-gray-50);
 }
-.nav-collapse-btn svg { width: 16px; height: 16px; }
+.nav-collapse-btn svg { width: 18px; height: 18px; }
 [data-theme="dark"] .nav-collapse-btn {
-  border-color: var(--color-gray-800);
+  border-top-color: var(--color-gray-800);
   color: var(--color-gray-500);
 }
+[data-theme="dark"] .nav-collapse-btn:hover { color: var(--color-soc-text); background: #ffffff0a; }
 
 /* Botón flotante para volver a mostrar — oculto salvo cuando está colapsado. */
 /* Botón flotante "mostrar" — sólo en pantallas angostas (ver @media abajo). */
@@ -114,13 +120,7 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
   html.nav-collapsed .brand-block { justify-content: center; padding-right: 0; gap: 0; }
   html.nav-collapsed .nav-reopen { display: none; }
   html.nav-collapsed .sidebar-client-brand { display: none; }
-  /* El riel colapsado (74px) no tiene lugar para el isotipo centrado Y el
-     botón de colapso en la misma esquina -- se superponían. Mover el botón
-     al borde del riel (mitad adentro, mitad afuera, como un handle de
-     paneles) lo saca del paso del logo sin importar qué tan angosto quede
-     el riel. El .sidebar ya es overflow:visible acá arriba, así que la
-     mitad que sobresale no se recorta. */
-  html.nav-collapsed .nav-collapse-btn { top: 20px; right: -14px; }
+  html.nav-collapsed .nav-collapse-btn { justify-content: center; gap: 0; padding-left: 8px; padding-right: 8px; }
 }
 
 /* Marca del cliente (api/branding.py), inyectada por sidebar.js dentro del
