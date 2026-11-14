@@ -114,6 +114,13 @@ html.nav-collapsed .nav-reopen svg { width: 20px; height: 20px; }
   html.nav-collapsed .brand-block { justify-content: center; padding-right: 0; gap: 0; }
   html.nav-collapsed .nav-reopen { display: none; }
   html.nav-collapsed .sidebar-client-brand { display: none; }
+  /* El riel colapsado (74px) no tiene lugar para el isotipo centrado Y el
+     botón de colapso en la misma esquina -- se superponían. Mover el botón
+     al borde del riel (mitad adentro, mitad afuera, como un handle de
+     paneles) lo saca del paso del logo sin importar qué tan angosto quede
+     el riel. El .sidebar ya es overflow:visible acá arriba, así que la
+     mitad que sobresale no se recorta. */
+  html.nav-collapsed .nav-collapse-btn { top: 20px; right: -14px; }
 }
 
 /* Marca del cliente (api/branding.py), inyectada por sidebar.js dentro del

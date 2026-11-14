@@ -210,6 +210,11 @@ fetch('/auth/branding', { cache: 'no-store' })
       img.src = b.logo_url;
       img.alt = b.org_name || 'Logo del cliente';
       box.insertBefore(img, name);
+      // Con logo de cliente, no se duplica la marca SOC L1 en esta misma
+      // columna: el panel oscuro de la derecha ya la muestra (shield +
+      // "SOC L1" + tagline), así que acá sólo queda el logo del cliente.
+      var socBrand = document.querySelector('.login-brand');
+      if (socBrand) socBrand.hidden = true;
     } else {
       name.textContent = b.org_name || '';
     }
