@@ -367,7 +367,7 @@ def test_a_failed_code_exchange_does_not_leak_the_provider_error(
 def test_a_readonly_session_cannot_mutate_anything(oidc_app) -> None:
     client = _session_client(oidc_app, ROLE_READONLY)
     for method, path in (
-        ("post", "/config/branding"),
+        ("post", "/config/widget-prefs"),
         ("post", "/incidents/INC-1/approve"),
         ("post", "/plugins/wazuh/enable"),
         ("delete", "/guardrails/1"),
@@ -392,7 +392,7 @@ def test_a_readonly_session_can_still_read_the_whole_console(oidc_app) -> None:
 
 def test_an_admin_session_passes_the_write_gate(oidc_app) -> None:
     client = _session_client(oidc_app, ROLE_ADMIN)
-    resp = client.post("/config/branding", json={"name": "Acme SOC"})
+    resp = client.post("/config/widget-prefs", json={"name": "Acme SOC"})
     assert resp.status_code == 200
 
 

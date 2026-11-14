@@ -70,6 +70,12 @@
   .login-brand-side .brand-name { font-size: 26px; font-weight: 700; margin-top: 14px; }
   .login-brand-side .brand-tag { margin-top: 10px; font-size: 14px; color: #c7c9cb; max-width: 320px; }
   @media (min-width: 900px) { .login-brand-side { display: flex; } }
+  /* Marca del cliente (api/branding.py): acompaña al isotipo SOC L1, nunca
+     lo reemplaza -- mismo criterio que ya usa el email de notificaciones. */
+  .login-client-brand { margin-top: 28px; padding-top: 20px; border-top: 1px solid #ffffff1f;
+    display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .login-client-brand img { height: 32px; max-width: 160px; object-fit: contain; }
+  .login-client-brand span { font-size: 13px; color: #c7c9cb; }
 </style>
 </head>
 <body>
@@ -117,6 +123,7 @@
     <img class="shield" src="/static/assets/soar-shield.svg" alt="">
     <div class="brand-name">SOC <b>L1</b></div>
     <p class="brand-tag">Triaje, enriquecimiento y respuesta a incidentes, con un humano en el medio de cada acción destructiva.</p>
+    <div class="login-client-brand" id="loginClientBrand" hidden><span id="loginClientName"></span></div>
     <!-- La animación (lupa sobre binarios) la monta /static/login-scene.js
          como canvas absoluto detrás de este .inner; ver script al final. -->
   </div>
@@ -189,6 +196,25 @@ fetch('/auth/config', { cache: 'no-store' })
     showError('No se pudo consultar el modo de autenticación del servidor. Recargá la página; si sigue, avisale al equipo del SOC.');
     document.getElementById('authMode').textContent = 'Autenticación: sin determinar';
   });
+
+// Marca del cliente (api/branding.py): sin configurar, el panel queda con
+// el isotipo SOC L1 solo -- nunca se inventa un logo ni un nombre.
+fetch('/auth/branding', { cache: 'no-store' })
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (b) {
+    if (!b || (!b.org_name && !b.logo_url)) return;
+    var box = document.getElementById('loginClientBrand');
+    var name = document.getElementById('loginClientName');
+    if (b.logo_url) {
+      var img = document.createElement('img');
+      img.src = b.logo_url;
+      img.alt = b.org_name || 'Logo del cliente';
+      box.insertBefore(img, name);
+    }
+    name.textContent = b.org_name || '';
+    box.hidden = false;
+  })
+  .catch(function () {});
 
 function oidcLogin() { window.location.href = loginUrl; }
 

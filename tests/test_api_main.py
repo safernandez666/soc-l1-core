@@ -45,16 +45,16 @@ def test_config_get_all_then_set_one_key_round_trips(api_test_client):
     assert resp.status_code == 200
     assert resp.json() == {}
 
-    resp = api_test_client.post("/config/branding", json={"name": "Acme SOC"})
+    resp = api_test_client.post("/config/widget-prefs", json={"name": "Acme SOC"})
     assert resp.status_code == 200
-    assert resp.json() == {"key": "branding", "value": {"name": "Acme SOC"}}
+    assert resp.json() == {"key": "widget-prefs", "value": {"name": "Acme SOC"}}
 
     resp = api_test_client.get("/config")
-    assert resp.json() == {"branding": {"name": "Acme SOC"}}
+    assert resp.json() == {"widget-prefs": {"name": "Acme SOC"}}
 
 
 def test_config_set_rejects_non_object_body(api_test_client):
-    resp = api_test_client.post("/config/branding", json=["not", "an", "object"])
+    resp = api_test_client.post("/config/widget-prefs", json=["not", "an", "object"])
     assert resp.status_code == 400
 
 
@@ -80,11 +80,11 @@ def test_config_get_is_unauthenticated_even_when_api_key_is_set(
     assert resp.status_code == 200
     assert resp.json() == {}
 
-    resp = client.post("/config/branding", json={"name": "Acme SOC"})
+    resp = client.post("/config/widget-prefs", json={"name": "Acme SOC"})
     assert resp.status_code == 401
 
     resp = client.post(
-        "/config/branding",
+        "/config/widget-prefs",
         json={"name": "Acme SOC"},
         headers={"X-SOC-L1-API-KEY": "s3cret-key"},
     )
@@ -92,7 +92,7 @@ def test_config_get_is_unauthenticated_even_when_api_key_is_set(
 
     resp = client.get("/config")
     assert resp.status_code == 200
-    assert resp.json() == {"branding": {"name": "Acme SOC"}}
+    assert resp.json() == {"widget-prefs": {"name": "Acme SOC"}}
 
 
 def test_config_cannot_bypass_the_disable_last_connector_guard(api_test_client, enable_plugin):

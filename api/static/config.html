@@ -49,6 +49,10 @@
 .conn-channels{display:grid;gap:8px;margin-top:12px}
 .conn-channels .conn-result{margin-top:0;display:flex;gap:10px;align-items:baseline}
 .conn-channel-name{font-weight:600;white-space:nowrap}
+.branding-preview{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:8px;background:var(--color-gray-50)}
+.branding-preview-label{font-size:12px;color:var(--color-gray-500);flex-shrink:0}
+.branding-preview img{height:28px;max-width:140px;object-fit:contain;border-radius:4px}
+.branding-preview span:last-child{font-size:13px;font-weight:600;color:var(--color-soc-text)}
 @media(max-width:640px){.notify-fields{grid-template-columns:1fr}.notify-field-wide{grid-column:auto}.conn-channels .conn-result{display:block}.conn-channel-name{display:block;margin-bottom:3px}}
 </style>
 </head>
@@ -78,6 +82,31 @@
 </aside>
 <div class="app-main">
 <div class="container">
+
+  <section class="section" aria-labelledby="brandingHeading">
+    <h2 id="brandingHeading">Marca del cliente</h2>
+    <p>
+      El nombre y el logo del cliente donde se instala esta plataforma. Una vez guardado
+      aparece en el sidebar y en el login de toda la app, y en el encabezado de los reportes
+      de caso -- sin tocar código por despliegue. La identidad de SOC L1 no se reemplaza,
+      el logo del cliente se muestra junto a ella (mismo criterio que ya usan los emails
+      de notificación).
+    </p>
+    <div id="brandingMsg"></div>
+    <div class="form-row">
+      <div><label>Nombre del cliente</label><input type="text" id="brandingOrgName" placeholder="ej: Gilera"></div>
+      <div style="flex:1;min-width:260px;">
+        <label>URL del logo</label>
+        <input type="text" id="brandingLogoUrl" placeholder="https://cliente.com/logo.png" style="width:100%;">
+        <div class="secret-hint">URL pública de una imagen PNG (los clientes de correo e email bloquean SVG/imágenes embebidas, conviene un PNG hosteado para que se vea igual en todos lados).</div>
+      </div>
+      <button type="button" class="btn btn-primary" onclick="saveBranding()">Guardar</button>
+    </div>
+    <div id="brandingPreview" class="branding-preview" hidden>
+      <span class="branding-preview-label">Vista previa:</span>
+      <span id="brandingPreviewName"></span>
+    </div>
+  </section>
 
   <section class="section" aria-labelledby="notifyHeading">
     <div class="notify-head">
@@ -141,6 +170,58 @@ function showMsg(id, text, isError) {
   el.style.display = 'block';
   setTimeout(() => { el.style.display = 'none'; }, 4000);
 }
+
+function updateBrandingPreview() {
+  const name = document.getElementById('brandingOrgName').value.trim();
+  const url = document.getElementById('brandingLogoUrl').value.trim();
+  const box = document.getElementById('brandingPreview');
+  const nameEl = document.getElementById('brandingPreviewName');
+  const oldImg = box.querySelector('img');
+  if (oldImg) oldImg.remove();
+  if (!name && !url) { box.hidden = true; return; }
+  box.hidden = false;
+  if (url) {
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = name || 'Logo del cliente';
+    box.insertBefore(img, nameEl);
+  }
+  nameEl.textContent = name;
+}
+
+async function loadBranding() {
+  try {
+    const r = await fetch('/auth/branding');
+    const data = await r.json().catch(() => ({}));
+    document.getElementById('brandingOrgName').value = data.org_name || '';
+    document.getElementById('brandingLogoUrl').value = data.logo_url || '';
+    updateBrandingPreview();
+  } catch (e) { /* la sección igual queda usable para cargar una marca nueva */ }
+}
+
+async function saveBranding() {
+  const org_name = document.getElementById('brandingOrgName').value.trim();
+  const logo_url = document.getElementById('brandingLogoUrl').value.trim();
+  if (logo_url && !/^https?:\/\//i.test(logo_url)) {
+    showMsg('brandingMsg', 'La URL del logo debe empezar con http:// o https://', true);
+    return;
+  }
+  try {
+    const r = await fetch('/settings/branding', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({org_name, logo_url}),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    updateBrandingPreview();
+    showMsg('brandingMsg', 'Marca guardada.', false);
+  } catch (e) {
+    showMsg('brandingMsg', `No se pudo guardar: ${e.message}`, true);
+  }
+}
+document.getElementById('brandingOrgName').addEventListener('input', updateBrandingPreview);
+document.getElementById('brandingLogoUrl').addEventListener('input', updateBrandingPreview);
 
 async function loadConfig() {
   const tbody = document.getElementById('configTable');
@@ -437,6 +518,7 @@ async function testNotifyConnection() {
   }
 }
 
+loadBranding();
 loadNotifyState();
 loadNotifyConfig();
 loadConfig();

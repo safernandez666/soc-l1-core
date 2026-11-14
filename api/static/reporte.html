@@ -18,6 +18,9 @@ body{background:#f4f5f7;color:#1a1a1a;margin:0;font-size:14px;line-height:1.55}
 .rp-brand b{font-size:18px;color:#2b2c34}
 .rp-brand span{display:block;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em}
 .rp-head-meta{text-align:right;font-size:12px;color:#6b7280}
+.rp-client-brand{display:flex;align-items:center;gap:7px;margin-left:14px;padding-left:14px;border-left:1px solid #e3e5e9}
+.rp-client-brand img{height:22px;max-width:100px;object-fit:contain}
+.rp-client-brand span{font-size:12px;color:#6b7280;font-weight:600}
 .rp-title{font-size:22px;font-weight:700;color:#2b2c34;margin:0 0 4px}
 .rp-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
 .rp-chip{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--color-brand-50);color:var(--color-soc-accent)}
@@ -93,18 +96,29 @@ function tlItem(e){
 }
 function prioChip(p){const c=p==='critical'?'crit':(p==='high'?'high':'');return `<span class="rp-chip ${c}">${esc(PRIO[p]||p||'—')}</span>`;}
 
+let BRANDING = null;
 async function load(){
   const id = new URLSearchParams(location.search).get('case');
   const doc = document.getElementById('doc');
   if(!id){ doc.innerHTML='<p>Falta el parámetro ?case=</p>'; return; }
   document.getElementById('backLink').href = '/static/casos.html?id='+encodeURIComponent(id);
   try{
-    const r = await fetch(`/cases/${encodeURIComponent(id)}/report`, {cache:'no-store'});
+    const [r, brandingResp] = await Promise.all([
+      fetch(`/cases/${encodeURIComponent(id)}/report`, {cache:'no-store'}),
+      fetch('/auth/branding', {cache:'no-store'}).catch(() => null),
+    ]);
+    BRANDING = brandingResp && brandingResp.ok ? await brandingResp.json().catch(() => null) : null;
     const d = await r.json();
     if(!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
     REPORT = d;
     render(d);
   }catch(e){ doc.innerHTML = `<p style="color:#c0392b">No se pudo generar el reporte: ${esc(e.message)}</p>`; }
+}
+function clientBrandHtml(){
+  if(!BRANDING || (!BRANDING.org_name && !BRANDING.logo_url)) return '';
+  const logo = BRANDING.logo_url ? `<img src="${esc(BRANDING.logo_url)}" alt="${esc(BRANDING.org_name||'Logo del cliente')}">` : '';
+  const name = BRANDING.org_name ? `<span>${esc(BRANDING.org_name)}</span>` : '';
+  return `<div class="rp-client-brand">${logo}${name}</div>`;
 }
 
 function render(d){
@@ -117,7 +131,7 @@ function render(d){
   const actions = (d.actions||[]).map(a=>`<tr><td>${esc(a.incident_id)}</td><td>${esc(a.action_type||'—')}</td><td>${esc(a.status||'—')}</td><td>${esc(a.result||'—')}</td></tr>`).join('');
   document.getElementById('doc').innerHTML = `
     <div class="rp-head">
-      <div class="rp-brand"><img src="/static/assets/soar-shield.svg" alt=""><div><b>SOC L1</b><span>Reporte de caso</span></div></div>
+      <div class="rp-brand"><img src="/static/assets/soar-shield.svg" alt=""><div><b>SOC L1</b><span>Reporte de caso</span></div>${clientBrandHtml()}</div>
       <div class="rp-head-meta">Generado: ${fdate(d.generated_at)}<br>${esc(c.id)}</div>
     </div>
     <h1 class="rp-title">${esc(c.title||'Caso correlacionado')}</h1>

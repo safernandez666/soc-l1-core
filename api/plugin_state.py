@@ -80,6 +80,9 @@ ACTION_PROVIDERS_KEY = "action_providers"
 # Operator-stored authentication settings (api/settings.py): SSO provider,
 # group -> profile mapping, local account. Reserved for the same reason.
 AUTH_SETTINGS_KEY = "auth_settings"
+# Client branding (org name + logo URL) shown in the sidebar, the login page
+# and case reports (api/branding.py). Reserved for the same reason.
+BRANDING_KEY = "branding"
 LLM_SETTINGS_KEY = _LLM_SETTINGS_KEY   # narrator LLM settings (core.llm_settings)
 LISTS_KEY = _LISTS_KEY                 # named entity lists (core.entity_lists)
 RISK_ADJUSTMENTS_KEY = _RISK_ADJUSTMENTS_KEY  # risk-score adjustments (core.risk_adjustments)
@@ -88,7 +91,8 @@ CORRELATION_SETTINGS_KEY = _CORRELATION_SETTINGS_KEY  # case correlation window 
 
 RESERVED_KEY_PREFIXES = (
     ENABLED_KEY_PREFIX, CONFIG_KEY_PREFIX, GUARDRAILS_KEY, ACTION_PROVIDERS_KEY, AUTH_SETTINGS_KEY,
-    LLM_SETTINGS_KEY, LISTS_KEY, RISK_ADJUSTMENTS_KEY, SCORING_SETTINGS_KEY, CORRELATION_SETTINGS_KEY,
+    BRANDING_KEY, LLM_SETTINGS_KEY, LISTS_KEY, RISK_ADJUSTMENTS_KEY, SCORING_SETTINGS_KEY,
+    CORRELATION_SETTINGS_KEY,
 )
 
 

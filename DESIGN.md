@@ -227,6 +227,19 @@ su separación física del contenido.
 - El enlace queda debajo de Configuración y sólo se agrega cuando la sesión
   tiene `profile.permissions.can_configure`.
 
+### Marca del cliente
+
+- `config.html` tiene una sección "Marca del cliente" (nombre + URL pública
+  de un logo) respaldada por `api/branding.py` (`GET /auth/branding`
+  público, `POST /settings/branding` admin-only). Vista previa en vivo
+  antes de guardar; honesto si no hay nada configurado (sin placeholder).
+- El logo del cliente, si está configurado, **acompaña** al isotipo SOC L1
+  en vez de reemplazarlo -- mismo criterio que ya usa el email de
+  notificaciones (`brand_logo_url` del plugin notify, sólo para email):
+  el sidebar lo agrega debajo del `brand-block` (`sidebar.js`), el login lo
+  muestra bajo el tagline del panel de marca, y el reporte de caso lo suma
+  junto al encabezado SOC L1. Ningún lugar lo inventa si no está configurado.
+
 ### Cards y widgets
 
 - `.section` es la unidad principal de agrupación.

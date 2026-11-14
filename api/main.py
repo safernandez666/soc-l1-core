@@ -75,7 +75,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import Response
 
-from api import cases, dashboard, detections, entities, guardrails, incidents, lists, marketplace, mitre, mitre_advisor, quick_wins, reports, settings
+from api import branding, cases, dashboard, detections, entities, guardrails, incidents, lists, marketplace, mitre, mitre_advisor, quick_wins, reports, settings
 from api.guardrails import ensure_default_guardrails
 from api.plugin_state import is_reserved_config_key
 from api.oidc_presets import apply_preset
@@ -213,6 +213,7 @@ def create_app(
         app.state without a restart, so nothing here may hold a reference."""
         return app.state.auth_manager
 
+    app.include_router(branding.router)
     app.include_router(marketplace.router)
     app.include_router(mitre.router)
     app.include_router(mitre_advisor.router)
