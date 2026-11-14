@@ -2,8 +2,9 @@
 name: SOC L1 Core
 description: SOAR agnóstico de vendor para triaje de incidentes; sobrio, factual y sin datos fabricados.
 colors:
-  brand-primary: "#6246EA"
-  brand-hover: "#8B73FF"
+  brand-primary: "#000000"
+  brand-hover: "#FFFFFF"
+  threat-accent: "#EC1C24"
   light-bg: "#EFF0F3"
   light-panel: "#FFFFFE"
   light-text: "#2B2C34"
@@ -67,22 +68,36 @@ La fuente de tokens es `api/tailwind/input.css`; el CSS servido se genera en
 
 ## Color
 
-La identidad es **Happy Hues 6**: negros `#0D0D0D` y `#2A2A2A`, gris
-`#EFF0F3`, violeta `#6246EA`, lavanda `#D1D1E9`, coral `#E45858` y blanco
-`#FFFFFE`. El violeta es la marca (acciones, enlaces, foco, selección); la
-lavanda viste los botones secundarios y el coral es el acento de "amenaza".
-Las derivaciones de tono se usan para contraste y jerarquía, no como colores
-de estado adicionales.
+La identidad es la de **Gilera**: negro y blanco puros como acento de marca
+(enlaces, foco, selección, botones primarios, relleno de gráficos y chips),
+más el rojo de su isotipo (`#EC1C24`) reservado como acento "amenaza"
+(`--color-soc-tertiary`) **fuera** de los controles interactivos de uso
+diario. Ese rojo es casi idéntico al rojo de error/crítico (`#E71D36`) del
+semáforo operativo: si también fuera el color de marca, un analista no
+podría distinguir "esto es la marca" de "esto es un incidente crítico" de
+un vistazo. Por eso el rojo Gilera queda declarado pero sin una segunda
+superficie de uso que compita con severidad.
+
+Como el negro y el blanco son los dos extremos de luminosidad, no sirve un
+único valor "universal" para ambos temas (al revés del violeta anterior, que
+por ser un tono medio funcionaba igual en claro y oscuro): el acento de
+marca se invierte explícitamente por tema -- negro sobre blanco en claro,
+blanco sobre negro en oscuro -- en cada token que rellena un control sólido
+(`--color-brand-100/300/400/500/600`, el par `--color-brand-fill` /
+`--color-brand-on-fill`). Los controles con un "pulgar"/tilde blanco encima
+(el toggle, el checkbox) usan en cambio `--color-brand-800`, que se queda
+siempre oscuro para que ese pulgar blanco nunca se funda con su propio
+fondo. Las derivaciones de tono se usan para contraste y jerarquía, no como
+colores de estado adicionales.
 
 ### Tema claro
 
 - Fondo: `#EFF0F3`; paneles: `#FFFFFE`.
 - Texto principal: `#2B2C34`.
 - Texto secundario y placeholders: `#5F6366`.
-- Enlaces, foco, acciones primarias y selección: violeta `#6246EA` con texto
-  blanco `#FFFFFE` (contraste AA verificado sobre ambos fondos claros, no
-  necesita una derivación más oscura).
-- Separadores: negro con alpha; superficies secundarias: violeta con alpha.
+- Enlaces, foco, acciones primarias y selección: negro `#000000` con texto
+  blanco `#FFFFFE` encima (contraste ~21:1, el máximo posible).
+- Separadores: negro con alpha; superficies secundarias: negro con alpha.
 
 ### Tema oscuro
 
@@ -90,8 +105,8 @@ de estado adicionales.
 - Paneles: `#2A2A2A`.
 - Texto principal: `#FFFFFE`.
 - Texto secundario: `#C7C9CB`.
-- Enlaces, foco, acciones primarias y selección: lavanda clara `#8B73FF`
-  (el violeta base aclarado para que siga leyéndose sobre fondos oscuros).
+- Enlaces, foco, acciones primarias y selección: blanco `#FFFFFF` con texto
+  negro `#0D0D0D` encima cuando hay relleno sólido (contraste ~19-21:1).
 - Separadores: blanco con alpha.
 
 ### Estados semánticos
@@ -99,12 +114,13 @@ de estado adicionales.
 La identidad no reemplaza el semáforo operativo:
 
 - Éxito: verde, con texto oscuro en claro y verde claro en oscuro.
-- Crítico/error: rojo.
+- Crítico/error: rojo (`#E71D36`), nunca compartido con el acento de marca.
 - Advertencia/prioridad alta: ámbar oscuro en claro y ámbar claro en oscuro.
 
-Violeta, lavanda o coral nunca son la única señal de un estado: texto,
-etiquetas, iconos, posición o patrones de línea acompañan el significado.
-Todo cambio de tokens exige una medición WCAG AA de texto, controles y foco.
+Negro, blanco o el rojo "amenaza" nunca son la única señal de un estado:
+texto, etiquetas, iconos, posición o patrones de línea acompañan el
+significado. Todo cambio de tokens exige una medición WCAG AA de texto,
+controles y foco.
 
 ### Selección de tema
 
@@ -160,8 +176,10 @@ su separación física del contenido.
 
 ### Buttons
 
-- Primary: violeta sólido (`#6246EA` claro / `#8B73FF` oscuro) con texto
-  blanco `#FFFFFE` en ambos temas.
+- Primary: relleno invertido por tema (negro sólido con texto blanco en
+  claro, blanco sólido con texto negro en oscuro) -- nunca el mismo par en
+  los dos temas, porque negro y blanco no pueden ser "el mismo acento" a la
+  vez en ambos fondos.
 - Secondary: superficie y borde del tema, texto principal.
 - Success: verde con texto `#0D0D0D`.
 - Danger: fondo rojo con alpha, borde y texto rojo; nunca se confunde con una
@@ -173,7 +191,8 @@ su separación física del contenido.
 - Fondo `--color-gray-950`, texto principal y borde del tema.
 - Foco con borde y anillo `--color-soc-focus`.
 - Placeholders y labels mantienen contraste AA.
-- Checkbox y switches usan el violeta de marca para selección.
+- Checkbox y switches usan negro fijo (`--color-brand-800`, no invierte por
+  tema) para que el pulgar/tilde blanco del control se vea en ambos temas.
 - La sección Notificaciones de `config.html` incluye habilitación y agrupa los
   campos en Correo, Telegram, Slack, Teams y Mensajes, con el logo de cada canal.
   Las plantillas multilínea usan `textarea` y muestran las variables; `panel_url`

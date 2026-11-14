@@ -91,30 +91,49 @@
   --font-sans: "Outfit", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
 
-  /* Happy Hues 6: violeta (#6246ea) para acciones y enlaces, con texto
-   * blanco encima; headline/stroke #2b2c34, fondo #fffffe. Los colores
-   * semánticos (success/warning/error) se mantienen con su significado. */
+  /* Identidad Gilera: negro y blanco como acento de marca (enlaces, foco,
+   * selección, botones primarios), rojo (#EC1C24) reservado como acento
+   * "amenaza" (--color-soc-tertiary) -- deliberadamente FUERA de los
+   * controles interactivos de uso diario, porque ese rojo es casi idéntico
+   * al rojo de error/crítico (#E71D36) del semáforo operativo: si también
+   * fuera el color de marca, un analista no podría distinguir "esto es la
+   * marca" de "esto es un incidente crítico" de un vistazo. headline/stroke
+   * #2b2c34, fondo #fffffe. Los colores semánticos (success/warning/error)
+   * se mantienen con su significado, sin tocar. */
   --color-soc-bg: #eff0f3;
   --color-soc-panel: #fffffe;
-  --color-soc-accent: #6246ea;
+  --color-soc-accent: #000000;
   --color-soc-text: #2b2c34;
   --color-soc-muted: #5f6366;
-  --color-soc-link: #6246ea;
-  --color-soc-focus: #6246ea;
+  --color-soc-link: #000000;
+  --color-soc-focus: #000000;
   --color-soc-on-accent: #fffffe;
   --color-white: #fffffe;
-  /* Secundario (lavanda) y terciario (coral) de Happy Hues 6. El lavanda
-   * viste los botones secundarios; el coral es el acento "amenaza". */
-  --color-soc-secondary: #d1d1e9;
+  /* Secundario (gris neutro) y terciario (rojo Gilera, acento "amenaza"
+   * declarado pero sin consumidor funcional todavía -- a propósito, para
+   * no abrir una segunda superficie roja que compita con error/crítico). */
+  --color-soc-secondary: #e3e3e3;
   --color-soc-secondary-text: #2b2c34;
-  --color-soc-tertiary: #e45858;
+  --color-soc-tertiary: #ec1c24;
 
-  --color-brand-25:  #6246ea0f; --color-brand-50:  #6246ea1a; --color-brand-100: #6246ea29;
-  --color-brand-200: #6246ea47; --color-brand-300: #8b73ff;   --color-brand-400: #6246ea;
-  --color-brand-500: #6246ea;   --color-brand-600: #4f38c9;   --color-brand-700: #3f2ca8;
-  --color-brand-800: #32238a;   --color-brand-900: #241a63;   --color-brand-950: #0d0d0d;
+  /* brand-100/300/400/500/600 invierten por tema (negro en claro, blanco en
+   * oscuro, ver bloque [data-theme="dark"] más abajo) para que botones,
+   * barras de gráfico y chips de marca se vean sobre el fondo de cada tema
+   * en vez de fundirse con él. brand-700/800/900/950 quedan SIEMPRE oscuros
+   * a propósito: los consume el toggle y el checkbox (accent-color) para
+   * que el "pulgar"/tilde blanco del control siga siendo visible incluso
+   * en tema oscuro. brand-fill/-on-fill/-fill-hover son el par dedicado que
+   * usan .btn-primary/::selection/etc. para el texto que va ENCIMA del
+   * relleno (en vez de --color-soc-on-accent, que no invierte por tema y
+   * sigue sirviendo para success/accent-de-reporte, que no invierten). */
+  --color-brand-25:  #0000000f; --color-brand-50:  #0000001a; --color-brand-100: #00000029;
+  --color-brand-200: #00000047; --color-brand-300: #404040;   --color-brand-400: #000000;
+  --color-brand-500: #000000;   --color-brand-600: #262626;   --color-brand-700: #1a1a1a;
+  --color-brand-800: #0d0d0d;   --color-brand-900: #050505;   --color-brand-950: #000000;
+  --color-brand-fill: #000000;        --color-brand-fill-hover: #262626;
+  --color-brand-on-fill: #fffffe;
 
-  --color-gray-25:  #0d0d0d05; --color-gray-50:  #6246ea0d; --color-gray-100: #6246ea1a;
+  --color-gray-25:  #0d0d0d05; --color-gray-50:  #0000000d; --color-gray-100: #0000001a;
   --color-gray-200: #2b2c3440; --color-gray-300: #2b2c34;   --color-gray-400: #5f6366;
   --color-gray-500: #5f6366;   --color-gray-600: #2b2c34;   --color-gray-700: #2b2c34;
   --color-gray-800: #2b2c34;   --color-gray-900: #0d0d0d;   --color-gray-950: #eff0f3;
@@ -140,7 +159,7 @@
   --shadow-theme-sm: 0px 1px 3px 0px rgba(13,13,13,0.10), 0px 1px 2px 0px rgba(13,13,13,0.06);
   --shadow-theme-md: 0px 4px 8px -2px rgba(13,13,13,0.12), 0px 2px 4px -2px rgba(13,13,13,0.08);
   --shadow-theme-lg: 0px 12px 16px -4px rgba(13,13,13,0.14), 0px 4px 6px -2px rgba(13,13,13,0.08);
-  --shadow-focus-ring: 0px 0px 0px 3px #6246ea;
+  --shadow-focus-ring: 0px 0px 0px 3px #000000;
 }
 
 :root { color-scheme: light; }
@@ -150,12 +169,17 @@
   --color-soc-panel: #2a2a2a;
   --color-soc-text: #fffffe;
   --color-soc-muted: #c7c9cb;
-  --color-soc-link: #9f8aff;
-  --color-soc-focus: #9f8aff;
+  --color-soc-link: #ffffff;
+  --color-soc-focus: #ffffff;
   --color-white: #fffffe;
-  --color-soc-secondary: #302c4d;
+  --color-soc-secondary: #3a3a3a;
   --color-soc-secondary-text: #d8d9db;
-  --color-soc-tertiary: #f17a7a;
+  --color-soc-tertiary: #ff4d52;
+  --color-brand-25:  #ffffff0f; --color-brand-50:  #ffffff1a; --color-brand-100: #ffffff29;
+  --color-brand-200: #ffffff47; --color-brand-300: #bfbfbf;   --color-brand-400: #ffffff;
+  --color-brand-500: #ffffff;   --color-brand-600: #d9d9d9;
+  --color-brand-fill: #ffffff;        --color-brand-fill-hover: #d9d9d9;
+  --color-brand-on-fill: #0d0d0d;
   --color-gray-25: #fffffe08; --color-gray-50: #fffffe0d; --color-gray-100: #fffffe14;
   --color-gray-200: #fffffe1f; --color-gray-300: #d8d9db; --color-gray-400: #c7c9cb;
   --color-gray-500: #c7c9cb; --color-gray-600: #fffffe; --color-gray-700: #fffffe33;
@@ -168,7 +192,7 @@
   --shadow-theme-sm: 0px 1px 3px 0px rgba(0,0,0,0.35), 0px 1px 2px 0px rgba(0,0,0,0.25);
   --shadow-theme-md: 0px 4px 8px -2px rgba(0,0,0,0.4), 0px 2px 4px -2px rgba(0,0,0,0.3);
   --shadow-theme-lg: 0px 12px 16px -4px rgba(0,0,0,0.45), 0px 4px 6px -2px rgba(0,0,0,0.3);
-  --shadow-focus-ring: 0px 0px 0px 3px #9f8aff;
+  --shadow-focus-ring: 0px 0px 0px 3px #ffffff;
 }
 
 /* ---- Base -------------------------------------------------------------- */
@@ -180,7 +204,7 @@
   [data-theme="dark"] body { @apply bg-gray-950 text-gray-300; }
   code { @apply font-mono; }
   a { color: var(--color-soc-link); }
-  ::selection { background: var(--color-brand-400); color: var(--color-soc-on-accent); }
+  ::selection { background: var(--color-brand-fill); color: var(--color-brand-on-fill); }
   :focus-visible { outline: 2px solid var(--color-soc-focus); outline-offset: 3px; }
 }
 
@@ -330,7 +354,8 @@
     @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2.5
            text-[13px] font-medium no-underline cursor-pointer border-0 transition-colors;
   }
-  .btn-primary { @apply bg-brand-400 text-soc-on-accent hover:bg-brand-600; }
+  .btn-primary { background: var(--color-brand-fill); color: var(--color-brand-on-fill); }
+  .btn-primary:hover { background: var(--color-brand-fill-hover); }
   .btn-danger { @apply bg-error-500/15 text-error-300 border border-error-500/30 hover:bg-error-500/25; }
   [data-theme="dark"] .btn-danger { @apply bg-error-500/15 text-error-300 border-error-500/30 hover:bg-error-500/25; }
   .btn-secondary {
@@ -361,7 +386,7 @@
     background-color: #fff; border-radius: 9999px; transition: .25s;
     box-shadow: 0 1px 2px rgba(0,0,0,0.4);
   }
-  .toggle-switch input:checked + .slider { background-color: var(--color-brand-400); }
+  .toggle-switch input:checked + .slider { background-color: var(--color-brand-800); }
   .toggle-switch input:checked + .slider::before { transform: translateX(20px); }
   .toggle-switch input:focus-visible + .slider { box-shadow: var(--shadow-focus-ring); }
   [data-theme="dark"] .slider { background-color: var(--color-gray-700); }
@@ -380,7 +405,7 @@
   [data-theme="dark"] .form-row input,
   [data-theme="dark"] .form-row select { @apply bg-gray-950 border-gray-700 text-gray-300; }
 
-  input[type="checkbox"] { accent-color: var(--color-brand-400); }
+  input[type="checkbox"] { accent-color: var(--color-brand-800); }
 
   /* ---------- Tags / badges ---------- */
   .tag {

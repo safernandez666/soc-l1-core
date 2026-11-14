@@ -101,10 +101,11 @@ plugins habilitados.
 
 - Nombre: **SOC L1** / **SOC L1 Core**. Logo: un ícono tipo radar/sonar
   (`api/static/assets/soar-shield.svg`).
-- Paleta de marca: los 10 tonos de azul de
-  `https://coolors.co/palette/0466c8-0353a4-023e7d-002855-001845-001233-33415c-5c677d-7d8597-979dac`,
-  pedidos explícitamente por el usuario para toda la app (marca, grises
-  Y estados de severidad/éxito/error) -- ver DESIGN.md.
+- Paleta de marca: identidad de **Gilera** (negro/blanco como acento
+  interactivo invertido por tema, rojo `#EC1C24` de su isotipo reservado
+  como acento "amenaza" fuera de los controles para no competir con el
+  rojo de error/crítico), pedida explícitamente por el usuario para toda
+  la app -- ver DESIGN.md para el detalle completo y el porqué.
 - Tono: plano y factual, nunca celebratorio ni de venta. Explícitamente
   rechazado durante la sesión: copy motivacional al estilo "¡Seguí así!"
   o metáforas de "logro" sobre métricas de seguridad (más incidentes
