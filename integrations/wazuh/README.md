@@ -5,6 +5,12 @@ que le envía** cada alerta (push) a través de una integración `custom`.
 Hasta que ese bloque exista en `ossec.conf`, el panel queda en cero aunque
 los contenedores estén sanos.
 
+**Atajo:** `../../scripts/setup-wazuh.sh` hace todo lo de esta página de
+forma interactiva (genera el secreto, copia el conector, agrega el bloque
+`<integration>`, instala los packs que elijas), pidiendo confirmación antes
+de cada paso que toca el manager. Lo de abajo es el procedimiento manual,
+útil si preferís hacerlo paso a paso o el script no corre en tu entorno.
+
 ## Qué hace falta
 
 | Dónde | Qué |

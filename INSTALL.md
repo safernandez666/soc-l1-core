@@ -41,7 +41,16 @@ Si en vez de construir se entregó la imagen como archivo:
 ## 3. Conectar Wazuh
 
 Nada llega solo: es el manager de Wazuh el que envía (push) cada alerta al
-conector. Los dos archivos de `integrations/wazuh/` van a
+conector. Hasta que exista esa integración, el panel queda en cero aunque
+los contenedores estén sanos.
+
+Camino rápido, con confirmación antes de cada paso que toca el manager:
+
+```bash
+./scripts/setup-wazuh.sh
+```
+
+A mano: los dos archivos de `integrations/wazuh/` van a
 `/var/ossec/integrations/` del manager, y un bloque `<integration>` en su
 `ossec.conf` apunta a `http://<host>:8001/webhook/wazuh` con el mismo
 `WAZUH_WEBHOOK_SECRET` en `<api_key>` (firma HMAC-SHA256 en

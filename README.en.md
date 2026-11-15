@@ -10,10 +10,10 @@
 
 ## Contents
 
+- [Quick start](#quick-start)
 - [What it does](#what-it-does)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
-- [Installation](#installation)
 - [Connect Wazuh](#connect-wazuh)
 - [Configuration from the UI](#configuration-from-the-ui)
 - [Daily use](#daily-use)
@@ -21,6 +21,33 @@
 - [Roles and access](#roles-and-access)
 - [Operations](#operations)
 - [Architecture](#architecture)
+
+## Quick start
+
+To install this for a new client, from scratch:
+
+```bash
+git clone https://github.com/safernandez666/soc-l1-core.git && cd soc-l1-core
+cp .env.example .env
+nano .env                              # see the "Requirements" table below
+docker compose up -d --build
+docker compose ps                      # all six services "healthy"/"running"
+curl http://localhost:8000/health
+```
+
+Panel: `http://<host>:8000` (user/password from `.env`). Everything is up
+now, but it receives nothing yet: Wazuh does not push alerts on its own.
+
+```bash
+./scripts/setup-wazuh.sh               # connects the Wazuh manager over SSH
+```
+
+This wizard generates the webhook secret, copies the connector to the
+manager, adds the `<integration>` block to its `ossec.conf`, and lets you
+pick which rule packs to install — confirming with you before every step
+that touches the remote manager or restarts a service. The full detail,
+and how to do it by hand instead, is under
+[Connect Wazuh](#connect-wazuh) below.
 
 ## What it does
 
@@ -50,33 +77,40 @@ Incidents and alerts live in Redis; all configuration (plugins, guardrails, auth
 
 A Linux machine with Docker 24+ and Docker Compose v2 (`docker compose version`). 2 vCPU / 4 GB RAM are enough to start. The platform needs no internet to run; only to build or pull the image.
 
-## Installation
-
-```bash
-git clone <repo> soc-l1-core && cd soc-l1-core   # o descomprimir el .tar.gz entregado
-cp .env.example .env
-nano .env
-```
-
-Minimum to start (the rest can stay empty):
+Minimum to fill in `.env` (everything else has a safe default; see `.env.example`):
 
 | Variable | What for |
 |---|---|
 | `RABBITMQ_PASSWORD`, `POSTGRES_PASSWORD` | Internal infrastructure (invent long values; they are not used from outside). |
 | `UI_AUTH_USERNAME`, `UI_AUTH_PASSWORD` | The local account that signs in to the panel (and the break-glass account when SSO is on). |
-| `WAZUH_WEBHOOK_SECRET` | Secret the Wazuh manager uses to sign every alert. |
-
-Bring it up:
-
-```bash
-docker compose up -d --build
-```
-
-The panel is at `http://<host>:8100` and the Wazuh connector listens on `:8101`.
+| `WAZUH_WEBHOOK_SECRET` | Secret the Wazuh manager uses to sign every alert -- `scripts/setup-wazuh.sh` fills it in for you if left empty. |
 
 ## Connect Wazuh
 
-On the Wazuh manager, add a `custom` integration that `POST`s the alert JSON to `http://<host>:8101/webhook/wazuh` with the `X-Wazuh-Signature` header (HMAC-SHA256 of the body using `WAZUH_WEBHOOK_SECRET`). The `<integration>` block in `/var/ossec/etc/ossec.conf` takes a `<level>` that sets the rule level from which alerts are forwarded.
+Nothing arrives on its own: the Wazuh manager is the one that pushes each
+alert. Until that integration exists, the panel stays at zero even if
+every container is healthy. Two ways to do it:
+
+**With the wizard** (recommended, automates the steps below):
+
+```bash
+./scripts/setup-wazuh.sh
+```
+
+It asks for the manager's host and an SSH account with access to
+`/var/ossec`, confirming with you before every step that touches it:
+copies the connector, adds the `<integration>` block to `ossec.conf`,
+validates, and installs whichever rule packs you pick (full table in
+[`integrations/wazuh/README.md`](./integrations/wazuh/README.md)).
+
+**By hand**: on the manager, add a `custom` integration that `POST`s the
+alert JSON to `http://<host>:8001/webhook/wazuh` with the
+`X-Wazuh-Signature` header (HMAC-SHA256 of the body using
+`WAZUH_WEBHOOK_SECRET`). The `<integration>` block in
+`/var/ossec/etc/ossec.conf` takes a `<level>` that sets the rule level
+from which alerts are forwarded. Full step-by-step, connector scripts,
+and a catalog of ready-to-use rule packs (FortiGate, AD, Entra ID,
+Linux...) in [`integrations/wazuh/README.md`](./integrations/wazuh/README.md).
 
 For the connector to receive from another host, `CONNECTOR_BIND` must stay `0.0.0.0` (the default).
 
