@@ -1,9 +1,5 @@
 <p align="center">
-  <img src="api/static/assets/soar-shield.png" alt="SOC L1 Core" height="84">
-  <!-- Logo del cliente actual -- sacar este bloque cuando el repo se instale
-       en otro cliente (o reemplazarlo por el logo del cliente nuevo). -->
-  &nbsp;&nbsp;&nbsp;
-  <img src="https://gilera.com.ar/wp-content/uploads/2025/09/logo_gilera_white_border_ok-1024x1021.png" alt="Gilera" height="64">
+  <img src="docs/assets/readme-banner.png" alt="SOC L1 Core" width="100%">
 </p>
 
 # SOC L1 Core
